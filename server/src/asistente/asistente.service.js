@@ -73,22 +73,6 @@ const sirve = (guardada, puedeRegistrar) => guardada.mensajes.version === versio
 
 const preguntasDe = (guardada) => guardada.mensajes.mensajes.filter((m) => m.role === 'user' && typeof m.content === 'string').length;
 
-// Un chat por persona (pedido de Diego, 27/11): en la pantalla se ve un solo
-// historial. Por dentro, lo que Claude recuerda es la conversación de las
-// últimas horas: después de HORAS_DE_CONTEXTO sin preguntar, o con
-// MAX_PREGUNTAS, arranca otra (sin recortar la vieja: la API no deja editar
-// el medio de una conversación con razonamiento guardado).
-export const HORAS_DE_CONTEXTO = 12;
-
-async function conversacionActual(usuarioId, puedeRegistrar) {
-  const desde = new Date(Date.now() - HORAS_DE_CONTEXTO * 60 * 60 * 1000);
-  const guardada = await prisma.asistenteConversacion.findFirst({
-    where: { usuarioId, actualizadaEn: { gte: desde } },
-    orderBy: { actualizadaEn: 'desc' },
-  });
-  return guardada && sirve(guardada, puedeRegistrar) && preguntasDe(guardada) < MAX_PREGUNTAS ? guardada : null;
-}
-
 // --- Propuestas (fase 2) ---
 
 const vencida = (p, ahora = new Date()) => p.estado === 'PENDIENTE' && ahora - p.creadaEn > MINUTOS_PARA_CONFIRMAR * 60 * 1000;
@@ -138,18 +122,30 @@ async function novedadesDePropuestas(conversacionId) {
   return { texto: `Desde la última pregunta: ${partes.join('; ')}.`, ids: terminadas.map((p) => p.id) };
 }
 
+// Por qué una conversación no se puede seguir: null, 'VIEJA' (otras
+// instrucciones u otros permisos) o 'LARGA' (MAX_PREGUNTAS).
+function motivoParaNoSeguir(guardada, puedeRegistrar) {
+  if (!sirve(guardada, puedeRegistrar)) return 'VIEJA';
+  if (preguntasDe(guardada) >= MAX_PREGUNTAS) return 'LARGA';
+  return null;
+}
+
+const NO_SE_SIGUE = {
+  VIEJA: ['Esta conversación es de una versión anterior. Seguí en una nueva.', 'CONVERSACION_VIEJA'],
+  LARGA: ['Esta conversación ya es muy larga. Empezá una nueva.', 'CONVERSACION_LARGA'],
+};
+
 /**
  * Prepara la pregunta (todo lo que puede fallar antes de empezar a contestar).
- * Sin `conversacionId`, sigue la conversación actual de la persona.
+ * Sin `conversacionId`, empieza una conversación nueva (30/11: como Claude,
+ * cada persona tiene varias y elige cuál seguir).
  * @returns {Promise<{ conversacionId, sistema, mensajes, nueva }>}
  */
 export async function preparar({ ctx, usuarioId, conversacionId, puedeRegistrar = false }) {
-  let guardada = conversacionId ? await cargarConversacion(conversacionId, usuarioId) : await conversacionActual(usuarioId, puedeRegistrar);
-  // Con otras instrucciones u otros permisos, arranca otra (en la pantalla se
-  // sigue viendo un solo chat).
-  if (guardada && !sirve(guardada, puedeRegistrar)) guardada = null;
+  const guardada = await cargarConversacion(conversacionId, usuarioId);
   if (guardada) {
-    if (preguntasDe(guardada) >= MAX_PREGUNTAS) throw new HttpError(400, 'Esta conversación ya es muy larga. Empezá una nueva.', 'CONVERSACION_LARGA');
+    const motivo = motivoParaNoSeguir(guardada, puedeRegistrar);
+    if (motivo) throw new HttpError(400, ...NO_SE_SIGUE[motivo]);
     const { sistema, mensajes } = guardada.mensajes;
     const novedades = puedeRegistrar ? await novedadesDePropuestas(guardada.id) : null;
     return { conversacionId: guardada.id, sistema, mensajes, nueva: false, puedeRegistrar, novedades };
@@ -166,24 +162,74 @@ export async function preparar({ ctx, usuarioId, conversacionId, puedeRegistrar 
   };
 }
 
-export const POR_PAGINA = 30;
+// --- Las conversaciones de la persona (30/11) ---
 
-// El historial de la persona: sus consultas, de la más vieja a la más nueva,
-// de a POR_PAGINA (`antes`: el id de la más vieja que ya se ve). Las de más de
-// 90 días ya no tienen texto y no se muestran.
-export async function historial(usuarioId, { antes } = {}) {
-  await vencerViejas({ usuarioId });
+const LARGO_TITULO = 60;
+
+// El título de una conversación: la primera pregunta, recortada en una
+// palabra entera (con "…").
+export function tituloDe(pregunta) {
+  const limpia = pregunta.trim().replace(/\s+/g, ' ');
+  if (limpia.length <= LARGO_TITULO) return limpia;
+  const corte = limpia.slice(0, LARGO_TITULO);
+  const espacio = corte.lastIndexOf(' ');
+  return `${(espacio > LARGO_TITULO / 2 ? corte.slice(0, espacio) : corte).replace(/[\s.,;:¿?¡!-]+$/, '')}…`;
+}
+
+// Las conversaciones de la persona, la más nueva primero.
+export async function listarConversaciones(usuarioId) {
+  const filas = await prisma.asistenteConversacion.findMany({
+    where: { usuarioId },
+    orderBy: { actualizadaEn: 'desc' },
+    select: {
+      id: true,
+      titulo: true,
+      creadaEn: true,
+      actualizadaEn: true,
+      _count: { select: { consultas: { where: { pregunta: { not: null } } } } },
+    },
+  });
+  return filas.map(({ _count, titulo, ...c }) => ({ ...c, titulo: titulo || 'Conversación', preguntas: _count.consultas }));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function conversacionDe(usuarioId, id) {
+  const c = UUID.test(id ?? '') ? await prisma.asistenteConversacion.findFirst({ where: { id, usuarioId } }) : null;
+  if (!c) throw notFound('Esa conversación no existe.');
+  return c;
+}
+
+// Una conversación con sus preguntas y respuestas (de la más vieja a la más
+// nueva) y si se puede seguir.
+export async function verConversacion(usuarioId, id, puedeRegistrar = false) {
+  const c = await conversacionDe(usuarioId, id);
+  await vencerViejas({ conversacionId: id });
   const filas = await prisma.asistenteConsulta.findMany({
-    where: { usuarioId, pregunta: { not: null }, ...(antes && { id: { lt: antes } }) },
-    orderBy: { id: 'desc' },
-    take: POR_PAGINA + 1,
+    where: { conversacionId: id, usuarioId, pregunta: { not: null } },
+    orderBy: { id: 'asc' },
     select: { id: true, pregunta: true, respuesta: true, error: true, creadaEn: true, propuestas: { orderBy: { id: 'asc' } } },
   });
-  const consultas = filas
-    .slice(0, POR_PAGINA)
-    .reverse()
-    .map(({ propuestas, ...c }) => ({ ...c, propuestas: propuestas.map(propuestaPublica) }));
-  return { consultas, hayMas: filas.length > POR_PAGINA };
+  const consultas = filas.map(({ propuestas, ...q }) => ({ ...q, propuestas: propuestas.map(propuestaPublica) }));
+  const motivo = motivoParaNoSeguir(c, puedeRegistrar);
+  return { id: c.id, titulo: c.titulo || 'Conversación', consultas, sePuedeSeguir: !motivo, motivo };
+}
+
+export async function renombrarConversacion(usuarioId, id, titulo) {
+  await conversacionDe(usuarioId, id);
+  const c = await prisma.asistenteConversacion.update({ where: { id }, data: { titulo }, select: { id: true, titulo: true } });
+  return c;
+}
+
+// Borrar: como a los 90 días, las preguntas y respuestas quedan sin texto (los
+// números quedan para ver el costo) y lo que estaba por confirmar se cancela.
+export async function borrarConversacion(usuarioId, id) {
+  await conversacionDe(usuarioId, id);
+  await prisma.$transaction([
+    prisma.asistenteConsulta.updateMany({ where: { conversacionId: id }, data: { pregunta: null, respuesta: null } }),
+    prisma.asistentePropuesta.updateMany({ where: { conversacionId: id, estado: 'PENDIENTE' }, data: { estado: 'CANCELADA', decididaEn: new Date() } }),
+    prisma.asistenteConversacion.delete({ where: { id } }),
+  ]);
 }
 
 /**
@@ -455,7 +501,7 @@ export async function guardar({ usuarioId, preparada, pregunta, resultado }) {
   if (resultado.mensajes.length > 0) {
     await prisma.asistenteConversacion.upsert({
       where: { id: preparada.conversacionId },
-      create: { id: preparada.conversacionId, usuarioId, mensajes, creadaEn: ahora, actualizadaEn: ahora },
+      create: { id: preparada.conversacionId, usuarioId, titulo: tituloDe(pregunta), mensajes, creadaEn: ahora, actualizadaEn: ahora },
       update: { mensajes, actualizadaEn: ahora },
     });
   }

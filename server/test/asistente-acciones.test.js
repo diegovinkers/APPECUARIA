@@ -233,15 +233,16 @@ describe('el chat: la propuesta, Confirmar y Cancelar', () => {
     // En la pregunta siguiente, Claude se entera (una sola vez).
     const cliente2 = clienteFalso(() => texto('Listo.'));
     dependencias.crearCliente = () => cliente2;
-    await preguntar(agent, { pregunta: '¿Y ahora cuántos quedan?' });
+    const conversacionId = eventos[0].id;
+    await preguntar(agent, { conversacionId, pregunta: '¿Y ahora cuántos quedan?' });
     expect(cliente2.pedidos[0].messages.at(-1).content).toMatch(new RegExp(`propuesta #${propuesta.id} \\(Mover 30 Terneros de 8\\.1 a 12\\): la confirmó y quedó registrada`));
     const cliente3 = clienteFalso(() => texto('Ok.'));
     dependencias.crearCliente = () => cliente3;
-    await preguntar(agent, { pregunta: 'Gracias' });
+    await preguntar(agent, { conversacionId, pregunta: 'Gracias' });
     expect(cliente3.pedidos[0].messages.at(-1).content).not.toMatch(/Desde la última pregunta/);
 
-    // El historial trae la tarjeta con su estado.
-    const { body: h } = await agent.get('/api/asistente/historial').expect(200);
+    // La conversación trae la tarjeta con su estado.
+    const { body: h } = await agent.get(`/api/asistente/conversaciones/${conversacionId}`).expect(200);
     expect(h.consultas[0].propuestas).toEqual([expect.objectContaining({ id: propuesta.id, estado: 'CONFIRMADA' })]);
   });
 

@@ -1208,6 +1208,8 @@ model LecturaPasto {
 model AsistenteConversacion {
   id            String   @id @db.Uuid
   usuarioId     Int      @map("usuario_id")
+  /// El nombre que se ve en la lista (30/11): la primera pregunta, o el que puso la persona.
+  titulo        String?  @db.VarChar(80)
   mensajes      Json
   creadaEn      DateTime @default(now()) @map("creada_en") @db.Timestamptz(3)
   actualizadaEn DateTime @default(now()) @map("actualizada_en") @db.Timestamptz(3)

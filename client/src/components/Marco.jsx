@@ -8,7 +8,7 @@ import { menuPara, puede } from '../navegacion/menu';
 import HojaRegistrar from './HojaRegistrar';
 import { DestinoFiltros, PanelFiltrosProvider, usePanelFiltros } from './PanelFiltros';
 import Icono from './Icono';
-import PanelAsistente, { BotonAsistente } from './PanelAsistente';
+import PanelAsistente from './PanelAsistente';
 import useTirarParaActualizar from '../hooks/useTirarParaActualizar';
 import useTeclado from '../hooks/useTeclado';
 
@@ -396,6 +396,29 @@ function MarcoInterno() {
     };
   }, [conMenu, hayFiltros, setFiltrosAbierto]);
 
+  // Deslizar desde el borde derecho hacia la izquierda abre el asistente (30/11,
+  // como los filtros desde el izquierdo).
+  useEffect(() => {
+    if (!conAsistente) return undefined;
+    let inicio = null;
+    const empieza = (e) => {
+      const t = e.touches[0];
+      inicio = t && t.clientX > window.innerWidth - 24 ? { x: t.clientX, y: t.clientY } : null;
+    };
+    const termina = (e) => {
+      if (!inicio) return;
+      const t = e.changedTouches[0];
+      if (inicio.x - t.clientX > 60 && Math.abs(t.clientY - inicio.y) < 50) setAsistenteAbierto(true);
+      inicio = null;
+    };
+    document.addEventListener('touchstart', empieza, { passive: true });
+    document.addEventListener('touchend', termina, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', empieza);
+      document.removeEventListener('touchend', termina);
+    };
+  }, [conAsistente]);
+
   // Escape cierra lo que esté abierto.
   useEffect(() => {
     if (!menuAbierto && !filtros.abierto && !asistenteAbierto) return undefined;
@@ -455,9 +478,9 @@ function MarcoInterno() {
             <Icono nombre="mas" className="h-4 w-4" /> Registrar
           </button>
         )}
-        {/* Después de las estancias: el tema, las iniciales y, último, el ☰ (27/11). */}
+        {/* Después de las estancias: el tema, las iniciales y, último, el ☰ (27/11).
+            El asistente se abre con la pestañita del borde derecho (30/11). */}
         <BotonTema />
-        {conAsistente && <BotonAsistente abierto={asistenteAbierto} onClick={() => setAsistenteAbierto((a) => !a)} />}
         <AvatarUsuario user={user} />
         <button
           type="button"
@@ -529,6 +552,23 @@ function MarcoInterno() {
           className="fixed left-0 top-1/2 z-20 flex h-12 w-5 -translate-y-1/2 items-center justify-center rounded-r-lg bg-boton/90 text-white lg:hidden teclado:hidden"
         >
           <Icono nombre="derecha" className="h-4 w-4" />
+        </button>
+      )}
+
+      {/* El asistente: la pestañita del borde derecho (30/11, pedido de Diego: como
+          la flechita de los filtros, del otro lado). En el celular y en la compu;
+          no se ve con el cajón abierto ni con el teclado. */}
+      {conAsistente && !asistenteAbierto && (
+        <button
+          type="button"
+          onClick={() => setAsistenteAbierto(true)}
+          aria-label="Abrir el asistente"
+          title="Asistente"
+          className="fixed right-0 top-1/2 z-20 flex h-14 w-6 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-l-lg bg-boton/90 text-white shadow-md hover:bg-boton teclado:hidden"
+          data-testid="pestana-asistente"
+        >
+          <Icono nombre="izquierda" className="h-3.5 w-3.5" />
+          <span className="text-[10px] font-bold leading-none">IA</span>
         </button>
       )}
 

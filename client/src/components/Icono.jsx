@@ -5,6 +5,7 @@ const TRAZOS = {
   cerrar: 'M18 6 6 18M6 6l12 12',
   mas: 'M12 5v14M5 12h14',
   derecha: 'm9 6 6 6-6 6',
+  izquierda: 'm15 6-6 6 6 6',
   atras: 'M5 12h14M5 12l6 6M5 12l6-6',
   abajo: 'm6 9 6 6 6-6',
   achicar: 'm11 7-5 5 5 5M17 7l-5 5 5 5',
@@ -54,6 +55,8 @@ const TRAZOS = {
   actualizar: 'M19.9 13a8 8 0 1 1-2.2-6.9M20 4v5h-5',
   // El asistente (27/11): globo de chat con cara, y el avión de papel de enviar.
   asistente: 'M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 3v-3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM9.5 9h.01M14.5 9h.01M9.5 13a3.5 3.5 0 0 0 5 0',
+  // Borrar una conversación del asistente (30/11).
+  papelera: 'M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3',
   enviar: 'M10 14 21 3M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z',
   ojoTachado:
     'M10.59 10.59a2 2 0 0 0 2.83 2.83M16.68 16.67A8.7 8.7 0 0 1 12 18c-3.6 0-6.6-2-9-6 1.27-2.12 2.71-3.68 4.32-4.67M10.18 6.18A9 9 0 0 1 12 6c3.6 0 6.6 2 9 6-.67 1.11-1.38 2.07-2.14 2.87M3 3l18 18',

@@ -8,7 +8,7 @@ import { prisma } from '../src/db.js';
 import asistenteRoutes from '../src/asistente/asistente.routes.js';
 import { aTexto, limpiar } from '../src/asistente/limpiar.js';
 import { buscarCampo, buscarCategoria, herramienta, definiciones, leerCatalogo } from '../src/asistente/herramientas.js';
-import { HORAS_DE_CONTEXTO, MAX_IDAS, MAX_PREGUNTAS, POR_PAGINA, dependencias, purgarAsistente } from '../src/asistente/asistente.service.js';
+import { MAX_IDAS, MAX_PREGUNTAS, dependencias, purgarAsistente, tituloDe } from '../src/asistente/asistente.service.js';
 import { ALICE, BOB, loggedAgent, sessionCookie, useTestDatabase, usuarioCon } from './helpers.js';
 import { prepararCampo } from './pecuaria-helpers.js';
 
@@ -329,7 +329,7 @@ describe('POST /api/asistente', () => {
 
   it('las rutas declaran su permiso', () => {
     const rutas = asistenteRoutes.stack.filter((capa) => capa.route);
-    expect(rutas.length).toBe(5);
+    expect(rutas.length).toBe(8);
     const permisos = rutas.map((capa) => capa.route.stack.map((l) => l.handle.permiso).find(Boolean));
     expect(permisos.every((p) => p === 'pecuaria:VER' || p === 'pecuaria:CREAR')).toBe(true);
     // Confirmar registra: pide CREAR.
@@ -338,68 +338,120 @@ describe('POST /api/asistente', () => {
   });
 });
 
-describe('un chat por persona', () => {
-  it('sin conversacionId sigue su conversación; la de otra persona, no', async () => {
+describe('conversaciones (30/11)', () => {
+  const CARLOS = { usuario: 'carlos', nombre: 'Carlos Test', password: 'password789' };
+  const llenar = (n) =>
+    Array.from({ length: n }, (_, i) => [
+      { role: 'user', content: `p${i}` },
+      { role: 'assistant', content: [{ type: 'text', text: 'r' }] },
+    ]).flat();
+
+  it('tituloDe recorta en una palabra entera', () => {
+    expect(tituloDe('  ¿Cuántas cabezas hay?  ')).toBe('¿Cuántas cabezas hay?');
+    const largo = tituloDe('¿Qué potreros de La Gateada tienen terneros y cuántos días llevan sin moverse de ahí?');
+    expect(largo.length).toBeLessThanOrEqual(61);
+    expect(largo).toMatch(/\S…$/);
+    expect(largo).toMatch(/^¿Qué potreros de La Gateada/);
+    expect(tituloDe('x'.repeat(100))).toHaveLength(61);
+  });
+
+  it('sin conversacionId empieza una nueva; con el id, sigue esa', async () => {
     const { agent } = await preparar();
     const cliente = clienteFalso((params) => texto(`Van ${params.messages.filter((m) => typeof m.content === 'string').length}.`));
     dependencias.crearCliente = () => cliente;
     const a = await preguntar(agent, { pregunta: 'uno' });
     const b = await preguntar(agent, { pregunta: 'dos' });
-    expect(b.eventos[0].id).toBe(a.eventos[0].id);
-    expect(b.respuesta).toBe('Van 2.');
-
-    const CARLOS = { usuario: 'carlos', nombre: 'Carlos Test', password: 'password789' };
-    await usuarioCon(CARLOS, { permisos: ['pecuaria:VER'], todas: true });
-    const c = await preguntar(await loggedAgent(CARLOS), { pregunta: 'tres' });
-    expect(c.eventos[0].id).not.toBe(a.eventos[0].id);
-    expect(c.respuesta).toBe('Van 1.');
+    expect(b.eventos[0].id).not.toBe(a.eventos[0].id);
+    expect(b.respuesta).toBe('Van 1.');
+    const c = await preguntar(agent, { conversacionId: a.eventos[0].id, pregunta: 'tres' });
+    expect(c.eventos[0].id).toBe(a.eventos[0].id);
+    expect(c.respuesta).toBe('Van 2.');
+    const guardada = await prisma.asistenteConversacion.findUnique({ where: { id: a.eventos[0].id } });
+    expect(guardada.titulo).toBe('uno');
   });
 
-  it(`después de ${HORAS_DE_CONTEXTO} horas sin preguntar, o con ${MAX_PREGUNTAS} preguntas, Claude arranca de cero`, async () => {
+  it('GET /conversaciones: solo las mías, la más nueva primero, con título y preguntas', async () => {
+    const { agent } = await preparar();
+    dependencias.crearCliente = () => clienteFalso(() => texto('ok'));
+    const a = await preguntar(agent, { pregunta: 'Primera charla' });
+    await preguntar(agent, { conversacionId: a.eventos[0].id, pregunta: 'sigo' });
+    const b = await preguntar(agent, { pregunta: 'Segunda charla' });
+    await usuarioCon(CARLOS, { permisos: ['pecuaria:VER'], todas: true });
+    await preguntar(await loggedAgent(CARLOS), { pregunta: 'de carlos' });
+
+    const { body } = await agent.get('/api/asistente/conversaciones').expect(200);
+    expect(body.conversaciones).toEqual([
+      expect.objectContaining({ id: b.eventos[0].id, titulo: 'Segunda charla', preguntas: 1 }),
+      expect.objectContaining({ id: a.eventos[0].id, titulo: 'Primera charla', preguntas: 2 }),
+    ]);
+  });
+
+  it('GET /conversaciones/:id: las consultas de la mía; la de otro, 404', async () => {
+    const { agent } = await preparar();
+    dependencias.crearCliente = () => clienteFalso(() => texto('respuesta'));
+    const a = await preguntar(agent, { pregunta: 'hola' });
+    const id = a.eventos[0].id;
+    const { body } = await agent.get(`/api/asistente/conversaciones/${id}`).expect(200);
+    expect(body).toMatchObject({ id, titulo: 'hola', sePuedeSeguir: true, motivo: null });
+    expect(body.consultas).toEqual([expect.objectContaining({ pregunta: 'hola', respuesta: 'respuesta', propuestas: [] })]);
+
+    await usuarioCon(CARLOS, { permisos: ['pecuaria:VER'], todas: true });
+    const carlos = await loggedAgent(CARLOS);
+    await carlos.get(`/api/asistente/conversaciones/${id}`).expect(404);
+    await agent.get('/api/asistente/conversaciones/abc').expect(404);
+    const { res } = await preguntar(carlos, { conversacionId: id, pregunta: 'hola' });
+    expect(res.status).toBe(404);
+  });
+
+  it('de una versión vieja: se lee pero no se sigue; con 30 preguntas, tampoco', async () => {
     const { agent } = await preparar();
     dependencias.crearCliente = () => clienteFalso(() => texto('ok'));
     const a = await preguntar(agent, { pregunta: 'uno' });
-    const viejo = new Date(Date.now() - (HORAS_DE_CONTEXTO + 1) * 60 * 60 * 1000);
-    await prisma.asistenteConversacion.update({ where: { id: a.eventos[0].id }, data: { actualizadaEn: viejo } });
-    const b = await preguntar(agent, { pregunta: 'dos' });
-    expect(b.eventos[0].id).not.toBe(a.eventos[0].id);
+    const id = a.eventos[0].id;
+    const guardada = await prisma.asistenteConversacion.findUnique({ where: { id } });
+    await prisma.asistenteConversacion.update({ where: { id }, data: { mensajes: { ...guardada.mensajes, version: 'vieja' } } });
+    const { body } = await agent.get(`/api/asistente/conversaciones/${id}`).expect(200);
+    expect(body).toMatchObject({ sePuedeSeguir: false, motivo: 'VIEJA' });
+    const vieja = await preguntar(agent, { conversacionId: id, pregunta: 'dos' });
+    expect(vieja.res.status).toBe(400);
+    expect(JSON.parse(vieja.res.body).code).toBe('CONVERSACION_VIEJA');
 
-    const llena = await prisma.asistenteConversacion.findUnique({ where: { id: b.eventos[0].id } });
-    const muchas = Array.from({ length: MAX_PREGUNTAS }, (_, i) => [
-      { role: 'user', content: `p${i}` },
-      { role: 'assistant', content: [{ type: 'text', text: 'r' }] },
-    ]).flat();
-    await prisma.asistenteConversacion.update({ where: { id: llena.id }, data: { mensajes: { ...llena.mensajes, mensajes: muchas } } });
-    const c = await preguntar(agent, { pregunta: 'tres' });
-    expect(c.res.status).toBe(200);
-    expect(c.eventos[0].id).not.toBe(b.eventos[0].id);
+    await prisma.asistenteConversacion.update({ where: { id }, data: { mensajes: { ...guardada.mensajes, mensajes: llenar(MAX_PREGUNTAS) } } });
+    const { body: larga } = await agent.get(`/api/asistente/conversaciones/${id}`).expect(200);
+    expect(larga).toMatchObject({ sePuedeSeguir: false, motivo: 'LARGA' });
+    const r = await preguntar(agent, { conversacionId: id, pregunta: 'tres' });
+    expect(JSON.parse(r.res.body).code).toBe('CONVERSACION_LARGA');
   });
-});
 
-describe('GET /api/asistente/historial', () => {
-  it('las consultas de la persona, de la más vieja a la más nueva, de a páginas', async () => {
+  it('PATCH renombra la mía; vacío da 400 y la de otro, 404', async () => {
     const { agent } = await preparar();
+    dependencias.crearCliente = () => clienteFalso(() => texto('ok'));
+    const id = (await preguntar(agent, { pregunta: 'uno' })).eventos[0].id;
+    const { body } = await agent.patch(`/api/asistente/conversaciones/${id}`).send({ titulo: '  Terneros del 8.1 ' }).expect(200);
+    expect(body).toEqual({ id, titulo: 'Terneros del 8.1' });
+    await agent.patch(`/api/asistente/conversaciones/${id}`).send({ titulo: '  ' }).expect(400);
+    await usuarioCon(CARLOS, { permisos: ['pecuaria:VER'], todas: true });
+    await (await loggedAgent(CARLOS)).patch(`/api/asistente/conversaciones/${id}`).send({ titulo: 'mía' }).expect(404);
+  });
+
+  it('DELETE borra la mía: las consultas quedan sin texto y las propuestas pendientes, canceladas', async () => {
+    const { agent } = await preparar();
+    dependencias.crearCliente = () => clienteFalso(() => texto('ok'));
+    const id = (await preguntar(agent, { pregunta: 'secreto' })).eventos[0].id;
     const alice = await prisma.usuario.findFirst({ where: { usuario: ALICE.usuario } });
-    const bob = await prisma.usuario.findFirst({ where: { usuario: BOB.usuario } });
-    const total = POR_PAGINA + 5;
-    for (let i = 1; i <= total; i++) {
-      await prisma.asistenteConsulta.create({ data: { usuarioId: alice.id, modelo: 'm', pregunta: `p${i}`, respuesta: `r${i}` } });
-    }
-    await prisma.asistenteConsulta.create({ data: { usuarioId: alice.id, modelo: 'm', pregunta: null, respuesta: null } });
-    await prisma.asistenteConsulta.create({ data: { usuarioId: bob.id, modelo: 'm', pregunta: 'de bob', respuesta: 'x' } });
-    await prisma.asistenteConsulta.create({ data: { usuarioId: alice.id, modelo: 'm', pregunta: 'falló', error: 'Algo salió mal.' } });
+    const propuesta = await prisma.asistentePropuesta.create({
+      data: { usuarioId: alice.id, conversacionId: id, herramienta: 'proponer_pasto', ruta: '/pasto', cuerpo: {}, tarjeta: { titulo: 't' } },
+    });
 
-    const { body } = await agent.get('/api/asistente/historial').expect(200);
-    expect(body.hayMas).toBe(true);
-    expect(body.consultas).toHaveLength(POR_PAGINA);
-    expect(body.consultas.at(-1)).toMatchObject({ pregunta: 'falló', error: 'Algo salió mal.' });
-    expect(body.consultas.map((c) => c.pregunta)).not.toContain('de bob');
+    await usuarioCon(CARLOS, { permisos: ['pecuaria:VER'], todas: true });
+    await (await loggedAgent(CARLOS)).delete(`/api/asistente/conversaciones/${id}`).expect(404);
 
-    const antes = body.consultas[0].id;
-    const { body: resto } = await agent.get(`/api/asistente/historial?antes=${antes}`).expect(200);
-    expect(resto.hayMas).toBe(false);
-    expect(resto.consultas.map((c) => c.pregunta)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
-    await agent.get('/api/asistente/historial?antes=abc').expect(400);
+    await agent.delete(`/api/asistente/conversaciones/${id}`).expect(204);
+    expect(await prisma.asistenteConversacion.count({ where: { id } })).toBe(0);
+    const consulta = await prisma.asistenteConsulta.findFirst();
+    expect(consulta).toMatchObject({ pregunta: null, respuesta: null, conversacionId: null, tokensEntrada: 10 });
+    expect(await prisma.asistentePropuesta.findUnique({ where: { id: propuesta.id } })).toMatchObject({ estado: 'CANCELADA' });
+    await agent.get(`/api/asistente/conversaciones/${id}`).expect(404);
   });
 });
 

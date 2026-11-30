@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// El asistente como cajón de la derecha (27/11): un chat por persona, con su
-// historial; la respuesta llega de a poco y dice qué está buscando.
+// El asistente como cajón de la derecha (27/11); la respuesta llega de a poco y
+// dice qué está buscando. Desde el 30/11, varias conversaciones por persona.
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -8,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
   estadoAsistente: vi.fn(),
-  historialAsistente: vi.fn(),
+  listarConversaciones: vi.fn(),
+  verConversacion: vi.fn(),
+  renombrarConversacion: vi.fn(),
+  borrarConversacion: vi.fn(),
   preguntarAlAsistente: vi.fn(),
   confirmarPropuesta: vi.fn(),
   cancelarPropuesta: vi.fn(),
@@ -56,7 +59,10 @@ describe('el cajón del asistente', () => {
     root = createRoot(contenedor);
     onCerrar.mockReset();
     api.estadoAsistente.mockReset().mockResolvedValue({ configurado: true, modelo: 'claude-haiku-5-5' });
-    api.historialAsistente.mockReset().mockResolvedValue({ consultas: [], hayMas: false });
+    api.listarConversaciones.mockReset().mockResolvedValue([]);
+    api.verConversacion.mockReset();
+    api.renombrarConversacion.mockReset();
+    api.borrarConversacion.mockReset().mockResolvedValue();
     api.preguntarAlAsistente.mockReset();
     api.confirmarPropuesta.mockReset();
     api.cancelarPropuesta.mockReset();
@@ -86,37 +92,149 @@ describe('el cajón del asistente', () => {
   };
   const enviarBoton = () => contenedor.querySelector('button[aria-label="Enviar"]');
   const respuestas = () => [...contenedor.querySelectorAll('[data-testid="respuesta"]')].map((r) => r.textContent);
-  const boton = (t) => [...contenedor.querySelectorAll('button')].find((b) => b.textContent === t);
+  const boton = (t) => [...contenedor.querySelectorAll('button')].find((b) => b.textContent.trim() === t || b.getAttribute('aria-label') === t);
+  // Una conversación guardada, la más nueva: el cajón la abre al entrar.
+  const conConversacion = (consultas, extra = {}) => {
+    api.listarConversaciones.mockResolvedValue([{ id: 'a', titulo: 'Charla de hoy', actualizadaEn: new Date().toISOString(), preguntas: consultas.length }]);
+    api.verConversacion.mockResolvedValue({ id: 'a', titulo: 'Charla de hoy', consultas, sePuedeSeguir: true, motivo: null, ...extra });
+  };
 
-  it('cerrado no pide nada; al abrirse trae el estado y el historial una sola vez', async () => {
+  it('cerrado no pide nada; al abrirse trae el estado y la lista una sola vez', async () => {
     await montar(false);
-    expect(api.historialAsistente).not.toHaveBeenCalled();
+    expect(api.listarConversaciones).not.toHaveBeenCalled();
     expect(contenedor.querySelector('[data-testid="panel-asistente"]').className).toContain('translate-x-full');
     await montar(true);
     await montar(false);
     await montar(true);
-    expect(api.historialAsistente).toHaveBeenCalledTimes(1);
+    expect(api.listarConversaciones).toHaveBeenCalledTimes(1);
+    expect(api.verConversacion).not.toHaveBeenCalled();
+    expect(contenedor.textContent).toContain('Nueva conversación');
     expect(contenedor.querySelector('[data-testid="panel-asistente"]').className).toContain('translate-x-0');
   });
 
-  it('muestra el historial con los días y "Ver anteriores" trae los de antes', async () => {
-    const hoy = new Date().toISOString();
-    api.historialAsistente
-      .mockResolvedValueOnce({ consultas: [{ id: 8, pregunta: '¿Y en el 12?', respuesta: 'Está vacío.', creadaEn: hoy }], hayMas: true })
-      .mockResolvedValueOnce({ consultas: [{ id: 3, pregunta: '¿Cuántos terneros?', respuesta: 'Hay **2.399**.', creadaEn: '2026-11-20T12:00:00Z' }], hayMas: false });
+  it('al abrir, sigue en la conversación más nueva, con sus días y su título', async () => {
+    conConversacion([{ id: 8, pregunta: '¿Y en el 12?', respuesta: 'Está vacío.', creadaEn: new Date().toISOString() }]);
     await montar();
+    expect(api.verConversacion).toHaveBeenCalledWith('a');
     expect(contenedor.textContent).toContain('Hoy');
+    expect(contenedor.textContent).toContain('Charla de hoy');
     expect(respuestas()).toEqual(['Está vacío.']);
     expect(contenedor.textContent).not.toContain(EJEMPLOS[0]);
-
-    await act(async () => boton('Ver anteriores').click());
-    expect(api.historialAsistente).toHaveBeenLastCalledWith(8);
-    expect(respuestas()).toEqual(['Hay 2.399.', 'Está vacío.']);
-    expect(contenedor.textContent).toContain('20/11/2026');
-    expect(boton('Ver anteriores')).toBeUndefined();
   });
 
-  it('sin historial muestra los ejemplos; tocar uno lo pregunta (sin id de conversación: un chat por persona)', async () => {
+  it('la segunda pregunta sigue la conversación que empezó la primera', async () => {
+    api.preguntarAlAsistente.mockImplementation(async ({ alEvento }) => {
+      alEvento({ tipo: 'conversacion', id: 'c1' });
+      alEvento({ tipo: 'texto', texto: 'ok' });
+      alEvento({ tipo: 'fin' });
+    });
+    await montar();
+    escribir('uno');
+    await act(async () => enviarBoton().click());
+    escribir('dos');
+    await act(async () => enviarBoton().click());
+    expect(api.preguntarAlAsistente.mock.calls[0][0].conversacionId).toBeUndefined();
+    expect(api.preguntarAlAsistente.mock.calls[1][0].conversacionId).toBe('c1');
+    expect(contenedor.textContent).toContain('uno');
+  });
+
+  it('si la primera pregunta de una nueva falla, la siguiente empieza otra', async () => {
+    api.preguntarAlAsistente
+      .mockImplementationOnce(async ({ alEvento }) => {
+        alEvento({ tipo: 'conversacion', id: 'c1' });
+        alEvento({ tipo: 'error', mensaje: 'Algo salió mal.' });
+      })
+      .mockImplementationOnce(async ({ alEvento }) => alEvento({ tipo: 'conversacion', id: 'c2' }));
+    await montar();
+    escribir('uno');
+    await act(async () => enviarBoton().click());
+    escribir('dos');
+    await act(async () => enviarBoton().click());
+    expect(api.preguntarAlAsistente.mock.calls[1][0].conversacionId).toBeUndefined();
+  });
+
+  it('"Conversaciones" muestra la lista; "Nueva conversación" deja el chat vacío y pregunta sin id', async () => {
+    conConversacion([{ id: 8, pregunta: 'p', respuesta: 'Está vacío.', creadaEn: new Date().toISOString() }]);
+    api.preguntarAlAsistente.mockImplementation(async ({ alEvento }) => alEvento({ tipo: 'fin' }));
+    await montar();
+    await act(async () => boton('Conversaciones').click());
+    expect(contenedor.querySelector('[data-testid="conversacion-a"]')).not.toBeNull();
+    expect(campo()).toBeNull();
+    await act(async () => boton('Nueva conversación').click());
+    expect(respuestas()).toEqual([]);
+    expect(contenedor.textContent).toContain(EJEMPLOS[0]);
+    escribir('otra');
+    await act(async () => enviarBoton().click());
+    expect(api.preguntarAlAsistente.mock.calls[0][0].conversacionId).toBeUndefined();
+  });
+
+  it('elegir otra conversación de la lista la abre', async () => {
+    conConversacion([{ id: 8, pregunta: 'p', respuesta: 'Está vacío.', creadaEn: new Date().toISOString() }]);
+    const hoy = new Date().toISOString();
+    api.listarConversaciones.mockResolvedValue([
+      { id: 'a', titulo: 'Charla de hoy', actualizadaEn: hoy, preguntas: 1 },
+      { id: 'b', titulo: 'Otra charla', actualizadaEn: hoy, preguntas: 1 },
+    ]);
+    await montar();
+    api.verConversacion.mockResolvedValueOnce({
+      id: 'b',
+      titulo: 'Otra charla',
+      consultas: [{ id: 9, pregunta: 'q', respuesta: 'Otra cosa.', creadaEn: new Date().toISOString() }],
+      sePuedeSeguir: true,
+      motivo: null,
+    });
+    await act(async () => boton('Conversaciones').click());
+    await act(async () => contenedor.querySelector('[data-testid="conversacion-b"] button').click());
+    expect(api.verConversacion).toHaveBeenLastCalledWith('b');
+    expect(respuestas()).toEqual(['Otra cosa.']);
+    expect(contenedor.querySelector('[data-testid="titulo-conversacion"]').textContent).toBe('Otra charla');
+    expect(campo()).not.toBeNull();
+  });
+
+  it('una conversación que no se puede seguir: sin caja de escribir, con "Nueva conversación"', async () => {
+    conConversacion([{ id: 8, pregunta: 'p', respuesta: 'r', creadaEn: new Date().toISOString() }], { sePuedeSeguir: false, motivo: 'VIEJA' });
+    await montar();
+    expect(campo()).toBeNull();
+    expect(contenedor.textContent).toContain('es de una versión anterior');
+    await act(async () => boton('Empezar una nueva').click());
+    expect(campo()).not.toBeNull();
+    expect(respuestas()).toEqual([]);
+  });
+
+  it('si al preguntar la API dice que ya es muy larga, ofrece una nueva', async () => {
+    conConversacion([{ id: 8, pregunta: 'p', respuesta: 'r', creadaEn: new Date().toISOString() }]);
+    api.preguntarAlAsistente.mockRejectedValue(Object.assign(new Error('Esta conversación ya es muy larga. Empezá una nueva.'), { status: 400, code: 'CONVERSACION_LARGA' }));
+    await montar();
+    escribir('otra');
+    await act(async () => enviarBoton().click());
+    expect(campo()).toBeNull();
+    expect(contenedor.textContent).toContain('ya es muy larga');
+  });
+
+  it('si la conversación ya no existe (se borró en otro aparato), ofrece una nueva', async () => {
+    conConversacion([{ id: 8, pregunta: 'p', respuesta: 'r', creadaEn: new Date().toISOString() }]);
+    api.preguntarAlAsistente.mockRejectedValue(Object.assign(new Error('Esa conversación ya no existe. Empezá una nueva.'), { status: 404 }));
+    await montar();
+    escribir('otra');
+    await act(async () => enviarBoton().click());
+    expect(campo()).toBeNull();
+    expect(contenedor.querySelector('[data-testid="no-se-sigue"]').textContent).toContain('ya no existe');
+  });
+
+  it('borrar la conversación abierta deja una nueva', async () => {
+    conConversacion([{ id: 8, pregunta: 'p', respuesta: 'Está vacío.', creadaEn: new Date().toISOString() }]);
+    await montar();
+    await act(async () => boton('Conversaciones').click());
+    act(() => contenedor.querySelector('[data-testid="conversacion-a"] button[aria-label="Borrar"]').click());
+    await act(async () => boton('Sí').click());
+    expect(api.borrarConversacion).toHaveBeenCalledWith('a');
+    expect(contenedor.querySelector('[data-testid="conversacion-a"]')).toBeNull();
+    await act(async () => boton('Volver al chat').click());
+    expect(respuestas()).toEqual([]);
+    expect(contenedor.textContent).toContain(EJEMPLOS[0]);
+  });
+
+  it('sin conversaciones muestra los ejemplos; tocar uno lo pregunta (sin id: empieza una nueva)', async () => {
     api.preguntarAlAsistente.mockImplementation(async ({ alEvento }) => {
       alEvento({ tipo: 'conversacion', id: 'c1' });
       alEvento({ tipo: 'texto', texto: 'Hay 6 estancias.' });
@@ -155,10 +273,7 @@ describe('el cajón del asistente', () => {
   });
 
   it('en el celular, tocar un enlace de la respuesta cierra el cajón', async () => {
-    api.historialAsistente.mockResolvedValueOnce({
-      consultas: [{ id: 1, pregunta: 'p', respuesta: 'Mirá [EG 8.1](/pecuaria/potreros/8).', creadaEn: new Date().toISOString() }],
-      hayMas: false,
-    });
+    conConversacion([{ id: 1, pregunta: 'p', respuesta: 'Mirá [EG 8.1](/pecuaria/potreros/8).', creadaEn: new Date().toISOString() }]);
     window.matchMedia = vi.fn(() => ({ matches: false }));
     await montar();
     await act(async () => contenedor.querySelector('[data-testid="respuesta"] a').click());
@@ -213,11 +328,10 @@ describe('el cajón del asistente', () => {
     expect(contenedor.textContent).not.toContain('Confirmar');
   });
 
-  it('fase 2: Cancelar no confirma; el historial trae cada tarjeta con su estado', async () => {
+  it('fase 2: Cancelar no confirma; la conversación trae cada tarjeta con su estado', async () => {
     const hoy = new Date().toISOString();
     const venceEn = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-    api.historialAsistente.mockResolvedValueOnce({
-      consultas: [
+    conConversacion([
         {
           id: 2,
           pregunta: 'pasto',
@@ -228,9 +342,7 @@ describe('el cajón del asistente', () => {
             { id: 2, estado: 'PENDIENTE', venceEn, tarjeta: { titulo: 'Pasto de 2 potreros' } },
           ],
         },
-      ],
-      hayMas: false,
-    });
+      ]);
     api.cancelarPropuesta.mockResolvedValue({ id: 2, estado: 'CANCELADA', venceEn, tarjeta: { titulo: 'Pasto de 2 potreros' } });
     await montar();
     const tarjetas = () => [...contenedor.querySelectorAll('[data-testid="tarjeta-propuesta"]')];

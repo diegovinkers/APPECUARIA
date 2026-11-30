@@ -46,10 +46,13 @@ export async function preguntarAlAsistente({ conversacionId, pregunta, alEvento,
   if (resto.trim()) alEvento(JSON.parse(resto));
 }
 
-// El historial de la persona (un chat por persona): { consultas, hayMas }.
-// `antes`: el id de la consulta más vieja que ya se ve, para traer las anteriores.
-export const historialAsistente = (antes) =>
-  api.get('/asistente/historial', { params: antes ? { antes } : {} }).then((r) => r.data);
+// Las conversaciones de la persona (30/11, como Claude). Nadie ve las de otro.
+// La lista: [{ id, titulo, creadaEn, actualizadaEn, preguntas }], la más nueva primero.
+export const listarConversaciones = () => api.get('/asistente/conversaciones').then((r) => r.data.conversaciones);
+// Una conversación: { id, titulo, consultas, sePuedeSeguir, motivo } (motivo: null, 'VIEJA' o 'LARGA').
+export const verConversacion = (id) => api.get(`/asistente/conversaciones/${id}`).then((r) => r.data);
+export const renombrarConversacion = (id, titulo) => api.patch(`/asistente/conversaciones/${id}`, { titulo }).then((r) => r.data);
+export const borrarConversacion = (id) => api.delete(`/asistente/conversaciones/${id}`);
 
 // Fase 2: la persona confirma o cancela una propuesta del asistente.
 // Devuelven la propuesta con su estado nuevo; un 409 trae el motivo en el mensaje.

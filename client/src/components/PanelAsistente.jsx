@@ -1,14 +1,25 @@
 // El asistente (docs/superpowers/specs/2026-11-27-asistente-design.md), como un
-// cajón que se abre desde la derecha con el botón "IA" de la barra de arriba
-// (pedido de Diego, 27/11: como el panel de filtros de la izquierda).
-// Un chat por persona: al abrirlo se ve el historial de sus consultas. Queda
+// cajón que se abre desde la derecha con la pestañita del borde (Marco).
+// Varias conversaciones por persona, como Claude (30/11,
+// docs/superpowers/specs/2026-11-30-asistente-conversaciones-design.md): al
+// abrirlo sigue en la más nueva; "Conversaciones" muestra la lista. Queda
 // armado aunque se cierre o se cambie de pantalla (vive en el Marco).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Icono from './Icono';
 import { TextoAsistente } from './asistenteFormato';
 import { EsqueletoLista } from './Esqueleto';
+import ListaConversaciones, { etiquetaDia } from './ListaConversaciones';
 import TarjetaPropuesta from './TarjetaPropuesta';
-import { estadoAsistente, historialAsistente, preguntarAlAsistente } from '../api/asistente';
+import {
+  borrarConversacion,
+  estadoAsistente,
+  listarConversaciones,
+  preguntarAlAsistente,
+  renombrarConversacion,
+  verConversacion,
+} from '../api/asistente';
+
+export { etiquetaDia };
 
 export const EJEMPLOS = [
   '¿Cuántas cabezas hay en cada estancia?',
@@ -19,18 +30,6 @@ export const EJEMPLOS = [
 // Para quien puede registrar (fase 2): uno de acción.
 export const EJEMPLO_ACCION = 'Anotá el pasto del 8.1: medio';
 
-const diaIso = (fecha) => new Date(fecha).toLocaleDateString('sv-SE', { timeZone: 'America/Montevideo' });
-
-// "Hoy", "Ayer" o la fecha: el separador del historial.
-export function etiquetaDia(fecha, ahora = new Date()) {
-  const dia = diaIso(fecha);
-  const hoy = diaIso(ahora);
-  const ayer = diaIso(new Date(ahora.getTime() - 24 * 60 * 60 * 1000));
-  if (dia === hoy) return 'Hoy';
-  if (dia === ayer) return 'Ayer';
-  return dia.split('-').reverse().join('/');
-}
-
 // Las consultas guardadas, como mensajes del chat.
 export function mensajesDeHistorial(consultas) {
   return consultas.flatMap((c) => [
@@ -38,6 +37,15 @@ export function mensajesDeHistorial(consultas) {
     { clave: `r${c.id}`, rol: 'asistente', texto: c.respuesta ?? '', error: c.error ?? undefined, propuestas: c.propuestas ?? [] },
   ]);
 }
+
+// Por qué una conversación no se puede seguir (motivo de la API).
+export const NO_SE_SIGUE = {
+  VIEJA: 'Esta conversación es de una versión anterior del asistente.',
+  LARGA: 'Esta conversación ya es muy larga.',
+  BORRADA: 'Esta conversación ya no existe.',
+};
+const MOTIVO_DEL_ERROR = { CONVERSACION_VIEJA: 'VIEJA', CONVERSACION_LARGA: 'LARGA' };
+const SE_SIGUE = { sePuedeSeguir: true, motivo: null };
 
 function mensajeDeError(error) {
   if (error.status === 401) return 'Tu sesión venció. Volvé a entrar para seguir.';
@@ -78,30 +86,15 @@ function Burbuja({ mensaje, onPropuesta }) {
   );
 }
 
-// El botón de la barra de arriba.
-export function BotonAsistente({ onClick, abierto }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="Asistente (IA)"
-      aria-expanded={abierto}
-      title="Asistente"
-      className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-white/30 px-1.5 text-xs font-bold tracking-wide text-white hover:bg-white/15 lg:px-2.5 lg:text-sm"
-      data-testid="boton-asistente"
-    >
-      <Icono nombre="asistente" className="hidden h-4 w-4 lg:block" />
-      IA
-    </button>
-  );
-}
-
 export default function PanelAsistente({ abierto, onCerrar }) {
   const [estado, setEstado] = useState(null);
   const [mensajes, setMensajes] = useState(null); // null = todavía no se cargó
-  const [hayMas, setHayMas] = useState(false);
-  const [masViejoId, setMasViejoId] = useState(null);
-  const [cargandoMas, setCargandoMas] = useState(false);
+  // La conversación abierta (null = una nueva, todavía sin guardar).
+  const [conversacionId, setConversacionId] = useState(null);
+  const [titulo, setTitulo] = useState(null);
+  const [seguir, setSeguir] = useState(SE_SIGUE);
+  const [vista, setVista] = useState('chat'); // 'chat' | 'lista'
+  const [conversaciones, setConversaciones] = useState(null); // null = sin pedir
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [errorCarga, setErrorCarga] = useState(null);
@@ -113,24 +106,37 @@ export default function PanelAsistente({ abierto, onCerrar }) {
   // Cuánto faltaba para el final de la lista (para el teclado, abajo).
   const hastaElFondo = useRef(0);
 
+  const mostrar = (c) => {
+    setConversacionId(c.id);
+    setTitulo(c.titulo);
+    setSeguir({ sePuedeSeguir: c.sePuedeSeguir, motivo: c.motivo });
+    setMensajes(mensajesDeHistorial(c.consultas));
+    alFondo.current = true;
+  };
+
+  // La primera vez: el estado, la lista y la conversación más nueva.
   const cargar = useCallback(async () => {
     setErrorCarga(null);
     try {
-      const [e, h] = await Promise.all([estadoAsistente(), historialAsistente()]);
+      const [e, lista] = await Promise.all([estadoAsistente(), listarConversaciones()]);
       setEstado(e);
-      setMensajes(mensajesDeHistorial(h.consultas));
-      setHayMas(h.hayMas);
-      setMasViejoId(h.consultas[0]?.id ?? null);
-      alFondo.current = true;
+      setConversaciones(lista);
+      if (lista.length > 0) mostrar(await verConversacion(lista[0].id));
+      else setMensajes([]);
     } catch (error) {
       setErrorCarga(error.response?.status === 401 ? 'Tu sesión venció. Volvé a entrar para seguir.' : 'No se pudo abrir el asistente. Probá de nuevo.');
     }
   }, []);
 
-  // La primera vez que se abre: el estado y el historial.
+  // La primera vez que se abre (una sola: después, `mensajes` vuelve a null
+  // mientras se trae otra conversación, y eso no es empezar de nuevo).
+  const iniciado = useRef(false);
   useEffect(() => {
-    if (abierto && mensajes === null && !errorCarga) cargar();
-  }, [abierto, mensajes, errorCarga, cargar]);
+    if (abierto && !iniciado.current) {
+      iniciado.current = true;
+      cargar();
+    }
+  }, [abierto, cargar]);
 
   useEffect(() => () => corte.current?.abort(), []);
 
@@ -167,25 +173,52 @@ export default function PanelAsistente({ abierto, onCerrar }) {
     hastaElFondo.current = Math.max(0, c.scrollHeight - c.scrollTop - c.clientHeight);
   };
 
-  async function verAnteriores() {
-    if (!masViejoId || cargandoMas) return;
-    setCargandoMas(true);
-    const caja = lista.current;
-    const altoAntes = caja?.scrollHeight ?? 0;
+  // Una conversación nueva, vacía (todavía no existe: la crea la primera pregunta).
+  function nueva() {
+    corte.current?.abort();
+    setConversacionId(null);
+    setTitulo(null);
+    setSeguir(SE_SIGUE);
+    setMensajes([]);
+    setVista('chat');
+  }
+
+  async function elegir(id) {
+    setVista('chat');
+    if (id === conversacionId) return;
+    corte.current?.abort();
+    setMensajes(null);
     try {
-      const h = await historialAsistente(masViejoId);
-      alFondo.current = false;
-      setMensajes((ms) => [...mensajesDeHistorial(h.consultas), ...ms]);
-      setHayMas(h.hayMas);
-      setMasViejoId(h.consultas[0]?.id ?? null);
-      // Que lo que se estaba viendo quede en el mismo lugar.
-      requestAnimationFrame(() => {
-        if (caja) caja.scrollTop += caja.scrollHeight - altoAntes;
-      });
+      mostrar(await verConversacion(id));
     } catch {
-      // Se puede volver a tocar.
-    } finally {
-      setCargandoMas(false);
+      setConversaciones(null);
+      nueva();
+    }
+  }
+
+  async function verLista() {
+    setVista('lista');
+    if (conversaciones === null) {
+      try {
+        setConversaciones(await listarConversaciones());
+      } catch {
+        setConversaciones([]);
+      }
+    }
+  }
+
+  async function renombrar(id, nuevoTitulo) {
+    const c = await renombrarConversacion(id, nuevoTitulo);
+    setConversaciones((cs) => cs?.map((x) => (x.id === id ? { ...x, titulo: c.titulo } : x)) ?? cs);
+    if (id === conversacionId) setTitulo(c.titulo);
+  }
+
+  async function borrar(id) {
+    await borrarConversacion(id);
+    setConversaciones((cs) => cs?.filter((x) => x.id !== id) ?? cs);
+    if (id === conversacionId) {
+      nueva();
+      setVista('lista');
     }
   }
 
@@ -205,21 +238,38 @@ export default function PanelAsistente({ abierto, onCerrar }) {
       { clave: `nr${n}`, rol: 'asistente', texto: '', enCurso: true },
     ]);
     corte.current = new AbortController();
+    const eraNueva = !conversacionId;
+    let idDeLaRespuesta = null;
+    let fallo = false;
     try {
       await preguntarAlAsistente({
+        ...(conversacionId && { conversacionId }),
         pregunta: limpia,
         signal: corte.current.signal,
         alEvento(e) {
-          if (e.tipo === 'buscando') cambiarUltimo(() => ({ buscando: e.texto }));
+          if (e.tipo === 'conversacion') idDeLaRespuesta = e.id;
+          else if (e.tipo === 'buscando') cambiarUltimo(() => ({ buscando: e.texto }));
           else if (e.tipo === 'texto') cambiarUltimo((m) => ({ texto: m.texto + e.texto, buscando: undefined }));
-          else if (e.tipo === 'error') cambiarUltimo(() => ({ error: e.mensaje }));
-          else if (e.tipo === 'propuesta') cambiarUltimo((m) => ({ propuestas: [...(m.propuestas ?? []), e.propuesta] }));
+          else if (e.tipo === 'error') {
+            fallo = true;
+            cambiarUltimo(() => ({ error: e.mensaje }));
+          } else if (e.tipo === 'propuesta') cambiarUltimo((m) => ({ propuestas: [...(m.propuestas ?? []), e.propuesta] }));
         },
       });
       cambiarUltimo(() => ({ enCurso: false, buscando: undefined }));
+      // Una nueva solo queda guardada si la primera respuesta salió bien: si
+      // no, la pregunta siguiente empieza otra.
+      if (eraNueva && idDeLaRespuesta && !fallo) {
+        setConversacionId(idDeLaRespuesta);
+        setTitulo((t) => t ?? limpia);
+      }
+      setConversaciones(null); // la lista cambió: se vuelve a pedir al abrirla
     } catch (error) {
       if (error.name === 'AbortError') return;
+      // 404: se borró (en otro aparato, o a los 90 días).
+      const motivo = MOTIVO_DEL_ERROR[error.code] ?? (error.status === 404 && conversacionId ? 'BORRADA' : null);
       cambiarUltimo(() => ({ enCurso: false, buscando: undefined, error: mensajeDeError(error) }));
+      if (motivo) setSeguir({ sePuedeSeguir: false, motivo });
     } finally {
       setEnviando(false);
       corte.current = null;
@@ -268,18 +318,43 @@ export default function PanelAsistente({ abierto, onCerrar }) {
         }`}
         data-testid="panel-asistente"
       >
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-suelo-200 bg-superficie px-4 py-3">
-          <p className="flex items-center gap-2 font-semibold text-suelo-900">
-            <Icono nombre="asistente" className="h-5 w-5 text-campo-600" />
-            Asistente
-          </p>
+        <div className="flex shrink-0 items-center justify-between gap-1 border-b border-suelo-200 bg-superficie px-2 py-2">
+          <button
+            type="button"
+            onClick={() => (vista === 'lista' ? setVista('chat') : verLista())}
+            aria-label={vista === 'lista' ? 'Volver al chat' : 'Conversaciones'}
+            title={vista === 'lista' ? 'Volver al chat' : 'Conversaciones'}
+            aria-expanded={vista === 'lista'}
+            className="shrink-0 rounded-md p-2 text-suelo-700 hover:bg-suelo-200/70"
+            data-testid="boton-conversaciones"
+          >
+            <Icono nombre={vista === 'lista' ? 'atras' : 'menu'} className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 flex-1 px-1">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-suelo-500">
+              <Icono nombre="asistente" className="h-3.5 w-3.5 text-campo-600" />
+              Asistente
+            </p>
+            <p className="truncate font-semibold text-suelo-900" data-testid="titulo-conversacion">
+              {vista === 'lista' ? 'Conversaciones' : (titulo ?? 'Nueva conversación')}
+            </p>
+          </div>
           <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-md p-1.5 text-suelo-600 hover:bg-suelo-200/70">
             <Icono nombre="cerrar" className="h-6 w-6" />
           </button>
         </div>
 
         <div ref={lista} onClick={alTocar} onScroll={alScrollear} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3" aria-live="polite" data-testid="lista-asistente">
-          {errorCarga ? (
+          {vista === 'lista' ? (
+            <ListaConversaciones
+              conversaciones={conversaciones}
+              actualId={conversacionId}
+              onElegir={elegir}
+              onNueva={nueva}
+              onRenombrar={renombrar}
+              onBorrar={borrar}
+            />
+          ) : errorCarga ? (
             <div className="space-y-2 pt-4 text-center text-suelo-600">
               <p>{errorCarga}</p>
               <button type="button" onClick={cargar} className="text-sm text-campo-700 underline">
@@ -290,13 +365,6 @@ export default function PanelAsistente({ abierto, onCerrar }) {
             <EsqueletoLista filas={4} testId="esqueleto-asistente" />
           ) : (
             <>
-              {hayMas && (
-                <div className="text-center">
-                  <button type="button" onClick={verAnteriores} disabled={cargandoMas} className="text-sm text-campo-700 underline disabled:opacity-50">
-                    {cargandoMas ? 'Trayendo…' : 'Ver anteriores'}
-                  </button>
-                </div>
-              )}
               {mensajes.length === 0 && (
                 <div className="space-y-3 pt-1">
                   <p className="text-suelo-700">
@@ -335,7 +403,16 @@ export default function PanelAsistente({ abierto, onCerrar }) {
           )}
         </div>
 
-        {estado?.configurado && (
+        {vista === 'chat' && estado?.configurado && mensajes !== null && !seguir.sePuedeSeguir && (
+          <div className="shrink-0 border-t border-suelo-200 bg-superficie px-4 py-3 text-center" data-testid="no-se-sigue">
+            <p className="text-sm text-suelo-700">{NO_SE_SIGUE[seguir.motivo] ?? NO_SE_SIGUE.LARGA}</p>
+            <button type="button" onClick={nueva} className="mt-2 rounded-lg bg-boton px-4 py-2 text-sm font-medium text-white hover:bg-boton-hover">
+              Empezar una nueva
+            </button>
+          </div>
+        )}
+
+        {vista === 'chat' && estado?.configurado && seguir.sePuedeSeguir && (
           <form
             className="shrink-0 border-t border-suelo-200 bg-superficie px-4 pt-2 pb-2"
             onSubmit={(e) => {

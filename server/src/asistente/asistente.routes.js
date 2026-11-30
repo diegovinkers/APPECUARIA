@@ -1,8 +1,12 @@
 // Rutas del asistente (docs/superpowers/specs/2026-11-27-asistente-design.md).
 //   GET  /api/asistente/estado     → { configurado, modelo, puedeRegistrar }
-//   GET  /api/asistente/historial  → { consultas, hayMas } (?antes=<id> para ver más atrás)
 //   POST /api/asistente            → la respuesta, de a poco (NDJSON: un JSON por renglón)
-// Un chat por persona (27/11): sin conversacionId, sigue el suyo.
+//     Sin conversacionId empieza una conversación nueva; con él, sigue esa.
+// Las conversaciones de la persona (30/11, como Claude; nadie ve las de otro):
+//   GET    /api/asistente/conversaciones      → { conversaciones: [{ id, titulo, creadaEn, actualizadaEn, preguntas }] }
+//   GET    /api/asistente/conversaciones/:id  → { id, titulo, consultas, sePuedeSeguir, motivo }
+//   PATCH  /api/asistente/conversaciones/:id  { titulo } → { id, titulo }
+//   DELETE /api/asistente/conversaciones/:id  → 204
 //   POST /api/asistente/propuestas/:id/confirmar → registra la propuesta (fase 2)
 //   POST /api/asistente/propuestas/:id/cancelar
 // Preguntar pide pecuaria:VER; las herramientas proponer_* se ofrecen solo con
@@ -16,15 +20,18 @@ import { requirePermission, tienePermiso } from '../auth/permisos.js';
 import { validateBody } from '../middlewares/validate.js';
 import { HttpError, parseId } from '../errors.js';
 import {
+  borrarConversacion,
   cancelarPropuesta,
   confirmarPropuesta,
   contestar,
   dependencias,
   estaConfigurado,
   guardar,
-  historial,
+  listarConversaciones,
   modelo,
   preparar,
+  renombrarConversacion,
+  verConversacion,
 } from './asistente.service.js';
 
 const router = Router();
@@ -58,10 +65,25 @@ router.get('/estado', authRequired, ver, (req, res) => {
   res.json({ configurado: estaConfigurado(), modelo: modelo(), puedeRegistrar: tienePermiso(req.user, 'pecuaria', 'CREAR') });
 });
 
-router.get('/historial', authRequired, ver, async (req, res) => {
-  const antes = req.query.antes ? parseId(req.query.antes) : null;
-  if (req.query.antes && !antes) throw new HttpError(400, 'El parámetro antes no es válido');
-  res.json(await historial(req.user.id, { antes }));
+export const tituloSchema = z.object({
+  titulo: z.string({ error: 'Escribí un nombre' }).trim().min(1, 'Escribí un nombre').max(80, 'El nombre es muy largo (hasta 80 letras)'),
+});
+
+router.get('/conversaciones', authRequired, ver, async (req, res) => {
+  res.json({ conversaciones: await listarConversaciones(req.user.id) });
+});
+
+router.get('/conversaciones/:id', authRequired, ver, async (req, res) => {
+  res.json(await verConversacion(req.user.id, req.params.id, tienePermiso(req.user, 'pecuaria', 'CREAR')));
+});
+
+router.patch('/conversaciones/:id', authRequired, ver, validateBody(tituloSchema), async (req, res) => {
+  res.json(await renombrarConversacion(req.user.id, req.params.id, req.body.titulo));
+});
+
+router.delete('/conversaciones/:id', authRequired, ver, async (req, res) => {
+  await borrarConversacion(req.user.id, req.params.id);
+  res.status(204).end();
 });
 
 router.post('/', authRequired, ver, limitePreguntas, validateBody(preguntaSchema), async (req, res) => {

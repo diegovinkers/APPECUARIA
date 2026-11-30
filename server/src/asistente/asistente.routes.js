@@ -7,6 +7,8 @@
 //   GET    /api/asistente/conversaciones/:id  → { id, titulo, consultas, sePuedeSeguir, motivo }
 //   PATCH  /api/asistente/conversaciones/:id  { titulo } → { id, titulo }
 //   DELETE /api/asistente/conversaciones/:id  → 204
+// La voz (30/11, docs/superpowers/specs/2026-11-30-asistente-voz-design.md):
+//   POST   /api/asistente/voz  { texto } → audio/mpeg (Azure); 503 SIN_VOZ o VOZ_NO_DISPONIBLE
 //   POST /api/asistente/propuestas/:id/confirmar → registra la propuesta (fase 2)
 //   POST /api/asistente/propuestas/:id/cancelar
 // Preguntar pide pecuaria:VER; las herramientas proponer_* se ofrecen solo con
@@ -33,6 +35,7 @@ import {
   renombrarConversacion,
   verConversacion,
 } from './asistente.service.js';
+import { MAX_LETRAS, sintetizar, vozConfigurada } from './voz.js';
 
 const router = Router();
 const ver = requirePermission('pecuaria', 'VER');
@@ -62,7 +65,33 @@ const limitePreguntas = rateLimit({
 });
 
 router.get('/estado', authRequired, ver, (req, res) => {
-  res.json({ configurado: estaConfigurado(), modelo: modelo(), puedeRegistrar: tienePermiso(req.user, 'pecuaria', 'CREAR') });
+  res.json({
+    configurado: estaConfigurado(),
+    modelo: modelo(),
+    puedeRegistrar: tienePermiso(req.user, 'pecuaria', 'CREAR'),
+    // Con qué voz se leen las respuestas: la de Azure o la del celular.
+    voz: vozConfigurada() ? 'azure' : 'celular',
+  });
+});
+
+export const vozSchema = z.object({
+  texto: z.string({ error: 'Falta el texto' }).trim().min(1, 'Falta el texto').max(MAX_LETRAS, `El texto es muy largo (hasta ${MAX_LETRAS} letras)`),
+});
+
+// Leer en voz alta también cuesta (letras de Azure): como mucho 60 cada 10 minutos.
+const limiteVoz = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 60,
+  keyGenerator: (req) => `voz-${req.user.id}`,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (req, res) => res.status(429).json({ errors: ['Pediste muchas lecturas seguidas. Esperá unos minutos.'], code: 'DEMASIADAS_VOCES' }),
+});
+
+router.post('/voz', authRequired, ver, limiteVoz, validateBody(vozSchema), async (req, res) => {
+  const audio = await sintetizar(req.body.texto);
+  res.set('Content-Type', 'audio/mpeg');
+  res.send(audio);
 });
 
 export const tituloSchema = z.object({

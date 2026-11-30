@@ -4,12 +4,19 @@
 // docs/superpowers/specs/2026-11-30-asistente-conversaciones-design.md): al
 // abrirlo sigue en la más nueva; "Conversaciones" muestra la lista. Queda
 // armado aunque se cierre o se cambie de pantalla (vive en el Marco).
+// Voz (30/11, docs/superpowers/specs/2026-11-30-asistente-voz-design.md): con
+// la caja vacía, el botón ⦀ prende el modo voz (lo dicho va a la caja, se manda
+// con Enter o ➤, la respuesta se lee en voz alta y vuelve a escuchar); cada
+// respuesta tiene su 🔊.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Icono from './Icono';
 import { TextoAsistente } from './asistenteFormato';
 import { EsqueletoLista } from './Esqueleto';
 import ListaConversaciones, { etiquetaDia } from './ListaConversaciones';
 import TarjetaPropuesta from './TarjetaPropuesta';
+import { textoParaLeer } from './voz';
+import useEscuchar from '../hooks/useEscuchar';
+import useVoz from '../hooks/useVoz';
 import {
   borrarConversacion,
   estadoAsistente,
@@ -59,7 +66,7 @@ export function conPropuesta(mensajes, propuesta) {
   );
 }
 
-function Burbuja({ mensaje, onPropuesta }) {
+function Burbuja({ mensaje, onPropuesta, sonando, onEscuchar }) {
   if (mensaje.rol === 'persona') {
     return (
       <div className="flex justify-end">
@@ -81,6 +88,19 @@ function Burbuja({ mensaje, onPropuesta }) {
         {mensaje.propuestas?.map((p) => (
           <TarjetaPropuesta key={p.id} propuesta={p} onCambio={onPropuesta} />
         ))}
+        {onEscuchar && !mensaje.enCurso && (mensaje.texto || mensaje.propuestas?.length > 0) && (
+          <div className="-mb-1 mt-1 flex justify-end">
+            <button
+              type="button"
+              onClick={() => onEscuchar(mensaje)}
+              aria-label={sonando ? 'Parar' : 'Escuchar'}
+              title={sonando ? 'Parar' : 'Escuchar'}
+              className={`rounded-md p-1 hover:bg-suelo-200/70 ${sonando ? 'text-campo-700' : 'text-suelo-400 hover:text-suelo-700'}`}
+            >
+              <Icono nombre={sonando ? 'parar' : 'parlante'} className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -95,9 +115,15 @@ export default function PanelAsistente({ abierto, onCerrar }) {
   const [seguir, setSeguir] = useState(SE_SIGUE);
   const [vista, setVista] = useState('chat'); // 'chat' | 'lista'
   const [conversaciones, setConversaciones] = useState(null); // null = sin pedir
+  // La voz: el modo voz (escucha y lee las respuestas) y qué respuesta suena (🔊).
+  const [modoVoz, setModoVoz] = useState(false);
+  const enModoVoz = useRef(false);
+  const [sonando, setSonando] = useState(null);
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [errorCarga, setErrorCarga] = useState(null);
+  const voz = useVoz(estado?.voz ?? 'celular');
+  const oido = useEscuchar({ onTexto: setTexto });
   const corte = useRef(null);
   const lista = useRef(null);
   const campo = useRef(null);
@@ -222,12 +248,55 @@ export default function PanelAsistente({ abierto, onCerrar }) {
     }
   }
 
+  function prenderVoz() {
+    voz.desbloquear(); // en el toque: si no, el iPhone no deja sonar la respuesta
+    voz.callar();
+    setSonando(null);
+    enModoVoz.current = true;
+    setModoVoz(true);
+    oido.empezar(texto);
+  }
+
+  function salirVoz() {
+    enModoVoz.current = false;
+    setModoVoz(false);
+    oido.parar();
+    voz.callar();
+    setSonando(null);
+  }
+
+  // Al cerrar el cajón: deja de escuchar y de hablar.
+  useEffect(() => {
+    if (abierto) return;
+    if (enModoVoz.current) salirVoz();
+    else {
+      voz.callar();
+      setSonando(null);
+    }
+  }, [abierto]);
+
+  // 🔊 de una respuesta: la lee, o la para si ya está sonando.
+  function escucharRespuesta(m) {
+    if (sonando === m.clave) {
+      voz.callar();
+      setSonando(null);
+      return;
+    }
+    voz.desbloquear();
+    setSonando(m.clave);
+    voz.leer(textoParaLeer(m.texto, m.propuestas)).finally(() => setSonando((s) => (s === m.clave ? null : s)));
+  }
+
   // Cambia el último mensaje (la respuesta en curso).
   const cambiarUltimo = (cambio) => setMensajes((ms) => [...ms.slice(0, -1), { ...ms.at(-1), ...cambio(ms.at(-1)) }]);
 
   async function enviar(pregunta) {
     const limpia = pregunta.trim();
     if (!limpia || enviando) return;
+    // Mientras piensa y habla no escucha (si no, se escucha a sí mismo).
+    if (enModoVoz.current) oido.parar();
+    voz.callar();
+    setSonando(null);
     setTexto('');
     setEnviando(true);
     alFondo.current = true;
@@ -241,6 +310,8 @@ export default function PanelAsistente({ abierto, onCerrar }) {
     const eraNueva = !conversacionId;
     let idDeLaRespuesta = null;
     let fallo = false;
+    let paraLeer = '';
+    const propuestasNuevas = [];
     try {
       await preguntarAlAsistente({
         ...(conversacionId && { conversacionId }),
@@ -249,11 +320,17 @@ export default function PanelAsistente({ abierto, onCerrar }) {
         alEvento(e) {
           if (e.tipo === 'conversacion') idDeLaRespuesta = e.id;
           else if (e.tipo === 'buscando') cambiarUltimo(() => ({ buscando: e.texto }));
-          else if (e.tipo === 'texto') cambiarUltimo((m) => ({ texto: m.texto + e.texto, buscando: undefined }));
-          else if (e.tipo === 'error') {
+          else if (e.tipo === 'texto') {
+            paraLeer += e.texto;
+            cambiarUltimo((m) => ({ texto: m.texto + e.texto, buscando: undefined }));
+          } else if (e.tipo === 'error') {
             fallo = true;
+            paraLeer += `\n${e.mensaje}`;
             cambiarUltimo(() => ({ error: e.mensaje }));
-          } else if (e.tipo === 'propuesta') cambiarUltimo((m) => ({ propuestas: [...(m.propuestas ?? []), e.propuesta] }));
+          } else if (e.tipo === 'propuesta') {
+            propuestasNuevas.push(e.propuesta);
+            cambiarUltimo((m) => ({ propuestas: [...(m.propuestas ?? []), e.propuesta] }));
+          }
         },
       });
       cambiarUltimo(() => ({ enCurso: false, buscando: undefined }));
@@ -266,6 +343,7 @@ export default function PanelAsistente({ abierto, onCerrar }) {
       setConversaciones(null); // la lista cambió: se vuelve a pedir al abrirla
     } catch (error) {
       if (error.name === 'AbortError') return;
+      paraLeer = mensajeDeError(error);
       // 404: se borró (en otro aparato, o a los 90 días).
       const motivo = MOTIVO_DEL_ERROR[error.code] ?? (error.status === 404 && conversacionId ? 'BORRADA' : null);
       cambiarUltimo(() => ({ enCurso: false, buscando: undefined, error: mensajeDeError(error) }));
@@ -273,6 +351,11 @@ export default function PanelAsistente({ abierto, onCerrar }) {
     } finally {
       setEnviando(false);
       corte.current = null;
+    }
+    // Modo voz: lee la respuesta y vuelve a escuchar.
+    if (enModoVoz.current) {
+      await voz.leer(textoParaLeer(paraLeer, propuestasNuevas));
+      if (enModoVoz.current) oido.empezar('');
     }
   }
 
@@ -391,7 +474,7 @@ export default function PanelAsistente({ abierto, onCerrar }) {
               {conDias.map(({ m, separador }) => (
                 <div key={m.clave} className="space-y-3">
                   {separador && <p className="pt-1 text-center text-xs font-medium text-suelo-500">{separador}</p>}
-                  <Burbuja mensaje={m} onPropuesta={alCambiarPropuesta} />
+                  <Burbuja mensaje={m} onPropuesta={alCambiarPropuesta} sonando={sonando === m.clave} onEscuchar={escucharRespuesta} />
                 </div>
               ))}
               {estado && !estado.configurado && (
@@ -408,6 +491,30 @@ export default function PanelAsistente({ abierto, onCerrar }) {
             <p className="text-sm text-suelo-700">{NO_SE_SIGUE[seguir.motivo] ?? NO_SE_SIGUE.LARGA}</p>
             <button type="button" onClick={nueva} className="mt-2 rounded-lg bg-boton px-4 py-2 text-sm font-medium text-white hover:bg-boton-hover">
               Empezar una nueva
+            </button>
+          </div>
+        )}
+
+        {vista === 'chat' && modoVoz && estado?.configurado && seguir.sePuedeSeguir && (
+          <div
+            className="flex shrink-0 items-center gap-3 border-t border-suelo-200 bg-campo-50 px-4 py-2 text-sm text-suelo-800"
+            role="status"
+            data-testid="modo-voz"
+          >
+            <span aria-hidden="true" className="flex h-5 items-center gap-0.5">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span
+                  key={i}
+                  className={`w-1 rounded-full bg-campo-600 ${oido.error ? 'h-1.5' : 'animate-pulse motion-reduce:animate-none'}`}
+                  style={oido.error ? undefined : { height: `${[8, 14, 20, 14, 8][i]}px`, animationDelay: `${i * 120}ms` }}
+                />
+              ))}
+            </span>
+            <span className={`min-w-0 flex-1 ${oido.error ? 'text-red-700' : ''}`}>
+              {oido.error ?? (voz.hablando ? 'Leyendo la respuesta…' : enviando ? 'Pensando…' : 'Te escucho… Mandalo con Enter o ➤.')}
+            </span>
+            <button type="button" onClick={salirVoz} aria-label="Salir del modo voz" className="shrink-0 rounded-md p-1 text-suelo-600 hover:bg-suelo-200/70">
+              <Icono nombre="cerrar" className="h-5 w-5" />
             </button>
           </div>
         )}
@@ -436,6 +543,21 @@ export default function PanelAsistente({ abierto, onCerrar }) {
                 placeholder="Escribí o dictá tu pregunta…"
                 className="max-h-32 min-h-11 flex-1 resize-none rounded-xl border border-suelo-300 bg-superficie px-4 py-2.5 text-suelo-900 placeholder-suelo-400 outline-none focus:ring-2 focus:ring-campo-500"
               />
+              {oido.disponible && !texto.trim() && !enviando ? (
+                <button
+                  type="button"
+                  onClick={modoVoz ? salirVoz : prenderVoz}
+                  onPointerDown={(e) => e.preventDefault()}
+                  aria-label="Hablar"
+                  aria-pressed={modoVoz}
+                  title={modoVoz ? 'Salir del modo voz' : 'Hablar'}
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
+                    modoVoz ? 'bg-boton text-white ring-2 ring-campo-300' : 'border border-suelo-300 bg-superficie text-suelo-800 hover:border-campo-500'
+                  }`}
+                >
+                  <Icono nombre="ondas" className="h-5 w-5" />
+                </button>
+              ) : (
               <button
                 type="submit"
                 disabled={enviando || !texto.trim()}
@@ -447,6 +569,7 @@ export default function PanelAsistente({ abierto, onCerrar }) {
               >
                 <Icono nombre="enviar" className="h-5 w-5" />
               </button>
+              )}
             </div>
             <p className="mt-1 text-xs text-suelo-500">Puede equivocarse: los números importantes, miralos en la ficha.</p>
           </form>

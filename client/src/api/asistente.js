@@ -54,6 +54,10 @@ export const verConversacion = (id) => api.get(`/asistente/conversaciones/${id}`
 export const renombrarConversacion = (id, titulo) => api.patch(`/asistente/conversaciones/${id}`, { titulo }).then((r) => r.data);
 export const borrarConversacion = (id) => api.delete(`/asistente/conversaciones/${id}`);
 
+// La voz (30/11): el audio (mp3) de un texto, con la voz uruguaya de Azure.
+// Falla (503) si no hay clave o Azure no anda: entonces se usa la voz del celular.
+export const vozDeAzure = (texto) => api.post('/asistente/voz', { texto }, { responseType: 'blob' }).then((r) => r.data);
+
 // Fase 2: la persona confirma o cancela una propuesta del asistente.
 // Devuelven la propuesta con su estado nuevo; un 409 trae el motivo en el mensaje.
 export const confirmarPropuesta = (id) => api.post(`/asistente/propuestas/${id}/confirmar`).then((r) => r.data.propuesta);

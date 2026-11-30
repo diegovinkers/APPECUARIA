@@ -20,7 +20,13 @@ if (TRUST_PROXY !== false) app.set('trust proxy', TRUST_PROXY);
 
 // Encabezados de seguridad (y sin X-Powered-By). same-site: el front puede
 // leer las respuestas si está en el mismo sitio que la API.
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
+// media-src blob:: el asistente reproduce la voz que trae de la API (30/11).
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'same-site' },
+    contentSecurityPolicy: { directives: { mediaSrc: ["'self'", 'blob:'] } },
+  }),
+);
 // credentials: true deja que el navegador mande la cookie de sesión desde el front.
 app.use(cors({ origin: CLIENT_ORIGINS, credentials: true }));
 app.use(checkOrigin(CLIENT_ORIGINS));

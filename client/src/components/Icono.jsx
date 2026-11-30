@@ -55,6 +55,10 @@ const TRAZOS = {
   actualizar: 'M19.9 13a8 8 0 1 1-2.2-6.9M20 4v5h-5',
   // El asistente (27/11): globo de chat con cara, y el avión de papel de enviar.
   asistente: 'M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 3v-3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM9.5 9h.01M14.5 9h.01M9.5 13a3.5 3.5 0 0 0 5 0',
+  // La voz del asistente (30/11): las rayitas (modo voz), el parlante y parar.
+  ondas: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4',
+  parlante: 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12',
+  parar: 'M7 7h10v10H7z',
   // Borrar una conversación del asistente (30/11).
   papelera: 'M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3',
   enviar: 'M10 14 21 3M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z',

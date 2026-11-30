@@ -17,6 +17,16 @@ const api = vi.hoisted(() => ({
   cancelarPropuesta: vi.fn(),
 }));
 vi.mock('../api/asistente', () => api);
+// La voz (30/11): los hooks simulados (sus tests están en hooks/).
+const voz = vi.hoisted(() => ({ hablando: false, leer: null, callar: null, desbloquear: null }));
+const oido = vi.hoisted(() => ({ disponible: false, escuchando: false, error: null, empezar: null, parar: null, onTexto: null }));
+vi.mock('../hooks/useVoz', () => ({ default: () => voz }));
+vi.mock('../hooks/useEscuchar', () => ({
+  default: ({ onTexto }) => {
+    oido.onTexto = onTexto;
+    return oido;
+  },
+}));
 
 const { default: PanelAsistente, EJEMPLOS, EJEMPLO_ACCION, conPropuesta, etiquetaDia, mensajesDeHistorial } = await import('./PanelAsistente.jsx');
 
@@ -63,6 +73,8 @@ describe('el cajón del asistente', () => {
     api.verConversacion.mockReset();
     api.renombrarConversacion.mockReset();
     api.borrarConversacion.mockReset().mockResolvedValue();
+    Object.assign(voz, { hablando: false, leer: vi.fn(() => Promise.resolve()), callar: vi.fn(), desbloquear: vi.fn() });
+    Object.assign(oido, { disponible: false, escuchando: false, error: null, empezar: vi.fn(), parar: vi.fn(), onTexto: null });
     api.preguntarAlAsistente.mockReset();
     api.confirmarPropuesta.mockReset();
     api.cancelarPropuesta.mockReset();
@@ -402,6 +414,111 @@ describe('el cajón del asistente', () => {
     escribir('dos');
     await act(async () => enviarBoton().click());
     expect(respuestas()[1]).toContain('Tu sesión venció');
+  });
+
+  describe('la voz (30/11)', () => {
+    const hablar = () => contenedor.querySelector('button[aria-label="Hablar"]');
+    const barraVoz = () => contenedor.querySelector('[data-testid="modo-voz"]');
+    const enter = () =>
+      act(async () => campo().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+    const respondeYTermina = (texto) =>
+      api.preguntarAlAsistente.mockImplementation(async ({ alEvento }) => {
+        alEvento({ tipo: 'conversacion', id: 'c1' });
+        alEvento({ tipo: 'texto', texto });
+        alEvento({ tipo: 'fin' });
+      });
+
+    it('con la caja vacía el botón es ⦀ (Hablar); con texto, Enviar. Sin micrófono en el navegador, no hay ⦀', async () => {
+      oido.disponible = true;
+      await montar();
+      expect(hablar()).not.toBeNull();
+      expect(enviarBoton()).toBeNull();
+      escribir('hola');
+      expect(hablar()).toBeNull();
+      expect(enviarBoton()).not.toBeNull();
+      escribir('');
+      oido.disponible = false;
+      await montar();
+      expect(hablar()).toBeNull();
+      expect(enviarBoton().disabled).toBe(true);
+    });
+
+    it('⦀ prende el modo voz: escucha y lo dicho va a la caja; Enter lo manda y deja de escuchar', async () => {
+      oido.disponible = true;
+      respondeYTermina('Hay 100 terneros.');
+      await montar();
+      await act(async () => hablar().click());
+      expect(voz.desbloquear).toHaveBeenCalled();
+      expect(oido.empezar).toHaveBeenCalledWith('');
+      expect(barraVoz().textContent).toContain('Te escucho');
+      act(() => oido.onTexto('cuántos terneros hay'));
+      expect(campo().value).toBe('cuántos terneros hay');
+      await enter();
+      expect(oido.parar).toHaveBeenCalled();
+      expect(api.preguntarAlAsistente).toHaveBeenCalledWith(expect.objectContaining({ pregunta: 'cuántos terneros hay' }));
+    });
+
+    it('en modo voz, la respuesta se lee en voz alta y después vuelve a escuchar', async () => {
+      oido.disponible = true;
+      respondeYTermina('Hay **100** terneros en [EG 8.1](/pecuaria/potreros/8).');
+      await montar();
+      await act(async () => hablar().click());
+      act(() => oido.onTexto('cuántos'));
+      await enter();
+      expect(voz.leer).toHaveBeenCalledWith('Hay 100 terneros en EG 8.1.');
+      expect(oido.empezar).toHaveBeenCalledTimes(2);
+      expect(oido.empezar).toHaveBeenLastCalledWith('');
+    });
+
+    it('fuera del modo voz, la respuesta no se lee sola', async () => {
+      respondeYTermina('Hola.');
+      await montar();
+      escribir('hola');
+      await act(async () => enviarBoton().click());
+      expect(voz.leer).not.toHaveBeenCalled();
+    });
+
+    it('salir del modo voz (o cerrar el cajón) deja de escuchar y de hablar', async () => {
+      oido.disponible = true;
+      await montar();
+      await act(async () => hablar().click());
+      await act(async () => contenedor.querySelector('button[aria-label="Salir del modo voz"]').click());
+      expect(oido.parar).toHaveBeenCalled();
+      expect(voz.callar).toHaveBeenCalled();
+      expect(barraVoz()).toBeNull();
+
+      await act(async () => hablar().click());
+      oido.parar.mockClear();
+      voz.callar.mockClear();
+      await montar(false);
+      expect(oido.parar).toHaveBeenCalled();
+      expect(voz.callar).toHaveBeenCalled();
+      await montar(true);
+      expect(barraVoz()).toBeNull();
+    });
+
+    it('con el micrófono bloqueado, lo dice en la barra', async () => {
+      oido.disponible = true;
+      oido.error = 'El micrófono está bloqueado. Habilitalo para esta app en el navegador.';
+      await montar();
+      await act(async () => hablar().click());
+      expect(barraVoz().textContent).toContain('micrófono está bloqueado');
+    });
+
+    it('🔊 en cada respuesta: la lee; mientras suena, "Parar" la calla', async () => {
+      conConversacion([{ id: 8, pregunta: 'p', respuesta: 'Está **vacío**.', creadaEn: new Date().toISOString() }]);
+      voz.leer = vi.fn(() => new Promise(() => {}));
+      await montar();
+      const escuchar = () => contenedor.querySelector('[data-testid="respuesta"] button[aria-label="Escuchar"]');
+      await act(async () => escuchar().click());
+      expect(voz.desbloquear).toHaveBeenCalled();
+      expect(voz.leer).toHaveBeenCalledWith('Está vacío.');
+      const parar = contenedor.querySelector('[data-testid="respuesta"] button[aria-label="Parar"]');
+      expect(parar).not.toBeNull();
+      await act(async () => parar.click());
+      expect(voz.callar).toHaveBeenCalled();
+      expect(escuchar()).not.toBeNull();
+    });
   });
 
   it('sin configurar, lo dice y no muestra dónde escribir', async () => {

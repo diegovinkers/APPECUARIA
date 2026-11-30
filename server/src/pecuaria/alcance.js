@@ -14,6 +14,7 @@ import { campoDeGrupo, campoDeRegistro } from './eventos.service.js';
 import { campoDeProceso } from './procesos.service.js';
 import { campoDeToro } from './toros.service.js';
 import { campoDeLectura } from './pasto.service.js';
+import { campoDeGrupoLluvia, campoDeLecturaLluvia } from './lluvia.service.js';
 
 const NO_ENCONTRADO = 'No encontrado';
 
@@ -50,6 +51,7 @@ const campoDe = {
   proceso: (id) => campoDeProceso(id),
   toro: (id) => campoDeToro(id),
   lecturaPasto: async (id) => (await campoDeLectura(id)) ?? undefined,
+  lecturaLluvia: async (id) => (await campoDeLecturaLluvia(id)) ?? undefined,
 };
 
 // Una id que no es un número o no existe sigue de largo: el controlador ya
@@ -197,6 +199,21 @@ export function soloTodas(req, res, next) {
 export async function alcanceRecorridaPasto(req, res, next) {
   if (!veTodas(req.user)) {
     for (const l of req.body.lecturas ?? []) await controlar(req.user, 'potrero', l.potreroId);
+  }
+  next();
+}
+
+// Lluvia: la estancia del body.
+export async function alcanceLluvia(req, res, next) {
+  if (!veTodas(req.user)) await controlar(req.user, 'campo', req.body.campoId);
+  next();
+}
+
+// Lluvia: anular una carga entera (el grupo es un UUID, no pasa por parseId).
+export async function alcanceGrupoLluvia(req, res, next) {
+  if (!veTodas(req.user)) {
+    const campoId = await campoDeGrupoLluvia(req.params.grupoId);
+    if (campoId != null && !puedeCampo(req.user, campoId)) throw notFound(NO_ENCONTRADO);
   }
   next();
 }

@@ -542,6 +542,21 @@ describe('Marco: el "+" también anota eventos (24/11)', () => {
     expect(donde()).toBe('/pecuaria/eventos/nuevo?tipo=15');
   });
 
+  it('Lluvia (30/11): lleva a anotar la lluvia; desde la ficha de un potrero, con ese potrero', async () => {
+    const lluvia = () => [...hoja().querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Lluvia'));
+    montar();
+    await abrirEventos();
+    expect(lluvia().textContent).toContain('Cuánto llovió, para toda la estancia');
+    click(lluvia());
+    expect(donde()).toBe('/pecuaria/lluvia/nueva');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    montar('/pecuaria/potreros/10');
+    await abrirEventos();
+    click(lluvia());
+    expect(donde()).toBe('/pecuaria/lluvia/nueva?potrero=10');
+  });
+
   it('desde la ficha de un potrero o de un lote, arranca con eso elegido', async () => {
     montar('/pecuaria/potreros/10');
     await abrirEventos();

@@ -16,6 +16,7 @@ import * as procesos from './procesos.service.js';
 import * as procesosConfig from './procesos.configuracion.js';
 import * as toros from './toros.service.js';
 import * as pasto from './pasto.service.js';
+import * as lluvia from './lluvia.service.js';
 
 // Las claves que vinieron en el body: son las que se comparan para auditar.
 const clavesEnviadas = (body) => Object.keys(body).filter((k) => body[k] !== undefined);
@@ -577,4 +578,31 @@ export async function postAnularPasto(req, res) {
 
 export async function getPastoPotrero(req, res) {
   res.json(await pasto.pastoDePotreroPorId(req.params.id));
+}
+
+// --- Lluvia de los potreros (docs/superpowers/specs/2026-11-30-lluvia-design.md) ---
+
+export async function postLluvia(req, res) {
+  const { auditoria, ...resultado } = await lluvia.registrarLluvia(req.body, req.user.id);
+  await registrar(req, { accion: ACCION.LLUVIA_REGISTRADA, entidad: 'lectura_lluvia', entidadId: auditoria.grupoId, detalle: auditoria });
+  res.status(201).json(resultado);
+}
+
+export async function getLluviaDelDia(req, res) {
+  const campoId = parseId(req.params.campoId);
+  if (!campoId) throw notFound('Estancia no encontrada');
+  const fecha = typeof req.query.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.fecha) ? req.query.fecha : undefined;
+  res.json(await lluvia.lluviaDelDia(campoId, fecha));
+}
+
+export async function postAnularLluvia(req, res) {
+  const { auditoria, ...resultado } = await lluvia.anularLecturaLluvia(req.params.id, req.user.id);
+  await registrar(req, { accion: ACCION.LLUVIA_ANULADA, entidad: 'lectura_lluvia', entidadId: auditoria.id, detalle: auditoria });
+  res.json(resultado);
+}
+
+export async function postAnularGrupoLluvia(req, res) {
+  const { auditoria, ...resultado } = await lluvia.anularGrupoLluvia(req.params.grupoId, req.user.id);
+  await registrar(req, { accion: ACCION.LLUVIA_ANULADA, entidad: 'lectura_lluvia', entidadId: auditoria.grupoId, detalle: auditoria });
+  res.json(resultado);
 }

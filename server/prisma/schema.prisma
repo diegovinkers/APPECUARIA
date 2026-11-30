@@ -67,6 +67,8 @@ model Usuario {
   procesos          Proceso[]
   lecturasPasto     LecturaPasto[]     @relation("LecturaPastoUsuario")
   pastoAnulado      LecturaPasto[]     @relation("LecturaPastoAnulador")
+  lecturasLluvia    LecturaLluvia[]    @relation("LecturaLluviaUsuario")
+  lluviaAnulada     LecturaLluvia[]    @relation("LecturaLluviaAnulador")
 
   preciosCorregidos      PrecioMercado[]     @relation("PrecioCorregidoPor")
   importacionesPrecio    ImportacionPrecio[] @relation("ImportacionPrecioUsuario")
@@ -326,6 +328,7 @@ model Campo {
   procesos       Proceso[]
   toros          Toro[]
   lecturasPasto  LecturaPasto[]
+  lecturasLluvia LecturaLluvia[]
 
   @@map("campo")
 }
@@ -363,6 +366,7 @@ model Potrero {
   registros          EventoRegistro[]
   asignacionesToros  ProcesoToro[]
   lecturasPasto      LecturaPasto[]
+  lecturasLluvia     LecturaLluvia[]
 
   @@unique([campoId, nombre])
   @@map("potrero")
@@ -1201,6 +1205,36 @@ model LecturaPasto {
   @@map("lectura_pasto")
 }
 
+/// Lluvia de los potreros (docs/superpowers/specs/2026-11-30-lluvia-design.md):
+/// cada lectura del pluviómetro (o lo que se anotó para el potrero), con su
+/// fecha. Se anota para toda la estancia de una vez (comparten `grupoId`),
+/// corrigiendo los potreros que se quiera. Los acumulados y las medias se
+/// calculan (lluvia.js). 0 mm = "se miró y no llovió". Nada se edita: se anula.
+model LecturaLluvia {
+  id           Int       @id @default(autoincrement())
+  potreroId    Int       @map("potrero_id")
+  campoId      Int       @map("campo_id")
+  fecha        DateTime  @db.Date
+  mm           Decimal   @db.Decimal(5, 1)
+  grupoId      String    @map("grupo_id") @db.VarChar(36)
+  nota         String?   @db.VarChar(255)
+  usuarioId    Int?      @map("usuario_id")
+  creadoEn     DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  anulada      Boolean   @default(false)
+  anuladaEn    DateTime? @map("anulada_en") @db.Timestamptz(3)
+  anuladaPorId Int?      @map("anulada_por_id")
+
+  potrero    Potrero  @relation(fields: [potreroId], references: [id], onDelete: Restrict)
+  campo      Campo    @relation(fields: [campoId], references: [id], onDelete: Restrict)
+  usuario    Usuario? @relation("LecturaLluviaUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  anuladaPor Usuario? @relation("LecturaLluviaAnulador", fields: [anuladaPorId], references: [id], onDelete: Restrict)
+
+  @@index([potreroId, fecha])
+  @@index([campoId, fecha])
+  @@index([grupoId])
+  @@map("lectura_lluvia")
+}
+
 /// El asistente (docs/superpowers/specs/2026-11-27-asistente-design.md): una
 /// conversación con Claude. `mensajes` es la conversación tal como la manda la
 /// API de Anthropic (con los bloques de razonamiento, que hay que devolver
@@ -1214,7 +1248,7 @@ model AsistenteConversacion {
   creadaEn      DateTime @default(now()) @map("creada_en") @db.Timestamptz(3)
   actualizadaEn DateTime @default(now()) @map("actualizada_en") @db.Timestamptz(3)
 
-  usuario   Usuario             @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuario    Usuario              @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
   consultas  AsistenteConsulta[]
   propuestas AsistentePropuesta[]
 
@@ -1226,22 +1260,22 @@ model AsistenteConversacion {
 /// Una pregunta al asistente: para ver el costo y qué se pide más. El texto
 /// de la pregunta y de la respuesta se borra a los 90 días; los números quedan.
 model AsistenteConsulta {
-  id                  Int       @id @default(autoincrement())
-  conversacionId      String?   @map("conversacion_id") @db.Uuid
-  usuarioId           Int       @map("usuario_id")
-  modelo              String    @db.VarChar(60)
+  id                  Int      @id @default(autoincrement())
+  conversacionId      String?  @map("conversacion_id") @db.Uuid
+  usuarioId           Int      @map("usuario_id")
+  modelo              String   @db.VarChar(60)
   pregunta            String?
   respuesta           String?
   /// Los nombres de las herramientas que usó, en orden.
-  herramientas        Json      @default("[]")
+  herramientas        Json     @default("[]")
   /// Cuántas veces se le pidió algo a Claude para contestar.
-  idas                Int       @default(0)
-  tokensEntrada       Int       @default(0) @map("tokens_entrada")
-  tokensSalida        Int       @default(0) @map("tokens_salida")
-  tokensCacheLeidos   Int       @default(0) @map("tokens_cache_leidos")
-  tokensCacheEscritos Int       @default(0) @map("tokens_cache_escritos")
-  error               String?   @db.VarChar(255)
-  creadaEn            DateTime  @default(now()) @map("creada_en") @db.Timestamptz(3)
+  idas                Int      @default(0)
+  tokensEntrada       Int      @default(0) @map("tokens_entrada")
+  tokensSalida        Int      @default(0) @map("tokens_salida")
+  tokensCacheLeidos   Int      @default(0) @map("tokens_cache_leidos")
+  tokensCacheEscritos Int      @default(0) @map("tokens_cache_escritos")
+  error               String?  @db.VarChar(255)
+  creadaEn            DateTime @default(now()) @map("creada_en") @db.Timestamptz(3)
 
   conversacion AsistenteConversacion? @relation(fields: [conversacionId], references: [id], onDelete: SetNull)
   usuario      Usuario                @relation(fields: [usuarioId], references: [id], onDelete: Cascade)

@@ -4,7 +4,7 @@ import { useEstancia } from '../context/EstanciaContext';
 import usePotreros from '../hooks/usePotreros';
 import { getTiposMovimiento } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
-import { rutaEvento, rutaPasto } from '../navegacion/menu';
+import { rutaEvento, rutaLluvia, rutaPasto } from '../navegacion/menu';
 import { ErrorList } from './ui';
 import { formatNumero, queHayYUso } from './pecuaria';
 import { ListaEventos } from './HojaEventos';
@@ -97,6 +97,20 @@ function EventosDelMas({ contexto, onElegir }) {
         <span>
           <span className="block font-medium">Pasto de los potreros</span>
           <span className="block text-xs text-suelo-500">Bajo, medio o alto, sin mover ganado</span>
+        </span>
+      </button>
+      {/* Lluvia (30/11): un número para toda la estancia, corrigiendo los potreros que se quiera. */}
+      <button
+        type="button"
+        onClick={() => onElegir(rutaLluvia(contexto))}
+        className="mb-3 flex min-h-12 w-full shrink-0 items-center gap-3 rounded-lg border border-suelo-300 px-3 py-2 text-left hover:border-campo-500 hover:bg-campo-50"
+      >
+        <span className="text-campo-600">
+          <Icono nombre="lluvia" className="h-6 w-6" />
+        </span>
+        <span>
+          <span className="block font-medium">Lluvia</span>
+          <span className="block text-xs text-suelo-500">Cuánto llovió, para toda la estancia</span>
         </span>
       </button>
       <ErrorList errors={errors} />

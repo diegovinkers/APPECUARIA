@@ -8,6 +8,7 @@ import { crearLote, crearVersion, nombreOcupado } from './lotes.js';
 import { listarEventos, textosDeVersiones } from './eventos.service.js';
 import { pastoDeMovimientos, pastoDePotrero } from './pasto.service.js';
 import { llevaPasto } from './pasto.js';
+import { lecturasLluviaDePotrero, resumenLluvia } from './lluvia.service.js';
 
 export const fechaUY = (iso) => iso.split('-').reverse().join('/');
 
@@ -105,7 +106,11 @@ export async function detallePotrero(id) {
   const { usos, versionesStock, hectareas, areaUtilizable: area, metrosComedero, ...p } = await buscarPotrero(id);
   const [uso] = usos;
   const [version] = versionesStock;
-  const [kg, pasto] = await Promise.all([parametrosCarga(), pastoDePotrero(p.id)]);
+  const [kg, pasto, lluvia] = await Promise.all([
+    parametrosCarga(),
+    pastoDePotrero(p.id),
+    resumenLluvia({ id: p.id, campoId: p.campoId, hectareas, tipo: p.tipo, campo: p.campo }),
+  ]);
   const ha = hectareas == null ? null : Number(hectareas);
   const areaUtilizable = area == null ? null : Number(area);
   let stock = null;
@@ -136,6 +141,8 @@ export async function detallePotrero(id) {
     llevaPasto: llevaPasto(p),
     pasto: pasto.pasto,
     descanso: pasto.descanso,
+    // La lluvia (semana, mes, ejercicio, año; con la media de la estancia). null en corrales y feedlots.
+    lluvia,
   };
 }
 
@@ -294,13 +301,14 @@ export async function historialPotrero(id) {
     textosDeVersiones(potrero.id),
     listarEventos(undefined, { potreroId: potrero.id }),
   ]);
-  const [kg, pastoMov, pasto] = await Promise.all([
+  const [kg, pastoMov, pasto, lluvia] = await Promise.all([
     parametrosCarga(),
     pastoDeMovimientos(
       potrero.id,
       movimientos.map((m) => m.id),
     ),
     pastoDePotrero(potrero.id),
+    lecturasLluviaDePotrero(potrero.id),
   ]);
   const ids = [...new Set(movimientos.flatMap((m) => [m.categoriaOrigenId, m.categoriaDestinoId]).filter(Boolean))];
   const nombres = new Map((await prisma.categoria.findMany({ where: { id: { in: ids } }, select: { id: true, nombre: true } })).map((c) => [c.id, c]));
@@ -363,6 +371,8 @@ export async function historialPotrero(id) {
     eventos,
     // Las lecturas de pasto (de la más nueva a la más vieja, con las anuladas).
     pasto: pasto.lecturas,
+    // Las lecturas de lluvia (de la más nueva a la más vieja, con las anuladas).
+    lluvia,
   };
 }
 

@@ -111,3 +111,10 @@ export const asociarSueltos = (id, registroIds) => api.post(`/pecuaria/procesos/
 // una lectura. El que se anota al mover va con el movimiento (pastoOrigen, pastoDestino).
 export const registrarRecorridaPasto = (datos) => api.post('/pecuaria/pasto', datos);
 export const anularPasto = (id) => api.post(`/pecuaria/pasto/${id}/anular`);
+// Lluvia de los potreros (docs/superpowers/specs/2026-11-30-lluvia-design.md):
+// una lluvia para la estancia ({ campoId, fecha, mmParaTodos?, lecturas: [{ potreroId, mm }], nota? }),
+// lo anotado un día (para avisar "ya tiene"), y anular una lectura o la carga entera.
+export const registrarLluvia = (datos) => api.post('/pecuaria/lluvia', datos);
+export const getLluviaDelDia = (campoId, fecha) => api.get(`/pecuaria/campos/${campoId}/lluvia`, { params: { fecha } });
+export const anularLluvia = (id) => api.post(`/pecuaria/lluvia/${id}/anular`);
+export const anularCargaLluvia = (grupoId) => api.post(`/pecuaria/lluvia/grupo/${grupoId}/anular`);

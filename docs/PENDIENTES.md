@@ -26,6 +26,10 @@
 - [ ] **Clave de Anthropic de prueba (`sapsa-appecuaria`) vence el 27/12/2026** (30 días, espacio Default, USD 3 de saldo de la cuenta de Diego). Si el asistente sirve: crear una definitiva (espacio SAPSA, sin vencimiento o 1 año, límite de gasto, ¿tarjeta de SAPSA?) y cargarla en Railway.
 - [ ] **Logo de Pecuaria en mejor calidad** (el original grande o en SVG), para regenerar el ícono de 512 px.
 
+## 3b. Pruebas que faltan (30/11)
+
+- [ ] **Lluvia:** correr la suite completa del servidor (la del 30/11 se trabó con la PC cargada y se cortó; el front pasó 521/521 y `vite build` anda), la revisión en el navegador a 375 y 1280 px (scripts en `.superpowers/sdd/2026-11-30-lluvia/`) y la revisión final del código. **Diego pidió esperar:** se hace después del cambio del área común (abajo), porque ese cambio va a modificar muchos tests de movimientos y eventos.
+
 ## 4. Revisar en el celular (publicado, falta el OK de Diego)
 
 - [ ] Procesos: tablero, reglas del campo (IATF → ecografía → entore una vez → engorde) y transferencia de embriones.
@@ -36,8 +40,9 @@
 ## 5. Funcionalidades que siguen
 
 - [ ] **Asistente (bot que entiende lo que le pedís):** ~~fase 1, solo preguntas~~ (27/11) y ~~fase 2, acciones con Confirmar~~ (publicada el 28/11, `7b2e339`; Diego confirmó que anda). Fase 3: procesos, foto del bastón, WhatsApp. Después: probar las mismas preguntas con Sonnet 5.5 para comparar (`docs/superpowers/specs/2026-11-27-asistente-design.md`).
+- [ ] **La Manga: área común de cada estancia (pedido de Diego, 30/11; sin diseñar). Nombre decidido por Diego: "Manga"** (en la app, "corral" es el feedlot). Es un lugar de cada estancia, fuera de los potreros numerados, por donde pasan los animales. Ahí llegan cuando entran al campo (o vienen de otro campo), y ahí se juntan los del campo antes de un movimiento, un evento o un proceso: primero se los lleva al área y después se hace la tarea. Va a cambiar muchos tests de movimientos y eventos (por eso se postergaron las pruebas de la lluvia). **Se amplió a "Operaciones"** (todo es una operación; una Manga por estancia; aviso sin bloquear; el botón Procesos pasa a "Operaciones"). Encargo completo con las preguntas abiertas: `docs/superpowers/prompts/2026-11-30-operaciones-y-manga.md`.
 - [ ] **Tandas de parición** (cabeza / cuerpo / cola), cuando Diego conteste las preguntas.
-- [ ] **Pasto, pasos 2 y 3:** rendimiento por potrero y datos de afuera (`docs/superpowers/plans/2026-11-26-pasto.md`).
+- [ ] **Pasto, pasos 2 y 3:** rendimiento por potrero y datos de afuera (`docs/superpowers/plans/2026-11-26-pasto.md`). La lluvia anotada a mano ya está (30/11, `docs/superpowers/plans/2026-11-30-lluvia.md`); faltan el estimado del clima (solo para comparar), el CONEAT y lo satelital.
 - [ ] **Feedlot, fases 2 a 5** (`docs/FEEDLOT.md`).
 - [ ] **Logística y bastón:** fases 2 a 8 (`docs/LOGISTICA_MOVIMIENTOS.md`; la 1, familia de lotes, está hecha).
 - [ ] **Libro del rodeo:** atajos por nivel, balance y solicitudes (`docs/DECISIONES.md` §11).

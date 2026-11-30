@@ -9,6 +9,8 @@ import {
   getUsosSuelo,
   guardarStock,
   anularPasto,
+  anularLluvia,
+  anularCargaLluvia,
   registrarMovimiento,
   renombrarLote,
 } from '../api/pecuaria';
@@ -20,7 +22,8 @@ import { EventoItem } from '../components/movimientos';
 import HistorialPotrero from '../components/HistorialPotrero';
 import { PastoMarca } from '../components/PastoSelector';
 import { hace, textoDescanso, textoMomento } from '../components/pasto';
-import { rutaPasto } from '../navegacion/menu';
+import { rutaLluvia, rutaPasto } from '../navegacion/menu';
+import { mesesDeLluvia, textoComparacion, textoMm, textoSemanasSinDato } from '../components/lluvia';
 import { EsqueletoFicha } from '../components/Esqueleto';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
@@ -96,6 +99,8 @@ export default function PotreroPage() {
   const acciones = [
     // Pasto (26/11): la recorrida, con este potrero primero.
     puedo('pecuaria:CREAR') && potrero.llevaPasto && ['pasto', 'Anotar pasto'],
+    // Lluvia (30/11): para toda la estancia, con este potrero primero.
+    puedo('pecuaria:CREAR') && potrero.lluvia && ['lluvia', 'Anotar lluvia'],
     puedo('pecuaria:CREAR') && ['stock', 'Editar stock'],
     puedo('pecuaria:CREAR') && !esCorral && ['uso', 'Cambiar uso de suelo'],
     puedo('pecuaria:EDITAR') && esCorral && ['comedero', potrero.metrosComedero == null ? 'Cargar metros de comedero' : 'Corregir metros de comedero'],
@@ -110,7 +115,7 @@ export default function PotreroPage() {
         <Link to="/pecuaria/potreros" className="text-sm text-campo-600 hover:underline">
           ← Potreros
         </Link>
-        <MenuAcciones acciones={acciones} onElegir={(m) => (m === 'pasto' ? navigate(rutaPasto({ potrero: potrero.id })) : setModo(m))} />
+        <MenuAcciones acciones={acciones} onElegir={(m) => (m === 'pasto' ? navigate(rutaPasto({ potrero: potrero.id })) : m === 'lluvia' ? navigate(rutaLluvia({ potrero: potrero.id })) : setModo(m))} />
       </div>
       <h1 className="mt-1 flex flex-wrap items-baseline gap-x-2 text-2xl font-bold">
         {potrero.nombre}
@@ -149,6 +154,7 @@ export default function PotreroPage() {
           {potrero.descanso && <span className={potrero.descanso.conGanado ? '' : 'font-medium text-campo-700'}>{textoDescanso(potrero.descanso)}</span>}
         </p>
       )}
+      {potrero.lluvia && <CuadroLluvia lluvia={potrero.lluvia} estancia={potrero.campo.nombre} potreroId={potrero.id} puedeAnotar={puedo('pecuaria:CREAR')} />}
       <EnProceso procesos={potrero.procesos} />
 
       <div className="mt-3">
@@ -246,6 +252,14 @@ export default function PotreroPage() {
           onAnularPasto={(l) => {
             if (!window.confirm(`¿Anular el pasto ${l.altura.toLowerCase()} del ${formatFecha(l.fecha)}?`)) return;
             guardar(() => anularPasto(l.id).then(() => null), 'Lectura de pasto anulada.');
+          }}
+          onAnularLluvia={(l) => {
+            if (!window.confirm(`¿Anular la lluvia de ${textoMm(l.mm)} del ${formatFecha(l.fecha)} en este potrero?`)) return;
+            guardar(() => anularLluvia(l.id).then(() => null), 'Lluvia anulada.');
+          }}
+          onAnularCargaLluvia={(l) => {
+            if (!window.confirm(`¿Anular la lluvia del ${formatFecha(l.fecha)} en todos los potreros donde se anotó junto con esta?`)) return;
+            guardar(() => anularCargaLluvia(l.grupoId).then(() => null), 'Lluvia anulada en toda la estancia.');
           }}
         />
       )}
@@ -592,7 +606,7 @@ function CorregirComedero({ potrero, onGuardar, onCancelar }) {
 
 // Lo que fue pasando: la tabla de movimientos (lo principal) y, plegados, los
 // eventos y los usos de suelo anteriores.
-function Historial({ historial, kilosEstimados, puedeAnular, onAnularPasto }) {
+function Historial({ historial, kilosEstimados, puedeAnular, onAnularPasto, onAnularLluvia, onAnularCargaLluvia }) {
   return (
     <section className="mt-5">
       <h2 className="mb-1.5 text-sm font-semibold text-suelo-700">Movimientos</h2>
@@ -631,6 +645,45 @@ function Historial({ historial, kilosEstimados, puedeAnular, onAnularPasto }) {
               </li>
             ))}
           </ul>
+        </details>
+      )}
+      {historial.lluvia?.length > 0 && (
+        <details className="mt-2 rounded-lg border border-suelo-200 px-3 py-2">
+          <summary className="cursor-pointer text-sm font-semibold text-suelo-700">Lluvia ({historial.lluvia.filter((l) => !l.anulada).length})</summary>
+          <div className="mt-2 space-y-3 text-sm" data-testid="lluvia-lecturas">
+            {mesesDeLluvia(historial.lluvia).map((m) => (
+              <div key={m.clave}>
+                <h3 className="text-xs font-semibold text-suelo-600">
+                  {m.nombre} · {textoMm(m.mm)}
+                </h3>
+                <ul className="divide-y divide-suelo-200">
+                  {m.lecturas.map((l) => (
+                    <li key={l.id} className={`flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 ${l.anulada ? 'opacity-50' : ''}`}>
+                      <span className="tabular-nums text-suelo-600">{formatFecha(l.fecha)}</span>
+                      <span className={l.anulada ? 'line-through' : ''}>
+                        <strong className="font-semibold text-suelo-800">{textoMm(l.mm)}</strong>
+                        <span className="text-xs text-suelo-500">
+                          {l.usuario ? ` · ${l.usuario}` : ''}
+                          {l.nota ? ` · ${l.nota}` : ''}
+                        </span>
+                      </span>
+                      {l.anulada && <span className="text-xs">(anulada)</span>}
+                      {puedeAnular && !l.anulada && (
+                        <span className="ml-auto flex gap-3">
+                          <button type="button" onClick={() => onAnularLluvia(l)} className="text-xs text-suelo-500 hover:text-red-700">
+                            Anular
+                          </button>
+                          <button type="button" onClick={() => onAnularCargaLluvia(l)} className="text-xs text-suelo-500 hover:text-red-700">
+                            Anular en toda la estancia
+                          </button>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </details>
       )}
       {historial.usos.length > 0 && (
@@ -710,5 +763,72 @@ function LoteFila({ linea: l, esCorral, puedeRegistrar, onRenombrar }) {
         </p>
       )}
     </li>
+  );
+}
+
+// Lluvia (30/11): lo que llovió en el potrero (semana, mes, y ejercicio o año
+// a elección), la comparación con la media de la estancia y el agua caída.
+// Las cuentas vienen del servidor. El total anual se toca para cambiar entre
+// ejercicio (julio a junio) y año; lo elegido queda en este teléfono.
+const CLAVE_ANUAL = 'lluvia-anual';
+const diaMes = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+function CuadroLluvia({ lluvia, estancia, potreroId, puedeAnotar }) {
+  const [anual, setAnual] = useState(() => (localStorage.getItem(CLAVE_ANUAL) === 'anio' ? 'anio' : 'ejercicio'));
+  const { semana, mes, ejercicio, anio } = lluvia.periodos;
+  const hayDato = lluvia.ultima || Object.values(lluvia.periodos).some((p) => p.conDato);
+  if (!hayDato) {
+    return (
+      <p className="mt-1 text-sm text-suelo-600" data-testid="lluvia-potrero">
+        Lluvia: sin dato
+        {puedeAnotar && (
+          <>
+            {' · '}
+            <Link to={rutaLluvia({ potrero: potreroId })} className="text-campo-600 hover:underline">
+              Anotar lluvia
+            </Link>
+          </>
+        )}
+      </p>
+    );
+  }
+  const cambiar = () => {
+    const nuevo = anual === 'anio' ? 'ejercicio' : 'anio';
+    localStorage.setItem(CLAVE_ANUAL, nuevo);
+    setAnual(nuevo);
+  };
+  const periodoAnual = anual === 'anio' ? anio : ejercicio;
+  const comparacion = mes.conDato ? textoComparacion(mes.mm, mes.estancia.mm, estancia) : null;
+  const sinDatoMes = mes.conDato ? textoSemanasSinDato(mes) : '';
+  return (
+    <div className="mt-2 rounded-lg border border-suelo-200 bg-superficie px-3 py-2 text-sm text-suelo-700" data-testid="lluvia-potrero">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="font-semibold text-suelo-800">Lluvia</span>
+        {lluvia.ultima && (
+          <span className="text-xs text-suelo-500">
+            última: {hace(lluvia.ultima.fecha, hoy())} ({diaMes(lluvia.ultima.fecha)}, {textoMm(lluvia.ultima.mm)})
+          </span>
+        )}
+      </div>
+      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
+        <span>Semana {textoMm(semana.mm)}</span>
+        <span aria-hidden="true">·</span>
+        <span>
+          Mes {textoMm(mes.mm)}
+          {sinDatoMes && ` ${sinDatoMes}`}
+        </span>
+        <span aria-hidden="true">·</span>
+        <button type="button" onClick={cambiar} className="rounded border border-suelo-300 px-1.5 hover:border-campo-500" data-testid="lluvia-anual" title="Cambiar entre ejercicio (julio a junio) y año">
+          {anual === 'anio' ? 'Año' : 'Ejercicio'} {periodoAnual.nombre}: {textoMm(periodoAnual.mm)} <span aria-hidden="true">⇄</span>
+        </button>
+      </p>
+      {mes.conDato && (
+        <p className="text-xs text-suelo-600">
+          Mes: {mes.diasConLluvia} {mes.diasConLluvia === 1 ? 'día' : 'días'} con lluvia
+          {comparacion && ` · ${comparacion}`}
+        </p>
+      )}
+      {mes.aguaM3 != null && <p className="text-xs text-suelo-600">Agua caída en el mes ≈ {formatNumero(mes.aguaM3)} m³</p>}
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { VALORES_ALTURA } from './pasto.js';
+import { MM_MAXIMO } from './lluvia.js';
 
 // Texto opcional: "", "   ", null o ausente se guardan como null.
 const textoOpcional = (max, mensaje) =>
@@ -715,3 +716,22 @@ export const editarToroSchema = toroSchema
   .partial()
   .extend({ activo: activo.optional() })
   .refine((b) => Object.values(b).some((v) => v !== undefined), 'No hay nada para cambiar');
+
+// Lluvia de los potreros (docs/superpowers/specs/2026-11-30-lluvia-design.md):
+// una lluvia para la estancia, con el valor final de cada potrero.
+const mmLluvia = z
+  .number({ error: 'Los mm tienen que ser un número' })
+  .min(0, 'Los mm no pueden ser negativos')
+  .max(MM_MAXIMO, `Son demasiados mm para una lluvia (máximo ${MM_MAXIMO})`);
+
+export const lluviaSchema = z.object({
+  campoId: idPositivo('Elegí la estancia'),
+  fecha: fechaDato.optional(),
+  // Solo para la auditoría (cuántos potreros se corrigieron).
+  mmParaTodos: mmLluvia.nullish(),
+  lecturas: z
+    .array(z.object({ potreroId: idPositivo('Elegí el potrero'), mm: mmLluvia }), { error: 'Las lecturas tienen que ser una lista' })
+    .min(1, 'Anotá la lluvia de al menos un potrero')
+    .max(300, 'Son demasiados potreros de una vez'),
+  nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
+});

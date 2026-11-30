@@ -6,6 +6,7 @@ import { calcularPotrero, problemaArea } from './calculos.js';
 import { parametrosCarga } from './stock.service.js';
 import { pastoYDescanso } from './pasto.service.js';
 import { llevaPasto } from './pasto.js';
+import { cabezasEnLaManga, crearManga, esManga, llevaManga } from './manga.js';
 
 const isPrismaError = (error, code) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
 
@@ -47,7 +48,16 @@ export async function createCampo(data) {
   if (await prisma.campo.findUnique({ where: { sigla: data.sigla }, select: { id: true } })) {
     throw conflict(`Ya existe un campo con la sigla ${data.sigla}`);
   }
-  return guardarCampo(() => prisma.campo.create({ data, select: campoSelect }), data.sigla);
+  // La estancia nace con su Manga (diseño 2026-11-30-operaciones §5.1).
+  return guardarCampo(
+    () =>
+      prisma.$transaction(async (tx) => {
+        const campo = await tx.campo.create({ data, select: campoSelect });
+        await crearManga(tx, campo);
+        return campo;
+      }),
+    data.sigla,
+  );
 }
 
 // Devuelve { antes, despues }, o null si no existe.
@@ -57,8 +67,19 @@ export async function updateCampo(id, data) {
   if (data.sigla && data.sigla !== antes.sigla && (await prisma.campo.findUnique({ where: { sigla: data.sigla } }))) {
     throw conflict(`Ya existe un campo con la sigla ${data.sigla}`);
   }
+  // Un campo que pasa a feedlot no puede dejar animales escondidos en su Manga.
+  if (data.tipo === 'CONFINAMIENTO' && antes.tipo !== 'CONFINAMIENTO') {
+    const cabezas = await cabezasEnLaManga(prisma, antes.id);
+    if (cabezas > 0) throw badRequest(`La Manga de ${antes.sigla} tiene ${cabezas} cabezas: sacalas antes de pasarlo a feedlot`);
+  }
   const despues = await guardarCampo(
-    () => prisma.campo.update({ where: { id: antes.id }, data, select: campoSelect }),
+    () =>
+      prisma.$transaction(async (tx) => {
+        const campo = await tx.campo.update({ where: { id: antes.id }, data, select: campoSelect });
+        // Un feedlot que pasa a estancia (o granja) estrena su Manga.
+        if (llevaManga(campo) && !llevaManga(antes)) await crearManga(tx, campo);
+        return campo;
+      }),
     data.sigla,
   );
   return { antes, despues };
@@ -124,7 +145,9 @@ async function listarPotreros(where) {
   // Los dados de baja (activo: false: un potrero que ya no se usa) no se
   // listan; su historial queda y se pueden reactivar por la API.
   const rows = await prisma.potrero.findMany({
-    where: { ...where, activo: true },
+    // La Manga (tipo MANGA) no se lista: tiene su propio lugar en las pantallas
+    // (diseño 2026-11-30-operaciones §7.3, fase 4).
+    where: { ...where, activo: true, tipo: { not: 'MANGA' } },
     select: {
       ...potreroSelect,
       campo: { select: { id: true, sigla: true, nombre: true, orden: true, tipo: true } },
@@ -210,6 +233,8 @@ export async function createPotrero(campoId, { subdivisiones = [], ...data }) {
 export async function updatePotrero(id, { subdivisiones, ...data }) {
   const antes = await findPotrero(id);
   if (!antes) return null;
+  // La Manga no se renombra, no se da de baja y no tiene hectáreas ni comedero.
+  if (esManga(antes)) throw badRequest('La Manga no se edita');
   // Un potrero con animales no se da de baja: primero hay que sacarlos.
   if (data.activo === false && antes.activo) {
     const ultima = await prisma.versionStock.findFirst({

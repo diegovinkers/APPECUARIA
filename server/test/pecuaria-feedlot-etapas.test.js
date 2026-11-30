@@ -230,8 +230,8 @@ describe('el Resumen del feedlot, por etapa del encierre', () => {
     const { agent, campo } = await preparar();
     const todas = (await agent.get(`${API}/resumen`).expect(200)).body;
     expect(todas.tipo).toBe('ESTANCIA');
-    expect(todas.columnas.map((c) => c.clave)).toEqual(['CN', 'VERDEO', 'CORRAL', 'OTRO']);
-    expect(todas.totales).toEqual({ CN: 0, VERDEO: 0, CORRAL: 0, OTRO: 100, total: 100 });
+    expect(todas.columnas.map((c) => c.clave)).toEqual(['CN', 'VERDEO', 'CORRAL', 'OTRO', 'MANGA']);
+    expect(todas.totales).toEqual({ CN: 0, VERDEO: 0, CORRAL: 0, OTRO: 100, MANGA: 0, total: 100 });
     expect(todas.porGrupo.map((g) => g.grupo)).toEqual(['CN', 'VERDEO', 'CORRAL', 'OTRO']);
     const una = (await agent.get(`${API}/campos/${campo.id}/resumen`).expect(200)).body;
     expect(una).toMatchObject({ tipo: 'ESTANCIA', totales: { total: 100 } });

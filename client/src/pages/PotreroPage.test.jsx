@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   registrarMovimiento: vi.fn(),
   renombrarLote: vi.fn(),
   anularPasto: vi.fn(),
+  anularLluvia: vi.fn(),
+  anularCargaLluvia: vi.fn(),
 }));
 vi.mock('../api/pecuaria', () => api);
 const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR'] }));
@@ -290,5 +292,128 @@ describe('el pasto en la ficha del potrero (26/11)', () => {
     permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
     await montar();
     expect(contenedor.querySelector('[data-testid="pasto-lecturas"] button')).toBeNull();
+  });
+});
+
+describe('la lluvia en la ficha (30/11)', () => {
+  let contenedor;
+  let root;
+  const hoyISO = new Date().toLocaleDateString('sv-SE');
+  const periodo = (extra) => ({ semanas: 1, semanasConDato: 1, diasConLluvia: 0, aguaM3: null, estancia: { mm: null, min: null, max: null, potrerosConDato: 0 }, ...extra });
+  const lluvia = {
+    ultima: { fecha: hoyISO, mm: 70 },
+    periodos: {
+      semana: periodo({ mm: 35, conDato: true }),
+      mes: periodo({ nombre: 'noviembre', mm: 120, conDato: true, semanas: 5, semanasConDato: 4, diasConLluvia: 6, aguaM3: 102564, estancia: { mm: 141, min: 90, max: 160, potrerosConDato: 40 } }),
+      ejercicio: periodo({ nombre: '2026-27', mm: 410, conDato: true }),
+      anio: periodo({ nombre: '2026', mm: 980, conDato: true }),
+    },
+  };
+  const sinDato = {
+    ultima: null,
+    periodos: Object.fromEntries(['semana', 'mes', 'ejercicio', 'anio'].map((k) => [k, periodo({ mm: null, conDato: false, semanasConDato: 0, nombre: k === 'anio' ? '2026' : k === 'ejercicio' ? '2026-27' : 'noviembre' })])),
+  };
+  const lecturas = [
+    { id: 3, fecha: '2026-11-30', mm: 50, grupoId: 'g2', anulada: false, usuario: 'capataz', nota: 'tormenta' },
+    { id: 2, fecha: '2026-11-30', mm: 99, grupoId: 'g1', anulada: true, usuario: 'capataz', nota: null },
+    { id: 1, fecha: '2026-10-28', mm: 12.5, grupoId: 'g0', anulada: false, usuario: 'capataz', nota: null },
+  ];
+  beforeEach(() => {
+    contenedor = document.createElement('div');
+    document.body.appendChild(contenedor);
+    root = createRoot(contenedor);
+    localStorage.clear();
+    api.getPotrero.mockResolvedValue({ data: { ...potrero, llevaPasto: true, lluvia } });
+    api.getHistorial.mockResolvedValue({ data: { ...historial, lluvia: lecturas } });
+    api.anularLluvia.mockReset().mockResolvedValue({ data: {} });
+    api.anularCargaLluvia.mockReset().mockResolvedValue({ data: {} });
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria:ANULAR'];
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    contenedor.remove();
+    vi.restoreAllMocks();
+  });
+  function Donde() {
+    const { pathname, search } = useLocation();
+    return <p data-testid="donde">{pathname + search}</p>;
+  }
+  const montar = async () => {
+    act(() =>
+      root.render(
+        <MemoryRouter initialEntries={['/pecuaria/potreros/1']}>
+          <Routes>
+            <Route path="/pecuaria/potreros/:id" element={<PotreroPage />} />
+            <Route path="/pecuaria/lluvia/nueva" element={<Donde />} />
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => {});
+  };
+  const cuadro = () => contenedor.querySelector('[data-testid="lluvia-potrero"]');
+
+  it('muestra la lluvia: semana, mes, ejercicio, días, comparación y agua', async () => {
+    await montar();
+    const t = cuadro().textContent;
+    expect(t).toMatch(/última: hoy \(\d\d\/\d\d, 70 mm\)/);
+    expect(t).toContain('Semana 35 mm');
+    expect(t).toContain('Mes 120 mm (1 semana sin dato)');
+    expect(t).toContain('Ejercicio 2026-27: 410 mm');
+    expect(t).toContain('Mes: 6 días con lluvia · 15 % menos que La Gateada (141 mm)');
+    expect(t).toContain('Agua caída en el mes ≈ 102.564 m³');
+  });
+
+  it('el total anual cambia a Año y lo recuerda', async () => {
+    await montar();
+    await act(async () => contenedor.querySelector('[data-testid="lluvia-anual"]').click());
+    expect(cuadro().textContent).toContain('Año 2026: 980 mm');
+    expect(localStorage.getItem('lluvia-anual')).toBe('anio');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    await montar();
+    expect(cuadro().textContent).toContain('Año 2026: 980 mm');
+  });
+
+  it('sin dato; un corral no muestra lluvia', async () => {
+    api.getPotrero.mockResolvedValue({ data: { ...potrero, llevaPasto: true, lluvia: sinDato } });
+    await montar();
+    expect(cuadro().textContent).toBe('Lluvia: sin dato · Anotar lluvia');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    api.getPotrero.mockResolvedValue({ data: { ...potrero, tipo: 'CORRAL', llevaPasto: false, lluvia: null } });
+    await montar();
+    expect(cuadro()).toBeNull();
+  });
+
+  it('la sección agrupa por mes y anula una lectura o la carga', async () => {
+    await montar();
+    const seccion = contenedor.querySelector('[data-testid="lluvia-lecturas"]');
+    expect(seccion.closest('details').querySelector('summary').textContent).toBe('Lluvia (2)');
+    expect([...seccion.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['noviembre 2026 · 50 mm', 'octubre 2026 · 12,5 mm']);
+    const items = [...seccion.querySelectorAll('li')];
+    expect(items[0].textContent).toMatch(/^30\/11\/202650 mm · capataz · tormenta/);
+    expect(items[1].textContent).toMatch(/\(anulada\)/);
+    expect(items[1].querySelector('button')).toBeNull();
+    const botones = [...items[0].querySelectorAll('button')];
+    await act(async () => botones.find((b) => b.textContent === 'Anular').click());
+    expect(api.anularLluvia).toHaveBeenCalledWith(3);
+    await act(async () => botones.find((b) => b.textContent === 'Anular en toda la estancia').click());
+    expect(api.anularCargaLluvia).toHaveBeenCalledWith('g2');
+  });
+
+  it('sin el permiso de anular, no hay botones', async () => {
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
+    await montar();
+    expect(contenedor.querySelector('[data-testid="lluvia-lecturas"] button')).toBeNull();
+  });
+
+  it('el ⋯ tiene Anotar lluvia y lleva a la pantalla con este potrero', async () => {
+    await montar();
+    act(() => contenedor.querySelector('[aria-label="Más opciones"]').click());
+    const opcion = [...contenedor.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === 'Anotar lluvia');
+    act(() => opcion.click());
+    expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/lluvia/nueva?potrero=1');
   });
 });

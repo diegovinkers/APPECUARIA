@@ -13,6 +13,8 @@ import {
   getMovimientosTodas,
   getParametros,
   getPotrero,
+  getManga,
+  getMangas,
   getResumen,
   getResumenTodas,
   getDestinosEntreCampos,
@@ -67,6 +69,10 @@ import {
   postRecorridaPasto,
   postAnularPasto,
   getPastoPotrero,
+  postLluvia,
+  getLluviaDelDia,
+  postAnularLluvia,
+  postAnularGrupoLluvia,
 } from './pecuaria.controller.js';
 import {
   confirmarImportacionSchema,
@@ -102,6 +108,7 @@ import {
   editarToroSchema,
   sugerenciaSchema,
   recorridaPastoSchema,
+  lluviaSchema,
 } from './pecuaria.schema.js';
 import { authRequired } from '../auth/auth.middleware.js';
 import { requirePermission } from '../auth/permisos.js';
@@ -121,6 +128,8 @@ import {
   alcanceSubirPlanilla,
   soloTodas,
   alcanceRecorridaPasto,
+  alcanceLluvia,
+  alcanceGrupoLluvia,
 } from './alcance.js';
 import {
   conToken,
@@ -185,6 +194,8 @@ router.get('/campos/:campoId/resumen', ver, alcance('campo', 'campoId'), getResu
 // Todas sus estancias juntas (cada uno, las que tiene). Con ?grupo=feedlots,
 // todos sus feedlots (no se mezclan con las estancias).
 router.get('/resumen', ver, getResumenTodas);
+router.get('/campos/:campoId/manga', ver, alcance('campo', 'campoId'), getManga);
+router.get('/manga', ver, getMangas);
 router.get('/potreros', ver, listPotrerosTodas);
 router.get('/movimientos', ver, getMovimientosTodas);
 // El análisis del feedlot, corral por corral (feedlot.service.js).
@@ -202,6 +213,12 @@ router.put('/potreros/:id/uso', registrar, alcance('potrero'), validateBody(usoS
 router.get('/potreros/:id/pasto', ver, alcance('potrero'), getPastoPotrero);
 router.post('/pasto', registrar, validateBody(recorridaPastoSchema), alcanceRecorridaPasto, postRecorridaPasto);
 router.post('/pasto/:id/anular', revertir, alcance('lecturaPasto'), postAnularPasto);
+// Lluvia (docs/superpowers/specs/2026-11-30-lluvia-design.md): una lluvia para
+// la estancia (con los potreros corregidos); anular una lectura o la carga.
+router.get('/campos/:campoId/lluvia', ver, alcance('campo', 'campoId'), getLluviaDelDia);
+router.post('/lluvia', registrar, validateBody(lluviaSchema), alcanceLluvia, postLluvia);
+router.post('/lluvia/:id/anular', revertir, alcance('lecturaLluvia'), postAnularLluvia);
+router.post('/lluvia/grupo/:grupoId/anular', revertir, alcanceGrupoLluvia, postAnularGrupoLluvia);
 
 router.get('/lotes/:id', ver, alcance('lote'), getLote);
 router.patch('/lotes/:id', registrar, alcance('lote'), validateBody(loteSchema), patchLote);

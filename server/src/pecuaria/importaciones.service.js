@@ -11,6 +11,7 @@ import { normalizarTexto } from './normalizar.js';
 import { PlanillaError, leerPlanilla } from './planilla.parser.js';
 import { crearLote, crearVersion } from './lotes.js';
 import { ordenDeLaLista } from './orden.js';
+import { crearManga, esManga } from './manga.js';
 
 export const fechaISO = (d) => (d ? d.toISOString().slice(0, 10) : null);
 export const aFecha = (iso) => new Date(`${iso}T00:00:00Z`);
@@ -201,9 +202,12 @@ export async function confirmar(id, { fecha, nombreCampo }, usuarioId) {
       if (count === 0) throw conflict('Esta importación ya no está pendiente');
 
       const sigla = d.campo.sigla;
-      const campo =
-        (await tx.campo.findUnique({ where: { sigla } })) ??
-        (await tx.campo.create({ data: { sigla, nombre: nombreCampo || sigla } }));
+      let campo = await tx.campo.findUnique({ where: { sigla } });
+      if (!campo) {
+        campo = await tx.campo.create({ data: { sigla, nombre: nombreCampo || sigla } });
+        // La estancia nueva nace con su Manga (diseño 2026-11-30-operaciones §5.1).
+        await crearManga(tx, campo);
+      }
 
       let potrerosNuevos = 0;
       for (const [i, p] of ordenDeLaLista(d.potreros).entries()) {
@@ -213,6 +217,11 @@ export async function confirmar(id, { fecha, nombreCampo }, usuarioId) {
         // Un potrero que ya existe conserva sus datos (la app manda: por
         // ejemplo, las hectáreas corregidas a mano), salvo el orden.
         let potrero = await tx.potrero.findUnique({ where: { campoId_nombre: { campoId: campo.id, nombre: p.nombre } } });
+        if (esManga(potrero)) {
+          throw badRequest(
+            `La planilla trae un potrero llamado "${p.nombre}" en ${sigla}: en la app, la Manga es el área común y no se carga desde la planilla. Cambiale el nombre en la planilla`,
+          );
+        }
         if (potrero && potrero.orden !== orden) potrero = await tx.potrero.update({ where: { id: potrero.id }, data: { orden } });
         if (!potrero) {
           potrero = await tx.potrero.create({

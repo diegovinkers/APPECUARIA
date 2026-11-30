@@ -13,6 +13,7 @@ import { CATEGORIAS, CAUSAS, PARAMETROS, TIPOS_MOVIMIENTO, USOS_SUELO } from './
 import { normalizarTexto } from '../pecuaria/normalizar.js';
 import { deducirSexo } from '../pecuaria/sexo.js';
 import { ESTADOS_INICIALES, PLAZOS_INICIALES } from '../pecuaria/procesos.plazos.js';
+import { asegurarMangas } from '../pecuaria/manga.js';
 
 export class SeedError extends Error {}
 
@@ -195,6 +196,9 @@ export async function runSeed(prisma, env = process.env, log = console.log) {
 
   // 5. Catálogos de Pecuaria (usos de suelo, categorías, parámetros, tipos de movimiento y causas).
   const pecuaria = await seedPecuaria(prisma, log);
+  // 6. Una Manga por estancia y granja (diseño 2026-11-30-operaciones §5.1).
+  //    Nunca corta el arranque: un choque de nombre solo se avisa.
+  await asegurarMangas(prisma, log);
 
   const [modulos, totalPermisos, totalRoles, usuarios] = await Promise.all([
     prisma.modulo.count(),

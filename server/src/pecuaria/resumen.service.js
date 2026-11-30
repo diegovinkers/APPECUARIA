@@ -12,9 +12,12 @@ import { findCampo } from './lugares.repository.js';
 import { parametrosCarga } from './stock.service.js';
 import { fechaISO } from './importaciones.service.js';
 import { resumenFeedlotCampo, resumenFeedlots } from './feedlot.service.js';
+import { esManga } from './manga.js';
 
-export const GRUPOS = ['CN', 'VERDEO', 'CORRAL', 'OTRO'];
-const vacio = () => ({ CN: 0, VERDEO: 0, CORRAL: 0, OTRO: 0, total: 0 });
+// MANGA: el área común de la estancia (diseño 2026-11-30-operaciones §5.1).
+// Suma al Total y al valor; no a la carga por hectárea ni a los potreros.
+export const GRUPOS = ['CN', 'VERDEO', 'CORRAL', 'OTRO', 'MANGA'];
+const vacio = () => ({ CN: 0, VERDEO: 0, CORRAL: 0, OTRO: 0, MANGA: 0, total: 0 });
 const r2 = (n) => Math.round(n * 100) / 100;
 
 // Las columnas de la tabla, para el front (mismo formato que las del feedlot).
@@ -24,6 +27,7 @@ export const COLUMNAS_ESTANCIA = [
   { clave: 'VERDEO', nombre: 'Verdeos', detalle: 'pasturas sembradas (raigrás, avena, sorgo…)', grupo: true },
   { clave: 'CORRAL', nombre: 'Corral', soloSiHay: true, grupo: true },
   { clave: 'OTRO', nombre: 'Otro', soloSiHay: true, grupo: true },
+  { clave: 'MANGA', nombre: 'Manga', detalle: 'el área común, antes y después de cada tarea', soloSiHay: true, grupo: false },
 ];
 
 export async function resumenCampo(campoId) {
@@ -82,7 +86,8 @@ async function resumen(where) {
   let fecha = null;
 
   for (const p of potreros) {
-    const grupo = p.tipo === 'CORRAL' ? 'CORRAL' : (p.usos[0]?.usoSuelo.grupo ?? 'OTRO');
+    const manga = esManga(p);
+    const grupo = manga ? 'MANGA' : p.tipo === 'CORRAL' ? 'CORRAL' : (p.usos[0]?.usoSuelo.grupo ?? 'OTRO');
     // La estancia suma sus hectáreas; la carga por grupo, el área utilizable.
     const ha = !p.hectareasAConfirmar && p.hectareas != null ? Number(p.hectareas) : null;
     const haCarga = hectareasDeCarga(p);
@@ -95,7 +100,7 @@ async function resumen(where) {
     if (version && (!fecha || version.fecha > fecha)) fecha = version.fecha;
 
     const c = porCampo.get(p.campoId) ?? { potreros: 0, cabezas: 0, hectareas: 0, valorUsd: 0, valorCompleto: true };
-    c.potreros++;
+    if (!manga) c.potreros++;
     c.cabezas += lineas.reduce((n, l) => n + l.cabezas, 0);
     c.hectareas = r2(c.hectareas + (ha ?? 0));
     const valor = calcularPotrero({ hectareas: null, hectareasAConfirmar: true, lineas }, kg);
@@ -142,7 +147,7 @@ async function resumen(where) {
     totales,
     // La carga (por hectárea) se calcula solo con los potreros que tienen
     // hectáreas conocidas; cabezas y kilos, con todos.
-    porGrupo: GRUPOS.map((grupo) => {
+    porGrupo: GRUPOS.filter((g) => g !== 'MANGA').map((grupo) => {
       const g = grupos[grupo];
       const todo = calcularPotrero({ hectareas: null, hectareasAConfirmar: true, lineas: g.todas }, kg);
       const carga = calcularPotrero({ hectareas: g.hectareas, hectareasAConfirmar: false, lineas: g.conHa }, kg);

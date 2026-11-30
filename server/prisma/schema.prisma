@@ -57,16 +57,19 @@ model Usuario {
   sesiones  Sesion[]
   auditoria Auditoria[]
 
-  potreroUsos       PotreroUso[]
-  versionesStock    VersionStock[]
-  importaciones     Importacion[]
-  movimientos       Movimiento[]
-  eventosMovimiento EventoMovimiento[]
-  eventosRegistro   EventoRegistro[]   @relation("EventoRegistroUsuario")
-  eventosAnulados   EventoRegistro[]   @relation("EventoRegistroAnulador")
-  procesos          Proceso[]
-  lecturasPasto     LecturaPasto[]     @relation("LecturaPastoUsuario")
-  pastoAnulado      LecturaPasto[]     @relation("LecturaPastoAnulador")
+  potreroUsos         PotreroUso[]
+  versionesStock      VersionStock[]
+  importaciones       Importacion[]
+  movimientos         Movimiento[]
+  eventosMovimiento   EventoMovimiento[]
+  operacionesCerradas EventoMovimiento[] @relation("OperacionCerradaPor")
+  eventosRegistro     EventoRegistro[]   @relation("EventoRegistroUsuario")
+  eventosAnulados     EventoRegistro[]   @relation("EventoRegistroAnulador")
+  procesos            Proceso[]
+  lecturasPasto       LecturaPasto[]     @relation("LecturaPastoUsuario")
+  pastoAnulado        LecturaPasto[]     @relation("LecturaPastoAnulador")
+  lecturasLluvia      LecturaLluvia[]    @relation("LecturaLluviaUsuario")
+  lluviaAnulada       LecturaLluvia[]    @relation("LecturaLluviaAnulador")
 
   preciosCorregidos      PrecioMercado[]     @relation("PrecioCorregidoPor")
   importacionesPrecio    ImportacionPrecio[] @relation("ImportacionPrecioUsuario")
@@ -223,9 +226,11 @@ enum TipoCampo {
 }
 
 /// CORRAL: el feedlot como un solo "potrero", con el stock cargado a mano.
+/// MANGA: el área común de cada estancia (fuera de la carga, el pasto y la lluvia).
 enum TipoPotrero {
   POTRERO
   CORRAL
+  MANGA
 }
 
 /// Columna del resumen por campo (CN / Verdeos / Corral). OTRO solo suma al total.
@@ -315,17 +320,19 @@ model Campo {
   creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn  DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
-  potreros       Potrero[]
-  lotes          Lote[]
-  usuarios       UsuarioCampo[]
-  sesionesBaston SesionBaston[]
-  movimientos    Movimiento[]       @relation("MovimientoCampo")
-  trasladosOtro  Movimiento[]       @relation("MovimientoCampoOtro")
-  eventos        EventoMovimiento[]
-  registros      EventoRegistro[]
-  procesos       Proceso[]
-  toros          Toro[]
-  lecturasPasto  LecturaPasto[]
+  potreros           Potrero[]
+  lotes              Lote[]
+  usuarios           UsuarioCampo[]
+  sesionesBaston     SesionBaston[]
+  movimientos        Movimiento[]       @relation("MovimientoCampo")
+  trasladosOtro      Movimiento[]       @relation("MovimientoCampoOtro")
+  eventos            EventoMovimiento[]
+  operacionesDestino EventoMovimiento[] @relation("OperacionCampoDestino")
+  registros          EventoRegistro[]
+  procesos           Proceso[]
+  toros              Toro[]
+  lecturasPasto      LecturaPasto[]
+  lecturasLluvia     LecturaLluvia[]
 
   @@map("campo")
 }
@@ -363,6 +370,7 @@ model Potrero {
   registros          EventoRegistro[]
   asignacionesToros  ProcesoToro[]
   lecturasPasto      LecturaPasto[]
+  lecturasLluvia     LecturaLluvia[]
 
   @@unique([campoId, nombre])
   @@map("potrero")
@@ -543,9 +551,13 @@ model Lote {
   /// encierre, el peso estimado y la salida probable (feedlot.service.js).
   fechaEntrada  DateTime? @map("fecha_entrada") @db.Date
   pesoEntradaKg Decimal?  @map("peso_entrada_kg") @db.Decimal(7, 2)
+  /// Operaciones (diseño 2026-11-30-operaciones §5.2): mientras el lote está
+  /// en una Manga, la operación a la que pertenece. Se borra cuando sale.
+  operacionId   Int?      @map("operacion_id")
   creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
+  operacion          EventoMovimiento?   @relation("LoteOperacion", fields: [operacionId], references: [id], onDelete: Restrict)
   raiz               Lote?               @relation("LoteFamilia", fields: [raizId], references: [id], onDelete: Restrict)
   partes             Lote[]              @relation("LoteFamilia")
   campo              Campo               @relation(fields: [campoId], references: [id], onDelete: Restrict)
@@ -562,6 +574,7 @@ model Lote {
   @@unique([campoId, nombre])
   @@index([potreroId])
   @@index([raizId])
+  @@index([operacionId])
   @@map("lote")
 }
 
@@ -569,27 +582,43 @@ model Lote {
 /// un lote entero que cambia de potrero), que entran al campo o que salen.
 /// Genera una versión de stock en cada potrero involucrado. Las entradas no
 /// tienen origen y las salidas no tienen destino.
-/// Movimientos que se hicieron juntos (paso 5 del rediseño): un movimiento
+/// Una operación (diseño docs/superpowers/specs/2026-11-30-operaciones-design.md;
+/// en el código conserva el nombre EventoMovimiento). Nació para los
+/// movimientos que se hicieron juntos (paso 5 del rediseño): un movimiento
 /// múltiple (A → B, B → C...), un movimiento entre campos, o la reversión de
-/// uno de ellos. Cada paso es un Movimiento normal con este eventoId; se
-/// guardan y se revierten todos juntos.
+/// uno de ellos. Cada paso es un Movimiento (o un EventoRegistro) con este
+/// eventoId; se revierten todos juntos. Una operación por la Manga queda
+/// ABIERTA mientras tenga animales en una Manga.
 model EventoMovimiento {
-  id          Int        @id @default(autoincrement())
-  tipo        TipoEvento
+  id             Int             @id @default(autoincrement())
+  tipo           TipoEvento
   /// La estancia de origen (en un múltiple, la única).
-  campoId     Int        @map("campo_id")
-  fecha       DateTime   @db.Date
-  nota        String?    @db.VarChar(255)
+  campoId        Int             @map("campo_id")
+  fecha          DateTime        @db.Date
+  nota           String?         @db.VarChar(255)
   /// Si es una reversión: el evento que deshace.
-  revierteAId Int?       @unique @map("revierte_a_id")
+  revierteAId    Int?            @unique @map("revierte_a_id")
   /// Procesos: la carga de una etapa que hizo estos movimientos (los anclas de
   /// esa carga comparten este grupoId). Se revierten juntos al anularla.
-  procesoId   Int?       @map("proceso_id")
-  grupoId     String?    @map("grupo_id") @db.VarChar(36)
-  usuarioId   Int?       @map("usuario_id")
-  creadoEn    DateTime   @default(now()) @map("creado_en") @db.Timestamptz(3)
+  procesoId      Int?            @map("proceso_id")
+  grupoId        String?         @map("grupo_id") @db.VarChar(36)
+  /// Operaciones: abierta mientras tenga animales en una Manga.
+  estado         EstadoOperacion @default(CERRADA)
+  /// Lo que se ve: "Vacunación", "Llegada (compra)", "Entre campos · EG → ER".
+  titulo         String?         @db.VarChar(80)
+  /// Entre campos: la estancia de destino (la operación se ve en las dos).
+  campoDestinoId Int?            @map("campo_destino_id")
+  porManga       Boolean         @default(false) @map("por_manga")
+  cerradaEn      DateTime?       @map("cerrada_en") @db.Timestamptz(3)
+  cerradaPorId   Int?            @map("cerrada_por_id")
+  usuarioId      Int?            @map("usuario_id")
+  creadoEn       DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
 
   campo        Campo             @relation(fields: [campoId], references: [id], onDelete: Restrict)
+  campoDestino Campo?            @relation("OperacionCampoDestino", fields: [campoDestinoId], references: [id], onDelete: Restrict)
+  cerradaPor   Usuario?          @relation("OperacionCerradaPor", fields: [cerradaPorId], references: [id], onDelete: Restrict)
+  registros    EventoRegistro[]
+  lotesEnManga Lote[]            @relation("LoteOperacion")
   usuario      Usuario?          @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
   revierteA    EventoMovimiento? @relation("ReversionEvento", fields: [revierteAId], references: [id], onDelete: Restrict)
   revertidoPor EventoMovimiento? @relation("ReversionEvento")
@@ -598,10 +627,20 @@ model EventoMovimiento {
 
   @@index([campoId, fecha])
   @@index([grupoId])
+  @@index([estado, campoId])
   @@map("evento_movimiento")
 }
 
+enum EstadoOperacion {
+  ABIERTA
+  CERRADA
+}
+
 enum TipoEvento {
+  /// Un movimiento o un evento derecho, de un solo paso.
+  SIMPLE
+  /// Una operación que pasa por la Manga.
+  MANGA
   MULTIPLE
   ENTRE_CAMPOS
   REVERSION
@@ -649,6 +688,8 @@ model Movimiento {
   /// de ese lote que lo provocó).
   procesoId          Int?       @map("proceso_id")
   registroId         Int?       @map("registro_id")
+  /// El número de paso dentro de su operación.
+  paso               Int?
   nota               String?    @db.VarChar(255)
   versionOrigenId    Int?       @map("version_origen_id")
   versionDestinoId   Int?       @map("version_destino_id")
@@ -727,23 +768,27 @@ model EventoRegistro {
   /// ([{ loteId, antes: { rol, mes, destino, hasta } | null }], en el primer
   /// ancla de la carga). Al anularla, vuelven a eso.
   rolesAntes         Json?           @map("roles_antes")
+  /// Operaciones: la operación de la que este registro es un paso, y cuál.
+  eventoId           Int?            @map("evento_id")
+  paso               Int?
   usuarioId          Int?            @map("usuario_id")
   creadoEn           DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  tipo             TipoMovimiento @relation(fields: [tipoId], references: [id], onDelete: Restrict)
-  campo            Campo          @relation(fields: [campoId], references: [id], onDelete: Restrict)
-  potrero          Potrero?       @relation(fields: [potreroId], references: [id], onDelete: Restrict)
-  lote             Lote?          @relation(fields: [loteId], references: [id], onDelete: Restrict)
-  categoria        Categoria?     @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
-  version          VersionStock?  @relation("EventoRegistroVersion", fields: [versionId], references: [id], onDelete: Restrict)
-  versionAnulacion VersionStock?  @relation("EventoRegistroVersionAnulacion", fields: [versionAnulacionId], references: [id], onDelete: Restrict)
-  usuario          Usuario?       @relation("EventoRegistroUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
-  anuladoPor       Usuario?       @relation("EventoRegistroAnulador", fields: [anuladoPorId], references: [id], onDelete: Restrict)
-  proceso          Proceso?       @relation(fields: [procesoId], references: [id], onDelete: Restrict)
-  movimientos      Movimiento[]   @relation("MovimientoRegistro")
+  tipo             TipoMovimiento    @relation(fields: [tipoId], references: [id], onDelete: Restrict)
+  campo            Campo             @relation(fields: [campoId], references: [id], onDelete: Restrict)
+  potrero          Potrero?          @relation(fields: [potreroId], references: [id], onDelete: Restrict)
+  lote             Lote?             @relation(fields: [loteId], references: [id], onDelete: Restrict)
+  categoria        Categoria?        @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  version          VersionStock?     @relation("EventoRegistroVersion", fields: [versionId], references: [id], onDelete: Restrict)
+  versionAnulacion VersionStock?     @relation("EventoRegistroVersionAnulacion", fields: [versionAnulacionId], references: [id], onDelete: Restrict)
+  usuario          Usuario?          @relation("EventoRegistroUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  anuladoPor       Usuario?          @relation("EventoRegistroAnulador", fields: [anuladoPorId], references: [id], onDelete: Restrict)
+  proceso          Proceso?          @relation(fields: [procesoId], references: [id], onDelete: Restrict)
+  evento           EventoMovimiento? @relation(fields: [eventoId], references: [id], onDelete: Restrict)
+  movimientos      Movimiento[]      @relation("MovimientoRegistro")
   lotesProceso     ProcesoLote[]
-  torosEntrada     ProcesoToro[]  @relation("ProcesoToroEntrada")
-  torosSalida      ProcesoToro[]  @relation("ProcesoToroSalida")
+  torosEntrada     ProcesoToro[]     @relation("ProcesoToroEntrada")
+  torosSalida      ProcesoToro[]     @relation("ProcesoToroSalida")
 
   @@index([campoId, fecha])
   @@index([potreroId, fecha])
@@ -752,6 +797,7 @@ model EventoRegistro {
   @@index([tipoId])
   @@index([versionId])
   @@index([procesoId])
+  @@index([eventoId])
   @@map("evento_registro")
 }
 
@@ -1201,6 +1247,36 @@ model LecturaPasto {
   @@map("lectura_pasto")
 }
 
+/// Lluvia de los potreros (docs/superpowers/specs/2026-11-30-lluvia-design.md):
+/// cada lectura del pluviómetro (o lo que se anotó para el potrero), con su
+/// fecha. Se anota para toda la estancia de una vez (comparten `grupoId`),
+/// corrigiendo los potreros que se quiera. Los acumulados y las medias se
+/// calculan (lluvia.js). 0 mm = "se miró y no llovió". Nada se edita: se anula.
+model LecturaLluvia {
+  id           Int       @id @default(autoincrement())
+  potreroId    Int       @map("potrero_id")
+  campoId      Int       @map("campo_id")
+  fecha        DateTime  @db.Date
+  mm           Decimal   @db.Decimal(5, 1)
+  grupoId      String    @map("grupo_id") @db.VarChar(36)
+  nota         String?   @db.VarChar(255)
+  usuarioId    Int?      @map("usuario_id")
+  creadoEn     DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  anulada      Boolean   @default(false)
+  anuladaEn    DateTime? @map("anulada_en") @db.Timestamptz(3)
+  anuladaPorId Int?      @map("anulada_por_id")
+
+  potrero    Potrero  @relation(fields: [potreroId], references: [id], onDelete: Restrict)
+  campo      Campo    @relation(fields: [campoId], references: [id], onDelete: Restrict)
+  usuario    Usuario? @relation("LecturaLluviaUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  anuladaPor Usuario? @relation("LecturaLluviaAnulador", fields: [anuladaPorId], references: [id], onDelete: Restrict)
+
+  @@index([potreroId, fecha])
+  @@index([campoId, fecha])
+  @@index([grupoId])
+  @@map("lectura_lluvia")
+}
+
 /// El asistente (docs/superpowers/specs/2026-11-27-asistente-design.md): una
 /// conversación con Claude. `mensajes` es la conversación tal como la manda la
 /// API de Anthropic (con los bloques de razonamiento, que hay que devolver
@@ -1214,7 +1290,7 @@ model AsistenteConversacion {
   creadaEn      DateTime @default(now()) @map("creada_en") @db.Timestamptz(3)
   actualizadaEn DateTime @default(now()) @map("actualizada_en") @db.Timestamptz(3)
 
-  usuario   Usuario             @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  usuario    Usuario              @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
   consultas  AsistenteConsulta[]
   propuestas AsistentePropuesta[]
 
@@ -1226,22 +1302,22 @@ model AsistenteConversacion {
 /// Una pregunta al asistente: para ver el costo y qué se pide más. El texto
 /// de la pregunta y de la respuesta se borra a los 90 días; los números quedan.
 model AsistenteConsulta {
-  id                  Int       @id @default(autoincrement())
-  conversacionId      String?   @map("conversacion_id") @db.Uuid
-  usuarioId           Int       @map("usuario_id")
-  modelo              String    @db.VarChar(60)
+  id                  Int      @id @default(autoincrement())
+  conversacionId      String?  @map("conversacion_id") @db.Uuid
+  usuarioId           Int      @map("usuario_id")
+  modelo              String   @db.VarChar(60)
   pregunta            String?
   respuesta           String?
   /// Los nombres de las herramientas que usó, en orden.
-  herramientas        Json      @default("[]")
+  herramientas        Json     @default("[]")
   /// Cuántas veces se le pidió algo a Claude para contestar.
-  idas                Int       @default(0)
-  tokensEntrada       Int       @default(0) @map("tokens_entrada")
-  tokensSalida        Int       @default(0) @map("tokens_salida")
-  tokensCacheLeidos   Int       @default(0) @map("tokens_cache_leidos")
-  tokensCacheEscritos Int       @default(0) @map("tokens_cache_escritos")
-  error               String?   @db.VarChar(255)
-  creadaEn            DateTime  @default(now()) @map("creada_en") @db.Timestamptz(3)
+  idas                Int      @default(0)
+  tokensEntrada       Int      @default(0) @map("tokens_entrada")
+  tokensSalida        Int      @default(0) @map("tokens_salida")
+  tokensCacheLeidos   Int      @default(0) @map("tokens_cache_leidos")
+  tokensCacheEscritos Int      @default(0) @map("tokens_cache_escritos")
+  error               String?  @db.VarChar(255)
+  creadaEn            DateTime @default(now()) @map("creada_en") @db.Timestamptz(3)
 
   conversacion AsistenteConversacion? @relation(fields: [conversacionId], references: [id], onDelete: SetNull)
   usuario      Usuario                @relation(fields: [usuarioId], references: [id], onDelete: Cascade)

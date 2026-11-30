@@ -146,6 +146,8 @@ export const EVENTOS = { clave: 'eventos', texto: 'Eventos', icono: 'eventos', r
 // (de dónde se abrió, para que arranque ya elegido).
 // La recorrida de pasto (26/11): desde la ficha de un potrero, con ese potrero primero.
 export const rutaPasto = ({ potrero } = {}) => `/pecuaria/pasto/nuevo${potrero ? `?potrero=${potrero}` : ''}`;
+// Anotar lluvia (30/11): desde la ficha de un potrero, con ese potrero primero.
+export const rutaLluvia = ({ potrero } = {}) => `/pecuaria/lluvia/nueva${potrero ? `?potrero=${potrero}` : ''}`;
 
 export function rutaEvento(tipoId, { potrero, lote } = {}) {
   const params = new URLSearchParams({ tipo: String(tipoId) });

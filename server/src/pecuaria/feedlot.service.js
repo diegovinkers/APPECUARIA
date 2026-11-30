@@ -336,7 +336,8 @@ export async function datosDeCorrales(potreroIds) {
 // Los corrales de esos campos, con la última versión de stock de cada uno.
 async function cargarCorrales(where) {
   const rows = await prisma.potrero.findMany({
-    where: { ...where, activo: true },
+    // Sin la Manga: un campo que pasó de estancia a feedlot la conserva (vacía).
+    where: { ...where, activo: true, tipo: { not: 'MANGA' } },
     select: {
       id: true,
       nombre: true,

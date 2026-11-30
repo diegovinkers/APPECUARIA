@@ -12,7 +12,7 @@ import { prisma } from '../db.js';
 import { Prisma } from '../generated/prisma/client.ts';
 import { badRequest, conflict, notFound, parseId } from '../errors.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { descanso, llevaPasto, nombreAltura, ultimaLectura } from './pasto.js';
+import { descanso, llevaPasto, nombreAltura, sinPastoNiLluvia, ultimaLectura } from './pasto.js';
 
 const potreroSelect = { id: true, nombre: true, campoId: true, tipo: true, activo: true, campo: { select: { tipo: true } } };
 
@@ -31,7 +31,7 @@ const aLectura = (l) => ({
 });
 
 const sinCorrales = (potrero) => {
-  if (!llevaPasto(potrero)) throw badRequest(`${potrero.nombre} es un corral: no lleva pasto`);
+  if (!llevaPasto(potrero)) throw badRequest(sinPastoNiLluvia(potrero, 'pasto'));
 };
 
 // --- Al mover ---

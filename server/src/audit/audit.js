@@ -97,6 +97,13 @@ export const ACCION = {
   PASTO_REGISTRADO: 'PASTO_REGISTRADO',
   // entidad_id = la lectura. detalle: { id, potrero, fecha, altura, momento, grupoId }
   PASTO_ANULADO: 'PASTO_ANULADO',
+  // Lluvia de los potreros (docs/superpowers/specs/2026-11-30-lluvia-design.md).
+  // entidad = lectura_lluvia, entidad_id = el grupo.
+  // detalle: { grupoId, fecha, campoId, mmParaTodos?, corregidos, lecturas: [{ potrero, mm }], nota? }
+  LLUVIA_REGISTRADA: 'LLUVIA_REGISTRADA',
+  // entidad_id = la lectura (o el grupo, si se anula la carga entera).
+  // detalle: { id?, grupoId, potreros: [{ potrero, fecha, mm }] }
+  LLUVIA_ANULADA: 'LLUVIA_ANULADA',
   // Precios de mercado (docs/PRECIOS_INAC.md). Una corrida de la importación:
   // entidad = importacion_precio. detalle: { estado, origen, semana, semanasNuevas, disparadoPor, errores }
   PRECIOS_IMPORTADOS: 'PRECIOS_IMPORTADOS',

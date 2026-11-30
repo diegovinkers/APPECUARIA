@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../db.js';
 import { badRequest, conflict, notFound, parseId } from '../errors.js';
+import { sinPastoNiLluvia } from './pasto.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { aguaCaidaM3, llevaLluvia, lluviaEntre, mediaEstancia, periodos } from './lluvia.js';
 
@@ -39,7 +40,7 @@ export async function registrarLluvia(body, usuarioId) {
   }
   for (const p of potreros) {
     if (!p.activo) throw badRequest(`${p.nombre} está dado de baja`);
-    if (!llevaLluvia(p)) throw badRequest(`${p.nombre} es un corral: no lleva lluvia`);
+    if (!llevaLluvia(p)) throw badRequest(sinPastoNiLluvia(p, 'lluvia'));
   }
   const fecha = body.fecha ?? hoyISO();
   const grupoId = randomUUID();

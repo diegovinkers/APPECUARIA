@@ -8,6 +8,7 @@ import { crearLote, crearVersion, nombreOcupado } from './lotes.js';
 import { listarEventos, textosDeVersiones } from './eventos.service.js';
 import { pastoDeMovimientos, pastoDePotrero } from './pasto.service.js';
 import { llevaPasto } from './pasto.js';
+import { esManga } from './manga.js';
 import { lecturasLluviaDePotrero, resumenLluvia } from './lluvia.service.js';
 
 export const fechaUY = (iso) => iso.split('-').reverse().join('/');
@@ -385,6 +386,7 @@ const resumenLineas = (lineas) =>
 // que no vienen, o vienen en 0, quedan cerrados.
 export async function guardarStock(id, { fecha, lineas, nota }, usuarioId) {
   const potrero = await buscarPotrero(id);
+  if (esManga(potrero)) throw badRequest('El stock de la Manga no se corrige a mano');
   const antes = await detallePotrero(potrero.id);
   const dia = fecha ?? hoyISO();
 
@@ -465,6 +467,7 @@ export async function guardarStock(id, { fecha, lineas, nota }, usuarioId) {
 // areaUtilizable: lo que ocupa el uso nuevo; si no se manda, todas las hectáreas.
 export async function cambiarUso(id, { usoSueloId, desde, areaUtilizable = null }, usuarioId) {
   const potrero = await buscarPotrero(id);
+  if (esManga(potrero)) throw badRequest('La Manga no tiene uso de suelo');
   const problema = problemaArea({ hectareas: potrero.hectareas, hectareasAConfirmar: potrero.hectareasAConfirmar, areaUtilizable });
   if (problema) throw badRequest(problema);
   const uso = await prisma.usoSuelo.findUnique({ where: { id: usoSueloId } });

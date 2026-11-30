@@ -4,6 +4,7 @@ import * as lugares from './lugares.repository.js';
 import * as importaciones from './importaciones.service.js';
 import * as stock from './stock.service.js';
 import { resumenCampo, resumenTodas } from './resumen.service.js';
+import { stockManga, stockMangas } from './manga.service.js';
 import * as movimientos from './movimientos.service.js';
 import * as tipos from './tipos.repository.js';
 import * as entradasSalidas from './entradas-salidas.service.js';
@@ -273,6 +274,16 @@ export async function putUso(req, res) {
 export async function getResumenTodas(req, res) {
   const grupo = grupoDe(req);
   res.json(await resumenTodas(filtroGrupo(req.user, grupo), grupo));
+}
+
+// --- La Manga (diseño 2026-11-30-operaciones §6.10) ---
+
+export async function getManga(req, res) {
+  res.json(await stockManga(Number(req.params.campoId)));
+}
+
+export async function getMangas(req, res) {
+  res.json(await stockMangas(filtroGrupo(req.user, 'estancias')));
 }
 
 // --- Feedlot: el análisis por corral ---

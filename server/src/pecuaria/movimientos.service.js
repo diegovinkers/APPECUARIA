@@ -23,6 +23,7 @@ import { listarEventos } from './eventos.service.js';
 import { listPotrerosTodas } from './lugares.repository.js';
 import { avisosDeMezcla } from './mezcla.js';
 import { anularPastoDeMovimientos, guardarPastoMovimiento, pastoDelMovimiento, textoPastoMovimiento } from './pasto.service.js';
+import { MANGA_TODAVIA_NO, esManga } from './manga.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const potreroSelect = { id: true, nombre: true, campoId: true, tipo: true, hectareas: true, hectareasAConfirmar: true, areaUtilizable: true };
@@ -55,6 +56,7 @@ async function planificar(db, body, { entreCampos = false } = {}) {
 
   const destino = await db.potrero.findUnique({ where: { id: destinoPotreroId }, select: potreroSelect });
   if (!destino) throw badRequest('El potrero de destino no existe');
+  if (esManga(destino)) throw badRequest(MANGA_TODAVIA_NO);
   if (entreCampos) {
     if (destino.campoId === origen.campoId) {
       throw badRequest('El destino tiene que ser de otro campo: para moverlos dentro del mismo, usá "Mover entre potreros"');
@@ -430,7 +432,7 @@ export async function destinosEntreCampos(origenCampoId, filtro) {
       id: true,
       sigla: true,
       nombre: true,
-      potreros: { where: { activo: true }, select: { id: true, nombre: true }, orderBy: [{ orden: 'asc' }, { nombre: 'asc' }] },
+      potreros: { where: { activo: true, tipo: { not: 'MANGA' } }, select: { id: true, nombre: true }, orderBy: [{ orden: 'asc' }, { nombre: 'asc' }] },
     },
     orderBy: [{ orden: 'asc' }, { sigla: 'asc' }],
   });

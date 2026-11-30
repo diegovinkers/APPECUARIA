@@ -52,6 +52,10 @@ export function descanso(versiones, hoy) {
   return { conGanado, desde, dias: Math.max(0, diasEntre(desde, hoy)), masDe };
 }
 
-// ¿Se le puede anotar pasto a este potrero? Los corrales y los feedlots no.
+// ¿Se le puede anotar pasto a este potrero? Los corrales, la Manga y los feedlots no.
 // potrero: { tipo, campo: { tipo } }
-export const llevaPasto = (potrero) => potrero.tipo !== 'CORRAL' && potrero.campo?.tipo !== 'CONFINAMIENTO';
+export const llevaPasto = (potrero) => potrero.tipo !== 'CORRAL' && potrero.tipo !== 'MANGA' && potrero.campo?.tipo !== 'CONFINAMIENTO';
+
+// El motivo, para el mensaje de error: "8.1 es un corral" / "La Manga".
+export const sinPastoNiLluvia = (potrero, que) =>
+  potrero.tipo === 'MANGA' ? `La Manga no lleva ${que}` : `${potrero.nombre} es un corral: no lleva ${que}`;

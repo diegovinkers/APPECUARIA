@@ -13,6 +13,8 @@ import {
   getMovimientosTodas,
   getParametros,
   getPotrero,
+  getManga,
+  getMangas,
   getResumen,
   getResumenTodas,
   getDestinosEntreCampos,
@@ -192,6 +194,8 @@ router.get('/campos/:campoId/resumen', ver, alcance('campo', 'campoId'), getResu
 // Todas sus estancias juntas (cada uno, las que tiene). Con ?grupo=feedlots,
 // todos sus feedlots (no se mezclan con las estancias).
 router.get('/resumen', ver, getResumenTodas);
+router.get('/campos/:campoId/manga', ver, alcance('campo', 'campoId'), getManga);
+router.get('/manga', ver, getMangas);
 router.get('/potreros', ver, listPotrerosTodas);
 router.get('/movimientos', ver, getMovimientosTodas);
 // El análisis del feedlot, corral por corral (feedlot.service.js).

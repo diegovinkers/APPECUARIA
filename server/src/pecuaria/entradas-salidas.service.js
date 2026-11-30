@@ -10,6 +10,7 @@
 // el peso de salida se calcula el valor de la venta (calculos.js: valorVenta).
 import { prisma } from '../db.js';
 import { badRequest } from '../errors.js';
+import { MANGA_TODAVIA_NO, esManga } from './manga.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { crearLote, crearVersion, fotoActual, nombreOcupado } from './lotes.js';
@@ -17,7 +18,7 @@ import { aItems, incluir } from './movimientos.service.js';
 import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
-const potreroSelect = { id: true, nombre: true, campoId: true, hectareas: true, hectareasAConfirmar: true, areaUtilizable: true };
+const potreroSelect = { id: true, nombre: true, campoId: true, tipo: true, hectareas: true, hectareasAConfirmar: true, areaUtilizable: true };
 const copiar = (lineas) => lineas.map((l) => ({ ...l }));
 
 async function tipoValido(db, tipoId) {
@@ -151,6 +152,7 @@ async function planEntrada(db, tipo, body) {
   if (!body.lineas?.length) throw badRequest('Escribí cuántos animales entran');
   const potrero = await db.potrero.findUnique({ where: { id: body.potreroId }, select: potreroSelect });
   if (!potrero) throw badRequest('El potrero elegido no existe');
+  if (esManga(potrero)) throw badRequest(MANGA_TODAVIA_NO);
   const foto = await fotoActual(db, potrero.id);
   const dia = fechaValida(body.fecha, potrero, foto);
   const extra = await datosDelTipo(db, tipo, body, potrero.campoId);

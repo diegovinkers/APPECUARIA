@@ -1,4 +1,5 @@
 // Copias de seguridad (27/11): huella, cifrado y la copia de cada noche.
+import { existsSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { prisma } from '../src/db.js';
 import { cifrar, descifrar } from '../src/copias/cifrado.js';
-import { ESTADO, hacerCopia, leerConfiguracion, nombreCopia } from '../src/copias/copia.js';
+import { ESTADO, contarTablasDeCopia, correr, hacerCopia, leerConfiguracion, nombreCopia } from '../src/copias/copia.js';
 import { destinoCarpeta } from '../src/copias/destino.js';
 import { calcularHuella } from '../src/copias/huella.js';
 import { ALICE, createUser, useTestDatabase } from './helpers.js';
@@ -142,5 +143,25 @@ describe('la huella de la base', () => {
     // Una acción auditada que no es de entrar o salir, también.
     await prisma.auditoria.create({ data: { accion: 'POTRERO_EDITADO', usuarioId: alice.id } });
     expect(await huella()).not.toBe(conCambio);
+  });
+});
+
+// pg_dump y pg_restore de verdad, si están en la máquina (PG_DUMP / PG_RESTORE,
+// o la carpeta de PostgreSQL 18 en Windows). Si no, el test se saltea.
+const BIN_PG = 'C:/Program Files/PostgreSQL/18/bin/';
+const programaPg = (nombre, variable) =>
+  process.env[variable] || (existsSync(`${BIN_PG}${nombre}.exe`) ? `${BIN_PG}${nombre}.exe` : null);
+const PG_DUMP = programaPg('pg_dump', 'PG_DUMP');
+const PG_RESTORE = programaPg('pg_restore', 'PG_RESTORE');
+
+describe('contar las tablas de la copia', () => {
+  // 30/11: en Railway se cayó con "write EPIPE". pg_restore --list lee solo el
+  // índice del principio y termina; si la copia le llegaba por la entrada y no
+  // entraba en el pipe, Node seguía escribiendo y el proceso se caía.
+  it.skipIf(!PG_DUMP || !PG_RESTORE)('anda con una copia grande (no se le pasa por la entrada)', async () => {
+    const copia = await correr(PG_DUMP, ['--format=custom', '--no-owner', '--no-privileges', `--dbname=${testDatabaseUrl()}`]);
+    // Relleno al final: la copia pasa de largo el pipe, como la de Railway.
+    const grande = Buffer.concat([copia, Buffer.alloc(5 * 1024 * 1024)]);
+    expect(await contarTablasDeCopia(grande, PG_RESTORE)).toBeGreaterThan(5);
   });
 });

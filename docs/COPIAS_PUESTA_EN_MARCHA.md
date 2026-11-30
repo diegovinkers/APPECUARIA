@@ -57,7 +57,7 @@ En **copias → Variables**:
 
 ## Paso 8: el candado (después de ver la primera copia)
 
-- [ ] Cloudflare → R2 → **sapsa-copias** → **Settings** → **Bucket lock rules** → **Add rule**:
+- [x] Cloudflare → R2 → **sapsa-copias** → **Settings** → **Bucket lock rules** → **Add rule**:
   - **Name:** `copias-para-siempre`
   - **Prefix:** `copias/`. Solo esa carpeta: `estado/` se actualiza cada noche y no puede llevar candado.
   - **Retention:** **Indefinitely** (para siempre)

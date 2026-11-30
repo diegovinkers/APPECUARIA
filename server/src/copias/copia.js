@@ -18,6 +18,9 @@
 // Uso: node src/copias/copia.js [--forzar]
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { LARGO_MINIMO_CLAVE, cifrar, descifrar } from './cifrado.js';
@@ -78,9 +81,25 @@ export async function hacerCopia({ huella, volcar, contarTablas, destino, clave,
 
 // --- Lo que corre en Railway -------------------------------------------------
 
-function correr(programa, args, { entrada, ocultar = [] } = {}) {
+// Cuántas tablas con datos trae la copia (pg_restore --list). La copia va a un
+// archivo temporal, no por la entrada: pg_restore --list lee solo el índice
+// del principio y termina, y si se le pasaba por un pipe, Node seguía
+// escribiendo y el proceso se caía con "write EPIPE" (Railway, 30/11).
+export async function contarTablasDeCopia(copia, pgRestore = 'pg_restore') {
+  const carpeta = await mkdtemp(join(tmpdir(), 'sapsa-copia-'));
+  try {
+    const archivo = join(carpeta, 'copia.dump');
+    await writeFile(archivo, copia);
+    const lista = (await correr(pgRestore, ['--list', archivo])).toString('utf8');
+    return (lista.match(/ TABLE DATA public /g) ?? []).length;
+  } finally {
+    await rm(carpeta, { recursive: true, force: true });
+  }
+}
+
+export function correr(programa, args, { ocultar = [] } = {}) {
   return new Promise((resolve, reject) => {
-    const p = spawn(programa, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn(programa, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const salida = [];
     let errores = '';
     p.stdout.on('data', (d) => salida.push(d));
@@ -92,7 +111,6 @@ function correr(programa, args, { entrada, ocultar = [] } = {}) {
       for (const o of ocultar) if (o) texto = texto.replaceAll(o, '<oculto>');
       reject(new Error(`${programa} terminó con error (${codigo}): ${texto.slice(0, 500)}`));
     });
-    p.stdin.end(entrada);
   });
 }
 
@@ -140,10 +158,7 @@ async function principal() {
     clave: cfg.clave,
     destino: cfg.destino,
     volcar: () => correr(cfg.pgDump, ['--format=custom', '--no-owner', '--no-privileges', `--dbname=${cfg.url}`], { ocultar: [cfg.url] }),
-    contarTablas: async (copia) => {
-      const lista = (await correr(cfg.pgRestore, ['--list'], { entrada: copia })).toString('utf8');
-      return (lista.match(/ TABLE DATA public /g) ?? []).length;
-    },
+    contarTablas: (copia) => contarTablasDeCopia(copia, cfg.pgRestore),
   });
 }
 

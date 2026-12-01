@@ -18,7 +18,6 @@ import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { EnProceso, Hectareas, UsoBadge, aprox, familiasJuntas, formatFecha, formatNumero, formatUsd } from '../components/pecuaria';
 import usePuede from '../hooks/usePuede';
-import { EventoItem } from '../components/movimientos';
 import HistorialPotrero from '../components/HistorialPotrero';
 import { PastoMarca } from '../components/PastoSelector';
 import { hace, textoDescanso, textoMomento } from '../components/pasto';
@@ -266,6 +265,7 @@ export default function PotreroPage() {
 
       {historial && (
         <Historial
+          potreroId={potrero.id}
           historial={historial}
           kilosEstimados={stock?.kilosEstimados}
           puedeAnular={puedo('pecuaria:ANULAR')}
@@ -624,24 +624,16 @@ function CorregirComedero({ potrero, onGuardar, onCancelar }) {
   );
 }
 
-// Lo que fue pasando: la tabla de movimientos (lo principal) y, plegados, los
-// eventos y los usos de suelo anteriores.
-function Historial({ historial, kilosEstimados, puedeAnular, onAnularPasto, onAnularLluvia, onAnularCargaLluvia }) {
+// Lo que fue pasando: una sola tabla con movimientos y eventos (01/12) y,
+// plegados, el pasto, la lluvia y los usos de suelo anteriores.
+// Sin `filas` (una respuesta vieja), solo las versiones.
+function Historial({ potreroId, historial, kilosEstimados, puedeAnular, onAnularPasto, onAnularLluvia, onAnularCargaLluvia }) {
+  const filas = historial.filas ?? historial.versiones.map((v) => ({ clase: 'VERSION', ...v }));
   return (
     <section className="mt-5">
-      <h2 className="mb-1.5 text-sm font-semibold text-suelo-700">Movimientos</h2>
-      <HistorialPotrero versiones={historial.versiones} />
+      <h2 className="mb-1.5 text-sm font-semibold text-suelo-700">Historial</h2>
+      <HistorialPotrero filas={filas} potreroId={potreroId} />
       {kilosEstimados && <p className="mt-1.5 text-xs text-suelo-500">≈ Lotes sin pesar: se usa el peso promedio de su categoría (Configuración).</p>}
-      {historial.eventos?.length > 0 && (
-        <details className="mt-4 rounded-lg border border-suelo-200 px-3 py-2">
-          <summary className="cursor-pointer text-sm font-semibold text-suelo-700">Eventos ({historial.eventos.length})</summary>
-          <ul className="mt-2 space-y-2" data-testid="eventos-potrero">
-            {historial.eventos.map((e) => (
-              <EventoItem key={e.id} e={e} conPotrero />
-            ))}
-          </ul>
-        </details>
-      )}
       {historial.pasto?.length > 0 && (
         <details className="mt-2 rounded-lg border border-suelo-200 px-3 py-2">
           <summary className="cursor-pointer text-sm font-semibold text-suelo-700">Pasto ({historial.pasto.filter((l) => !l.anulada).length})</summary>

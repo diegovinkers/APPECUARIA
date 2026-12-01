@@ -173,23 +173,19 @@ describe('la ficha del potrero', () => {
     expect(contenedor.querySelector('[data-testid="detalle-historial"]')).toBeNull();
   });
 
-  it('lo que se les hizo en la Manga: en la fila (al desplegarla) y en Eventos, con su operación (Diego, 01/12)', async () => {
+  it('lo que se les hizo en la Manga: en la fila del movimiento (al desplegarla) y como fila propia, con su operación (Diego, 01/12)', async () => {
+    const versiones = historial.versiones.map((v) => (v.id === 2 ? { ...v, enLaManga: ['Vacuna aftosa', 'Pesada'] } : v));
+    const evento = { clase: 'EVENTO', id: 9, fecha: '2026-11-19', tipo: { nombre: 'Vacuna aftosa' }, cabezas: 5, categoria: 'Terneros chicos', lote: { id: 7, nombre: 'Lote A' }, enLaManga: true, operacionId: 45 };
     api.getHistorial.mockResolvedValue({
-      data: {
-        ...historial,
-        versiones: historial.versiones.map((v) => (v.id === 2 ? { ...v, enLaManga: ['Vacuna aftosa', 'Pesada'] } : v)),
-        eventos: [
-          { id: 9, fecha: '2026-11-19', tipo: { nombre: 'Vacuna aftosa' }, cabezas: 5, categoria: 'Terneros chicos', lote: { id: 7, nombre: 'Lote A' }, enLaManga: true, operacionId: 45 },
-        ],
-      },
+      data: { ...historial, versiones, filas: [{ clase: 'VERSION', ...versiones[0] }, evento, { clase: 'VERSION', ...versiones[1] }, { clase: 'VERSION', ...versiones[2] }] },
     });
     await montar();
-    const fila = [...contenedor.querySelectorAll('[data-testid="fila-historial"]')][1];
-    await act(async () => fila.click());
+    const filas = () => [...contenedor.querySelectorAll('[data-testid="fila-historial"]')];
+    await act(async () => filas()[2].click());
     expect(contenedor.querySelector('[data-testid="en-la-manga-historial"]').textContent).toBe('En la Manga: Vacuna aftosa, Pesada');
-    const marca = contenedor.querySelector('[data-testid="evento-en-la-manga"]');
-    expect(marca.textContent).toBe('en la Manga · Operación #45');
-    expect(marca.querySelector('a').getAttribute('href')).toBe('/pecuaria/operaciones/45');
+    expect(contenedor.querySelector('[data-testid="evento-en-la-manga"]').textContent).toBe('en la Manga · Operación #45');
+    await act(async () => filas()[1].click());
+    expect([...contenedor.querySelectorAll('a')].find((a) => a.textContent === 'Operación #45').getAttribute('href')).toBe('/pecuaria/operaciones/45');
   });
 
   it('las correcciones están en el menú "⋯" y abren su formulario', async () => {
@@ -450,5 +446,126 @@ describe('la lluvia en la ficha (30/11)', () => {
     const opcion = [...contenedor.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent === 'Anotar lluvia');
     act(() => opcion.click());
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/lluvia/nueva?potrero=1');
+  });
+});
+
+// Ficha con una sola tabla (01/12), task 5: movimientos y eventos juntos.
+describe('un solo historial en la ficha del potrero', () => {
+  const vacuna = (extra = {}) => ({
+    clase: 'EVENTO',
+    id: 9,
+    fecha: '2026-11-19',
+    creadoEn: '2026-11-19T15:00:00Z',
+    tipo: { clave: 'VACUNA_AFTOSA', nombre: 'Vacuna aftosa' },
+    cabezas: 272,
+    categoria: 'Terneros chicos',
+    lote: { id: 7, nombre: '8.1 · Terneros chicos' },
+    usuario: 'diego',
+    ...extra,
+  });
+  const conFilas = (filas) => ({ ...historial, filas });
+  const filasDe = (evento = vacuna()) => [
+    { clase: 'VERSION', ...historial.versiones[0] },
+    evento,
+    { clase: 'VERSION', ...historial.versiones[1] },
+    { clase: 'VERSION', ...historial.versiones[2] },
+  ];
+  let contenedor;
+  let root;
+  function Donde() {
+    const { pathname, search } = useLocation();
+    return <p data-testid="donde">{pathname + search}</p>;
+  }
+  beforeEach(() => {
+    contenedor = document.createElement('div');
+    document.body.appendChild(contenedor);
+    root = createRoot(contenedor);
+    api.getPotrero.mockResolvedValue({ data: potrero });
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR'];
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    contenedor.remove();
+  });
+  const montar = async (data) => {
+    api.getHistorial.mockResolvedValue({ data });
+    act(() =>
+      root.render(
+        <MemoryRouter initialEntries={['/pecuaria/potreros/1']}>
+          <Routes>
+            <Route
+              path="/pecuaria/potreros/:id"
+              element={
+                <>
+                  <PotreroPage />
+                  <Donde />
+                </>
+              }
+            />
+            <Route path="*" element={<Donde />} />
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => {});
+  };
+  const filas = () => [...contenedor.querySelectorAll('[data-testid="fila-historial"]')];
+  const boton = (t) => [...contenedor.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
+
+  it('una sola tabla: la fila de un evento tiene su nombre y los números del potrero en "—"', async () => {
+    await montar(conFilas(filasDe()));
+    expect(filas()).toHaveLength(4);
+    const ev = filas()[1];
+    expect(ev.querySelector('[data-testid="titulo-historial"]').textContent).toBe('Vacuna aftosa');
+    expect(ev.textContent).toContain('(272)');
+    expect([...ev.querySelectorAll('td')].slice(-3).map((td) => td.textContent)).toEqual(['—', '—', '—']);
+  });
+
+  it('los filtros Todo / Movimientos / Eventos cambian las filas y quedan en la URL (?h=)', async () => {
+    await montar(conFilas(filasDe()));
+    await act(async () => boton('Eventos').click());
+    expect(filas()).toHaveLength(1);
+    expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/potreros/1?h=eventos');
+    await act(async () => boton('Movimientos').click());
+    expect(filas()).toHaveLength(3);
+    await act(async () => boton('Todo').click());
+    expect(filas()).toHaveLength(4);
+    expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/potreros/1');
+  });
+
+  it('ya no está la sección plegada Eventos', async () => {
+    await montar({ ...conFilas(filasDe()), eventos: [vacuna()] });
+    expect(contenedor.querySelector('[data-testid="eventos-potrero"]')).toBeNull();
+  });
+
+  it('al desplegar una fila, "Ver en Historial" lleva al Historial con el potrero y la fecha', async () => {
+    await montar(conFilas(filasDe()));
+    await act(async () => filas()[2].click());
+    const link = [...contenedor.querySelectorAll('a')].find((a) => a.textContent === 'Ver en Historial');
+    expect(link.getAttribute('href')).toBe('/pecuaria/historial?mpotrero=1&periodo=rango&desde=2026-11-19&hasta=2026-11-19');
+    await act(async () => filas()[2].click());
+    await act(async () => filas()[1].click());
+    const deEvento = [...contenedor.querySelectorAll('a')].find((a) => a.textContent === 'Ver en Historial');
+    expect(deEvento.getAttribute('href')).toBe('/pecuaria/historial?mpotrero=1&periodo=rango&desde=2026-11-19&hasta=2026-11-19&ver=eventos');
+  });
+
+  it('Descargar Excel apunta al Excel del potrero con el filtro elegido', async () => {
+    await montar(conFilas(filasDe()));
+    const excel = () => contenedor.querySelector('[data-testid="descargar-excel"]');
+    expect(excel().getAttribute('href')).toBe('/api/pecuaria/potreros/1/historial.xlsx?ver=todo');
+    await act(async () => boton('Eventos').click());
+    expect(excel().getAttribute('href')).toBe('/api/pecuaria/potreros/1/historial.xlsx?ver=eventos');
+  });
+
+  it('un evento anulado se ve tachado con "anulado"', async () => {
+    await montar(conFilas(filasDe(vacuna({ anulado: true }))));
+    const ev = filas()[1];
+    expect(ev.querySelector('[data-testid="titulo-historial"]').className).toContain('line-through');
+    expect(ev.textContent).toContain('anulado');
+  });
+
+  it('sin historial dice que no hay movimientos ni eventos', async () => {
+    await montar({ ...historial, versiones: [], filas: [] });
+    expect(contenedor.textContent).toContain('Todavía no hay movimientos ni eventos.');
   });
 });

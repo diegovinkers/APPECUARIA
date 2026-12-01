@@ -30,7 +30,7 @@ const { default: PotreroPage } = await import('./PotreroPage.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const linea = { loteId: 7, lote: '8.1 · Terneros chicos', familiaId: 7, categoriaId: 3, categoria: 'Terneros chicos', cabezas: 272, pesoPromedioKg: 250 };
+const linea = { loteId: 7, lote: '8.1 · Terneros chicos', familiaId: 7, categoriaId: 3, categoria: 'Terneros chicos', cabezas: 272, pesoPromedioKg: 250, desde: '2026-11-13', dias: 18 };
 const potrero = {
   id: 1,
   nombre: '8.1',
@@ -41,7 +41,7 @@ const potrero = {
   areaUtilizable: null,
   subdivisiones: [],
   usoActual: { id: 1, nombre: 'Festuca nueva', grupo: 'VERDEO', desde: '2026-11-13' },
-  stock: { fecha: '2026-11-20', origen: 'MOVIMIENTO', cabezas: 272, cabHa: 3.18, kgPvHa: 795.6, kilosCompletos: true, kilosEstimados: false, valorUsd: 279480, valorCompleto: true, lineas: [linea] },
+  stock: { fecha: '2026-11-20', origen: 'MOVIMIENTO', cabezas: 272, kilos: 68000, cabHa: 3.18, kgPvHa: 795.6, kilosCompletos: true, kilosEstimados: false, valorUsd: 279480, valorCompleto: true, lineas: [linea] },
 };
 const version = (id, fecha, titulo, detalle, carga, cambio, extra = {}) => ({
   id,
@@ -114,9 +114,25 @@ describe('la ficha del potrero', () => {
     expect([...contenedor.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Editar stock');
     // Los lotes de hoy, en una línea, con el enlace a su historial.
     const lotes = contenedor.querySelector('[data-testid="lotes-hoy"]');
-    expect(lotes.textContent).toMatch(/Hoy · 272 cab/);
     expect(lotes.querySelector('a[href="/pecuaria/lotes/7"]').textContent).toBe('8.1 · Terneros chicos');
     expect(contenedor.querySelector('[data-testid="valor-potrero"]').textContent).toMatch(/USD 279\.480/);
+  });
+
+  // Ficha con una sola tabla (01/12), task 4.
+  it('arriba, una fila con cabezas, peso, cab/ha y valor', async () => {
+    await montar();
+    const numeros = contenedor.querySelector('[data-testid="numeros-hoy"]').textContent;
+    for (const t of ['272 cab', '250 kg', '3,18 cab/ha', 'USD 279.480']) expect(numeros).toContain(t);
+  });
+
+  it('los lotes de hoy en tabla con sus días', async () => {
+    await montar();
+    const tabla = contenedor.querySelector('[data-testid="lotes-hoy"] table');
+    expect([...tabla.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Lote', 'Categoría', 'Cab.', 'Peso', 'Días']);
+    const fila = tabla.querySelector('tbody tr');
+    expect(fila.querySelector('[data-testid="dias-lote"]').textContent).toBe('18');
+    expect(fila.querySelector('a[href="/pecuaria/lotes/7"]')).not.toBeNull();
+    expect(fila.querySelector('button[aria-label="Cambiar el nombre de 8.1 · Terneros chicos"]')).not.toBeNull();
   });
 
   it('la tabla de movimientos: qué pasó, el valor después y cuánto cambió', async () => {

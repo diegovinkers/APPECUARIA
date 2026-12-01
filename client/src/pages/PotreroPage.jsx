@@ -152,6 +152,7 @@ export default function PotreroPage() {
           <span className="text-xs text-suelo-500">{potrero.subdivisiones.map((s) => s.codigo).join(' · ')}</span>
         )}
       </div>
+      {stock && <NumerosHoy stock={stock} />}
       {potrero.llevaPasto && (potrero.pasto || potrero.descanso) && (
         // El último pasto anotado y cuánto hace que descansa (o que tiene ganado).
         <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-suelo-600" data-testid="pasto-potrero">
@@ -215,29 +216,34 @@ export default function PotreroPage() {
         />
       )}
 
-      {/* Qué hay hoy: los lotes, compactos (el nombre lleva a su historial). */}
+      {/* Qué hay hoy: los lotes en tabla, con sus días en el potrero (el nombre lleva a su historial). */}
       <section className="mt-3" data-testid="lotes-hoy">
-        <h2 className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-semibold text-suelo-700">
-          <span>Hoy{stock ? ` · ${formatNumero(stock.cabezas)} cab` : ''}</span>
-          {stock?.valorUsd > 0 && (
-            <span className="text-xs font-normal text-suelo-600" data-testid="valor-potrero">
-              Valor {aprox(stock.kilosEstimados, formatUsd(stock.valorUsd))}
-              {!stock.valorCompleto && <span className="text-amber-800" title="Hay categorías sin precio"> *</span>}
-            </span>
-          )}
-        </h2>
+        <h2 className="mb-1.5 text-sm font-semibold text-suelo-700">Lotes hoy</h2>
         {stock?.lineas.length > 0 ? (
-          <ul className="divide-y divide-suelo-200 rounded-lg border border-suelo-200 bg-superficie text-sm">
-            {stock.lineas.map((l) => (
-              <LoteFila
-                key={l.loteId}
-                linea={l}
-                esCorral={esCorral}
-                puedeRegistrar={puedo('pecuaria:CREAR')}
-                onRenombrar={(nombre) => guardar(() => renombrarLote(l.loteId, nombre).then(() => null), 'Lote renombrado.')}
-              />
-            ))}
-          </ul>
+          <div className="overflow-hidden rounded-lg border border-suelo-200 bg-superficie">
+            <table className="w-full text-sm">
+              <thead className="bg-suelo-100 text-xs text-suelo-600">
+                <tr>
+                  <th scope="col" className="px-3 py-1.5 text-left font-medium">Lote</th>
+                  <th scope="col" className="hidden px-2 py-1.5 text-left font-medium md:table-cell">Categoría</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">Cab.</th>
+                  <th scope="col" className="px-2 py-1.5 text-right font-medium">Peso</th>
+                  <th scope="col" className="px-3 py-1.5 text-right font-medium">Días</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-suelo-200">
+                {stock.lineas.map((l) => (
+                  <LoteFila
+                    key={l.loteId}
+                    linea={l}
+                    esCorral={esCorral}
+                    puedeRegistrar={puedo('pecuaria:CREAR')}
+                    onRenombrar={(nombre) => guardar(() => renombrarLote(l.loteId, nombre).then(() => null), 'Lote renombrado.')}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <p className="text-sm text-suelo-500">Vacío.</p>
         )}
@@ -722,61 +728,105 @@ function Historial({ historial, kilosEstimados, puedeAnular, onAnularPasto, onAn
 
 // Un lote del potrero, en una línea: el nombre (lleva a su historial),
 // categoría, cabezas y peso. El lápiz cambia el nombre.
+// Lo de hoy en una fila (ficha con una sola tabla, 01/12): cabezas, peso
+// promedio, cab/ha y valor. Los que salen de pesos estimados llevan "≈".
+function NumerosHoy({ stock }) {
+  const peso = stock.cabezas && stock.kilosCompletos && stock.kilos != null ? stock.kilos / stock.cabezas : null;
+  const celda = 'flex flex-col items-center rounded-md bg-superficie px-2 py-1.5';
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-1.5 text-center sm:grid-cols-4" data-testid="numeros-hoy">
+      <div className={celda}>
+        <strong className="text-lg tabular-nums">{formatNumero(stock.cabezas)}</strong>{' '}
+        <span className="text-xs text-suelo-500">cab</span>
+      </div>
+      <div className={celda}>
+        <strong className="text-lg tabular-nums">{peso ? aprox(stock.kilosEstimados, formatNumero(peso)) : '—'}</strong>{' '}
+        <span className="text-xs text-suelo-500">kg</span>
+      </div>
+      <div className={celda}>
+        <strong className="text-lg tabular-nums">{stock.cabHa != null ? formatNumero(stock.cabHa, 2) : '—'}</strong>{' '}
+        <span className="text-xs text-suelo-500">cab/ha</span>
+      </div>
+      <div className={celda} data-testid="valor-potrero">
+        <strong className="text-lg tabular-nums">
+          {stock.valorUsd > 0 ? aprox(stock.kilosEstimados, formatUsd(stock.valorUsd)) : '—'}
+          {stock.valorUsd > 0 && !stock.valorCompleto && (
+            <span className="text-amber-800" title="Hay categorías sin precio">
+              {' '}
+              *
+            </span>
+          )}
+        </strong>
+        <span className="text-xs text-suelo-500">valor</span>
+      </div>
+    </div>
+  );
+}
+
 function LoteFila({ linea: l, esCorral, puedeRegistrar, onRenombrar }) {
   const [editando, setEditando] = useState(false);
   const [nombre, setNombre] = useState(l.lote);
+  if (editando) {
+    return (
+      <tr>
+        <td colSpan={5} className="px-3 py-2">
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onRenombrar(nombre.trim());
+              setEditando(false);
+            }}
+          >
+            <input value={nombre} onChange={(e) => setNombre(e.target.value)} aria-label="Nombre del lote" className={`${inputClass} py-1`} />
+            <button type="submit" disabled={!nombre.trim()} className="text-sm text-campo-600">
+              Guardar
+            </button>
+            <button type="button" onClick={() => setEditando(false)} className="text-sm text-suelo-600">
+              Cancelar
+            </button>
+          </form>
+        </td>
+      </tr>
+    );
+  }
   return (
-    <li className="px-3 py-2">
-      {editando ? (
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onRenombrar(nombre.trim());
-            setEditando(false);
-          }}
-        >
-          <input value={nombre} onChange={(e) => setNombre(e.target.value)} aria-label="Nombre del lote" className={`${inputClass} py-1`} />
-          <button type="submit" disabled={!nombre.trim()} className="text-sm text-campo-600">
-            Guardar
-          </button>
-          <button type="button" onClick={() => setEditando(false)} className="text-sm text-suelo-600">
-            Cancelar
-          </button>
-        </form>
-      ) : (
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="flex min-w-0 items-baseline gap-1">
-            <Link to={`/pecuaria/lotes/${l.loteId}`} className="truncate font-semibold text-campo-700 hover:underline" title="Ver el historial del lote">
-              {l.lote}
-            </Link>
-            {puedeRegistrar && (
-              <button type="button" onClick={() => setEditando(true)} aria-label={`Cambiar el nombre de ${l.lote}`} className="shrink-0 px-1 text-xs text-suelo-400 hover:text-suelo-700">
-                ✎
-              </button>
-            )}
-          </div>
-          <span className="shrink-0 whitespace-nowrap tabular-nums text-suelo-700">
-            <strong>{formatNumero(l.cabezas)}</strong> ·{' '}
-            {l.pesoPromedioKg ? (
-              `${formatNumero(l.pesoPromedioKg)} kg`
-            ) : l.pesoEstimadoKg ? (
-              <span title="Peso promedio de la categoría">≈{formatNumero(l.pesoEstimadoKg)} kg</span>
-            ) : (
-              <span className="text-amber-800">sin peso</span>
-            )}
-          </span>
+    <tr className="align-top">
+      <td className="px-3 py-2">
+        <div className="flex min-w-0 items-baseline gap-1">
+          <Link to={`/pecuaria/lotes/${l.loteId}`} className="font-semibold text-campo-700 hover:underline" title="Ver el historial del lote">
+            {l.lote}
+          </Link>
+          {puedeRegistrar && (
+            <button type="button" onClick={() => setEditando(true)} aria-label={`Cambiar el nombre de ${l.lote}`} className="shrink-0 px-1 text-xs text-suelo-400 hover:text-suelo-700">
+              ✎
+            </button>
+          )}
         </div>
-      )}
-      {/* La categoría solo si el nombre del lote no la dice ya. */}
-      {!editando && !l.lote.includes(l.categoria) && <p className="text-xs text-suelo-600">{l.categoria}</p>}
-      {esCorral && (
-        <p className="text-xs text-suelo-600" data-testid="entrada-corral">
-          {l.fechaEntrada ? `Entró el ${formatFecha(l.fechaEntrada)}` : 'Sin fecha de entrada'}
-          {l.pesoEntradaKg != null && ` con ${formatNumero(l.pesoEntradaKg)} kg`}
-        </p>
-      )}
-    </li>
+        {/* En el celular, la categoría va debajo (si el nombre no la dice ya). */}
+        {!l.lote.includes(l.categoria) && <p className="text-xs text-suelo-600 md:hidden">{l.categoria}</p>}
+        {esCorral && (
+          <p className="text-xs text-suelo-600" data-testid="entrada-corral">
+            {l.fechaEntrada ? `Entró el ${formatFecha(l.fechaEntrada)}` : 'Sin fecha de entrada'}
+            {l.pesoEntradaKg != null && ` con ${formatNumero(l.pesoEntradaKg)} kg`}
+          </p>
+        )}
+      </td>
+      <td className="hidden px-2 py-2 text-suelo-700 md:table-cell">{l.categoria}</td>
+      <td className="px-2 py-2 text-right font-semibold tabular-nums">{formatNumero(l.cabezas)}</td>
+      <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums text-suelo-700">
+        {l.pesoPromedioKg ? (
+          formatNumero(l.pesoPromedioKg)
+        ) : l.pesoEstimadoKg ? (
+          <span title="Peso promedio de la categoría">≈{formatNumero(l.pesoEstimadoKg)}</span>
+        ) : (
+          <span className="text-amber-800">sin peso</span>
+        )}
+      </td>
+      <td className="px-3 py-2 text-right tabular-nums text-suelo-700" data-testid="dias-lote">
+        {l.dias ?? '—'}
+      </td>
+    </tr>
   );
 }
 

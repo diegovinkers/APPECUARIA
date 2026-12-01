@@ -74,17 +74,19 @@ describe('GET /api/pecuaria/movimientos (todas las estancias)', () => {
   it('trae los de todas; uno entre campos aparece una sola vez, con la sigla de cada potrero', async () => {
     const { agent } = await conMovimientos();
     const { body } = await agent.get('/api/pecuaria/movimientos').expect(200);
-    expect(body.movimientos.map((m) => m.tipo.clave)).toEqual(['LOTE_NUEVO', 'ENTRE_CAMPOS']);
-    const [, entre] = body.movimientos;
-    expect(entre.potreroOrigen).toMatchObject({ nombre: '1', campo: { sigla: 'EJ' } });
-    expect(entre.potreroDestino).toMatchObject({ nombre: 'O1', campo: { sigla: 'OT' } });
-    expect(body.resumen).toMatchObject({ movimientos: 2, cabezas: 130 });
+    // Entre campos va por las dos Mangas: 1 → Manga EJ, el viaje, Manga OT → O1 (cada paso una vez).
+    expect(body.movimientos.map((m) => m.tipo.clave)).toEqual(['LOTE_NUEVO', 'LOTE_ENTERO', 'ENTRE_CAMPOS', 'LOTE_ENTERO']);
+    const entre = body.movimientos[2];
+    expect(entre.potreroOrigen).toMatchObject({ nombre: 'Manga', campo: { sigla: 'EJ' } });
+    expect(entre.potreroDestino).toMatchObject({ nombre: 'Manga', campo: { sigla: 'OT' } });
+    expect(body.movimientos[1].potreroDestino).toMatchObject({ nombre: 'O1', campo: { sigla: 'OT' } });
+    expect(body.resumen).toMatchObject({ movimientos: 4, cabezas: 330 });
   });
 
   it('cada uno ve solo lo que toca sus estancias', async () => {
     const { bob } = await conMovimientos();
     const { body } = await bob.get('/api/pecuaria/movimientos').expect(200);
-    expect(body.movimientos.map((m) => m.tipo.clave)).toEqual(['ENTRE_CAMPOS']);
+    expect(body.movimientos.map((m) => m.tipo.clave)).toEqual(['LOTE_ENTERO', 'ENTRE_CAMPOS']);
   });
 
   it('usa los mismos filtros que la lista de una estancia', async () => {
@@ -92,7 +94,7 @@ describe('GET /api/pecuaria/movimientos (todas las estancias)', () => {
     const porPotrero = (await agent.get('/api/pecuaria/movimientos').query({ potreroId: P3.id }).expect(200)).body;
     expect(porPotrero.movimientos.map((m) => m.tipo.clave)).toEqual(['LOTE_NUEVO']);
     const porFecha = (await agent.get('/api/pecuaria/movimientos').query({ hasta: '2026-11-14' }).expect(200)).body;
-    expect(porFecha.movimientos.map((m) => m.tipo.clave)).toEqual(['ENTRE_CAMPOS']);
+    expect(porFecha.movimientos.map((m) => m.tipo.clave)).toEqual(['LOTE_ENTERO', 'ENTRE_CAMPOS', 'LOTE_ENTERO']);
     await agent.get('/api/pecuaria/movimientos').query({ desde: 'ayer' }).expect(400);
   });
 });

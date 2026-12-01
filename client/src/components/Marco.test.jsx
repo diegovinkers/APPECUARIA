@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Lo que devuelven los contextos y la API, a mano en cada test.
-const estado = vi.hoisted(() => ({ user: null, campos: [], potreros: [], todas: false, grupo: 'estancias', setCampoId: null }));
+const estado = vi.hoisted(() => ({ user: null, campos: [], potreros: [], todas: false, grupo: 'estancias', setCampoId: null, manga: null }));
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ user: estado.user, logout: vi.fn() }),
@@ -37,7 +37,12 @@ const TIPOS = vi.hoisted(() => [
   { id: 30, clave: 'BANO', nombre: 'Baño', efecto: 'REGISTRO', activo: true, orden: 300 },
   { id: 31, clave: 'DOSIS', nombre: 'Dosificación', efecto: 'REGISTRO', activo: false, orden: 310 },
 ]);
-vi.mock('../api/pecuaria', () => ({ getTiposMovimiento: () => Promise.resolve({ data: TIPOS }) }));
+vi.mock('../api/pecuaria', () => ({
+  getTiposMovimiento: () => Promise.resolve({ data: TIPOS }),
+  // Lo que hay en la Manga (operaciones, fase 3).
+  getManga: () => Promise.resolve({ data: estado.manga ?? { operaciones: [] } }),
+  getMangas: () => Promise.resolve({ data: estado.manga ? [estado.manga] : [] }),
+}));
 vi.mock('../api/asistente', () => ({
   estadoAsistente: () => Promise.resolve({ configurado: true }),
   listarConversaciones: () => Promise.resolve([]),
@@ -96,6 +101,8 @@ beforeEach(() => {
   estado.todas = false;
   estado.grupo = 'estancias';
   estado.setCampoId = null;
+  estado.manga = null;
+  window.localStorage.clear();
   contenedor = document.createElement('div');
   document.body.appendChild(contenedor);
   root = createRoot(contenedor);
@@ -107,11 +114,11 @@ afterEach(() => {
 });
 
 describe('Marco: barras y panel', () => {
-  it('la barra de abajo: Resumen · Potreros · + · Historial · Procesos (Procesos va donde estaba Eventos)', () => {
+  it('la barra de abajo: Resumen · Potreros · + · Historial · Operaciones (Operaciones va donde estaba Procesos, 01/12)', () => {
     montar();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
     const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
-    expect(partes).toEqual(['Resumen', 'Potreros', 'Registrar', 'Historial', 'Procesos']);
+    expect(partes).toEqual(['Resumen', 'Potreros', 'Registrar', 'Historial', 'Operaciones']);
   });
 
   it('el superadmin ve Usuarios en el menú; el capataz no', () => {
@@ -135,7 +142,7 @@ describe('Marco: barras y panel', () => {
     montar();
     expect(boton('Registrar')).toBeUndefined();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
-    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Resumen', 'Potreros', 'Historial', 'Procesos', 'Menú']);
+    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Resumen', 'Potreros', 'Historial', 'Operaciones', 'Menú']);
   });
 
   it('con una sola estancia, la muestra fija (sin selector)', () => {
@@ -503,6 +510,133 @@ describe('Marco: el botón +', () => {
   });
 });
 
+describe('Marco: el "+" con la Manga (operaciones, fase 3)', () => {
+  // Una estancia (tiene Manga) con la Manga primera, como la trae la API con conManga.
+  const EJ = { id: 1, sigla: 'EJ', nombre: 'Estancia Ejemplo', tipo: 'ESTANCIA' };
+  const MANGA = { id: 99, nombre: 'Manga', tipo: 'MANGA', stock: { cabezas: 30, lotes: [{ loteId: 991, lote: '8.1 · Manga', categoria: 'Terneros', cabezas: 30, operacionId: 45 }] } };
+  beforeEach(() => {
+    estado.campos = [EJ];
+    estado.potreros = [
+      MANGA,
+      { id: 10, nombre: '10.3', stock: { cabezas: 120, lotes: [
+        { loteId: 101, lote: '10.3 · Terneros', categoria: 'Terneros', cabezas: 80 },
+        { loteId: 102, lote: '10.3 · Vacas', categoria: 'Vacas', cabezas: 40 },
+      ] } },
+      { id: 12, nombre: '12', stock: { cabezas: 50, lotes: [{ loteId: 121, lote: '12 · Novillos', categoria: 'Novillos', cabezas: 50 }] } },
+      { id: 14, nombre: '14', stock: { cabezas: 0, lotes: [] } },
+    ];
+  });
+  const elegir = (inicio) => click([...contenedor.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim().startsWith(inicio)));
+  const opcionesPregunta = () => [...contenedor.querySelectorAll('[data-testid="pregunta-manga"] button')];
+  const abrir = async () => {
+    montar();
+    await act(async () => boton('Registrar').click());
+  };
+  const ABIERTA = {
+    campo: EJ,
+    operaciones: [{ operacion: { id: 45, titulo: 'Vacunación', estado: 'ABIERTA' }, desde: '2026-11-28', cabezas: 30, lotes: [{ categoria: 'Terneros', cabezas: 30 }] }],
+  };
+
+  it('Mover: después del lote, "¿Por la Manga o derecho?"; derecho va como siempre y se recuerda', async () => {
+    await abrir();
+    elegir('Mover de potrero');
+    elegir('10.3');
+    elegir('10.3 · Vacas');
+    expect(texto()).toContain('¿Por la Manga o derecho?');
+    expect(texto()).toContain('Mover de potrero: 10.3 · Vacas (40 Vacas), de 10.3');
+    // Sin nada guardado, arranca marcado Derecho.
+    const [derecho, manga] = opcionesPregunta();
+    expect(derecho.getAttribute('aria-pressed')).toBe('true');
+    expect(manga.getAttribute('aria-pressed')).toBe('false');
+    click(derecho);
+    expect(donde()).toBe('/pecuaria/mover?potrero=10&lote=102');
+    expect(window.localStorage.getItem('por-manga')).toBe('derecho');
+  });
+
+  it('Por la Manga lleva al primer paso, con lo que sigue después; arranca con la última respuesta', async () => {
+    window.localStorage.setItem('por-manga', 'manga');
+    await abrir();
+    elegir('Venta');
+    elegir('12');
+    const [derecho, manga] = opcionesPregunta();
+    expect(manga.getAttribute('aria-pressed')).toBe('true');
+    expect(derecho.getAttribute('aria-pressed')).toBe('false');
+    click(manga);
+    expect(donde()).toBe('/pecuaria/mover?potrero=12&lote=121&manga=1&sigue=salida%3AVENTA');
+  });
+
+  it('un lote que ya está en la Manga no pregunta: sigue en su operación', async () => {
+    await abrir();
+    elegir('Cambio de categoría');
+    // La Manga va primera, con su operación.
+    const primero = contenedor.querySelector('[role="dialog"] li button');
+    expect(primero.textContent).toContain('Manga');
+    expect(primero.textContent).toContain('30 Terneros · en la Manga (Op. #45)');
+    click(primero);
+    expect(donde()).toBe('/pecuaria/mover?potrero=99&lote=991&cambio=categoria');
+  });
+
+  it('una entrada pregunta antes del potrero: por la Manga no pide potrero; derecho, sí', async () => {
+    await abrir();
+    elegir('Compra');
+    expect(texto()).toContain('¿Por la Manga o derecho?');
+    expect(texto()).toContain('Compra en Estancia Ejemplo');
+    elegir('Derecho');
+    expect(texto()).toContain('¿A qué potrero entran?');
+    // Volver lleva a la pregunta otra vez.
+    click(boton('Volver'));
+    expect(texto()).toContain('¿Por la Manga o derecho?');
+    elegir('Por la Manga');
+    expect(donde()).toBe('/pecuaria/registrar?efecto=ENTRA&manga=1&campo=1&tipo=COMPRA');
+  });
+
+  it('con una operación abierta: la tarjeta arriba y "sumar a la #45" al elegir por la Manga', async () => {
+    estado.manga = ABIERTA;
+    await abrir();
+    const tarjeta = contenedor.querySelector('[aria-label="Operaciones abiertas"]');
+    expect(tarjeta.textContent).toContain('#45 Vacunación');
+    expect(tarjeta.textContent).toContain('30 Terneros');
+    expect(tarjeta.textContent).toContain('Seguir con esta operación');
+    elegir('Mover de potrero');
+    elegir('10.3');
+    elegir('10.3 · Terneros');
+    expect(texto()).toContain('Por la Manga: operación nueva');
+    elegir('Por la Manga: sumar a la #45');
+    expect(donde()).toBe('/pecuaria/mover?potrero=10&lote=101&manga=1&sigue=mover&operacion=45');
+  });
+
+  it('la tarjeta de la operación abre su ficha', async () => {
+    estado.manga = ABIERTA;
+    await abrir();
+    click(contenedor.querySelector('[aria-label="Operaciones abiertas"] button'));
+    expect(donde()).toBe('/pecuaria/operaciones/45');
+  });
+
+  it('entre campos no pregunta; en un feedlot, nada pregunta', async () => {
+    await abrir();
+    elegir('Mover entre campos');
+    expect(donde()).toBe('/pecuaria/mover-entre-campos');
+    estado.campos = [{ id: 7, sigla: 'FA', nombre: 'Feedlot A', tipo: 'CONFINAMIENTO' }];
+    estado.grupo = 'feedlots';
+    estado.potreros = [{ id: 70, nombre: 'Corral 1', stock: { cabezas: 10, lotes: [{ loteId: 701, lote: 'Corral 1 · Novillos', categoria: 'Novillos', cabezas: 10 }] } }];
+    await act(async () => boton('Registrar').click());
+    elegir('Venta');
+    elegir('Corral 1');
+    expect(donde()).toBe('/pecuaria/registrar?efecto=SALE&potrero=70&lote=701&tipo=VENTA');
+  });
+
+  it('la pestaña Procesos: Inseminación, Entore y Transferencia, cada uno con su modalidad', async () => {
+    await abrir();
+    const pestanias = [...contenedor.querySelectorAll('nav[aria-label="Qué registrar"] button')];
+    click(pestanias[2]);
+    const hoja = contenedor.querySelector('[role="dialog"]');
+    expect(hoja.textContent).toMatch(/Inseminación \(IATF\).*Entore.*Transferencia de embriones/);
+    expect(hoja.querySelector('[aria-label="Operaciones abiertas"]')).toBeNull();
+    elegir('Transferencia de embriones');
+    expect(donde()).toBe('/pecuaria/procesos/nuevo?modalidad=TE');
+  });
+});
+
 describe('Marco: el "+" también anota eventos (24/11)', () => {
   const hoja = () => contenedor.querySelector('[role="dialog"]');
   const pestanias = () => [...hoja().querySelectorAll('nav[aria-label="Qué registrar"] button')];
@@ -515,7 +649,7 @@ describe('Marco: el "+" también anota eventos (24/11)', () => {
   it('arriba, Movimientos / Eventos; arranca en Movimientos', () => {
     montar();
     click(boton('Registrar'));
-    expect(pestanias().map((b) => b.textContent)).toEqual(['Movimientos', 'Eventos']);
+    expect(pestanias().map((b) => b.textContent)).toEqual(['Movimientos', 'Eventos', 'Procesos']);
     expect(pestanias()[0].getAttribute('aria-pressed')).toBe('true');
     expect(hoja().textContent).toContain('Mover de potrero');
   });
@@ -585,10 +719,10 @@ describe('Marco: el "+" también anota eventos (24/11)', () => {
 });
 
 describe('Marco: Procesos en lugar de Eventos (23/11)', () => {
-  it('Procesos lleva a su página', () => {
+  it('Operaciones lleva a su página (Procesos es su pestaña)', () => {
     montar();
-    const link = [...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].find((a) => a.textContent.trim() === 'Procesos');
-    expect(link.getAttribute('href')).toBe('/pecuaria/procesos');
+    const link = [...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].find((a) => a.textContent.trim() === 'Operaciones');
+    expect(link.getAttribute('href')).toBe('/pecuaria/operaciones');
   });
 
   it('ya no hay botón Eventos en las barras (está adentro del "+")', () => {

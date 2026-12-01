@@ -23,6 +23,7 @@ import {
   totalDiagnostico,
 } from '../../components/procesos';
 import { EsqueletoFicha } from '../../components/Esqueleto';
+import { esManga, guardarPorManga, leerPorManga } from '../../components/manga';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -157,9 +158,20 @@ export default function ProcesoEtapaPage() {
   const eleccionDe = (l) => elecciones[l.loteId] ?? {};
   const ponerEleccion = (l, cambios) => setElecciones((x) => ({ ...x, [l.loteId]: { ...x[l.loteId], ...cambios } }));
 
+  // La ecografía por la Manga (operaciones, fase 5): los lotes van primero a
+  // la Manga y se aparta ahí; después se sacan desde la operación. Si ya
+  // están todos en la Manga, se hace ahí sin preguntar.
+  const [porManga, setPorManga] = useState(() => leerPorManga() === 'manga');
+  const elegirPorManga = (valor) => {
+    setPorManga(valor);
+    guardarPorManga(valor ? 'manga' : 'derecho');
+  };
+  const yaEnManga = lotes.length > 0 && lotes.every((l) => esManga(l.potrero));
+  const enManga = etapa === 'DIAGNOSTICO' && (yaEnManga || porManga);
+
   function cuerpo() {
     const base = { fecha, ...(texto(nota) && { nota: texto(nota) }) };
-    if (etapa === 'DIAGNOSTICO') return cuerpoDiagnostico({ fecha, metodo, lotes, datos, elecciones, nota, iatf: esIatf });
+    if (etapa === 'DIAGNOSTICO') return cuerpoDiagnostico({ fecha, metodo, lotes, datos, elecciones, nota, iatf: esIatf, enManga, porManga: enManga && !yaEnManga });
     if (etapa === 'DECISION') return { ...base, lineas: lotes.map((l) => ({ loteId: l.loteId, ...destinoParaApi(destinoDe(l, 'vacias'), l) })) };
     if (etapa === 'PARICION') {
       return {
@@ -240,7 +252,12 @@ export default function ProcesoEtapaPage() {
         setPaso(paso + 1);
       } else {
         const { data } = await registrarEtapa(id, etapa, cuerpo());
-        navigate(`/pecuaria/procesos/${id}`, { state: { aviso: `${data.oracion}.` } });
+        // Por la Manga, lo que sigue es sacarlas: a la ficha de la operación.
+        if (data.operacion?.estado === 'ABIERTA') {
+          navigate(`/pecuaria/operaciones/${data.operacion.id}`, { state: { aviso: `${data.oracion}. Ahora sacalas de la Manga a sus potreros.` } });
+        } else {
+          navigate(`/pecuaria/procesos/${id}`, { state: { aviso: `${data.oracion}.` } });
+        }
       }
     } catch (error) {
       setErrors(getErrorMessages(error, 'No se pudo guardar'));
@@ -279,7 +296,7 @@ export default function ProcesoEtapaPage() {
     (etapa !== 'DIAGNOSTICO' || lotes.every((l) => totalDiagnostico(datos[l.loteId]) >= 1 && totalDiagnostico(datos[l.loteId]) <= l.cabezas));
   const destinoOk =
     (etapa !== 'DECISION' || lotes.every((l) => destinoDe(l, 'vacias').tipo)) &&
-    (etapa !== 'DIAGNOSTICO' || lotes.every((l) => !faltaEcografia(l, datos[l.loteId], eleccionDe(l), { iatf: esIatf })));
+    (etapa !== 'DIAGNOSTICO' || lotes.every((l) => !faltaEcografia(l, datos[l.loteId], eleccionDe(l), { iatf: esIatf, enManga })));
   const torosOk = !faltaPotrero(salenDe) && !faltaPotrero(entran);
   const cuantosToros = Object.keys(salenDe).length + Object.keys(entran).length;
   const puedeSeguir = cfg.sinLotes
@@ -786,6 +803,7 @@ export default function ProcesoEtapaPage() {
               <input type="date" required value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} className={`${inputChico} mt-1`} />
             </label>
           )}
+          {etapa === 'DIAGNOSTICO' && (yaEnManga ? <AvisoYaEnManga /> : <ElegirMangaEcografia porManga={porManga} onPorManga={elegirPorManga} />)}
           {etapa === 'DIAGNOSTICO' &&
             lotes.map((l) => (
               <EcografiaLote
@@ -797,6 +815,7 @@ export default function ProcesoEtapaPage() {
                 potreros={otrosPotreros(l)}
                 categorias={categorias}
                 iatf={esIatf}
+                enManga={enManga}
               />
             ))}
           {etapa === 'DECISION' &&
@@ -856,10 +875,11 @@ function SelectPotrero({ aria, valor, onCambiar, potreros, lote, obligatorio, et
 // La ecografía de un lote (reglas del campo, R1/R4): quiénes se van (si hay
 // preñadas y vacías y no queda nadie sin ecografiar), las preñadas (juntas o
 // por mes) y las vacías (entore con toros si es una IATF, o engorde).
-function EcografiaLote({ lote, d, e, onCambiar, potreros, categorias, iatf }) {
+function EcografiaLote({ lote, d, e, onCambiar, potreros, categorias, iatf, enManga = false }) {
   const o = opcionesEcografia(lote, d);
   const van = quienesSeVan(lote, d, e);
-  const falta = faltaEcografia(lote, d, e, { iatf });
+  const falta = faltaEcografia(lote, d, e, { iatf, enManga });
+  if (enManga) return <EcografiaEnManga lote={lote} o={o} e={e} onCambiar={onCambiar} categorias={categorias} iatf={iatf} falta={falta} />;
   const seVan = e.seVan ?? 'VACIAS';
   const vaciasA = iatf ? e.vaciasA : 'ENGORDE';
   const prenadas = o.prenadas.reduce((s, g) => s + g.cabezas, 0);
@@ -989,6 +1009,91 @@ function EcografiaLote({ lote, d, e, onCambiar, potreros, categorias, iatf }) {
               </label>
             )}
           </div>
+        </div>
+      )}
+      {falta && <p className="text-xs font-medium text-amber-800" data-testid="falta">{falta}</p>}
+    </fieldset>
+  );
+}
+
+// ¿La ecografía derecho o por la Manga? (operaciones, fase 5). Se recuerda
+// la última respuesta, como en el "+".
+function ElegirMangaEcografia({ porManga, onPorManga }) {
+  const boton = (activo) =>
+    `flex-1 rounded-md px-3 py-2 text-sm font-semibold ${activo ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'}`;
+  return (
+    <section aria-label="Por la Manga o derecho" data-testid="elegir-manga" className="space-y-2 rounded-lg border border-suelo-200 bg-superficie p-3">
+      <p className="text-sm font-medium">¿Por la Manga o derecho?</p>
+      <div className="flex gap-1 rounded-lg bg-suelo-200/70 p-1">
+        <button type="button" aria-pressed={!porManga} onClick={() => onPorManga(false)} className={boton(!porManga)}>
+          Derecho
+        </button>
+        <button type="button" aria-pressed={porManga} onClick={() => onPorManga(true)} className={boton(porManga)}>
+          Por la Manga
+        </button>
+      </div>
+      <p className="text-xs text-suelo-500">
+        {porManga
+          ? 'Los lotes van enteros a la Manga y ahí se apartan: preñadas y vacías, cada una en su lote. Después las sacás a sus potreros desde la operación.'
+          : 'Cada grupo va directo a su potrero.'}
+      </p>
+    </section>
+  );
+}
+
+function AvisoYaEnManga() {
+  return (
+    <p className="rounded-lg border border-trigo-400 bg-trigo-100 p-3 text-sm" data-testid="ya-en-manga">
+      Están en la Manga: se apartan ahí, cada grupo en su lote. Después las sacás a sus potreros desde la operación.
+    </p>
+  );
+}
+
+// La ecografía de un lote en la Manga: sin potreros. Las vacías de una IATF
+// eligen entore o engorde; las de engorde, su categoría.
+function EcografiaEnManga({ lote, o, e, onCambiar, categorias, iatf, falta }) {
+  const vaciasA = iatf ? e.vaciasA : 'ENGORDE';
+  const prenadas = o.prenadas.reduce((s, g) => s + g.cabezas, 0);
+  return (
+    <fieldset data-lote={lote.loteId} data-testid="ecografia-en-manga" className="space-y-3 rounded-lg border border-suelo-200 bg-superficie p-3">
+      <legend className="px-1 text-sm font-semibold">
+        {lote.nombre}: {formatNumero(lote.cabezas)} cabezas
+      </legend>
+      <ul className="space-y-1 text-sm">
+        {prenadas > 0 && <li>Preñadas · {formatNumero(prenadas)}: quedan en la Manga, en su lote.</li>}
+        {o.vacias && <li>Vacías · {formatNumero(o.vacias.cabezas)}: quedan en la Manga, en otro lote.</li>}
+        {o.sinEcografiar > 0 && <li className="text-suelo-600">Las {formatNumero(o.sinEcografiar)} sin ecografiar también quedan en la Manga, aparte.</li>}
+      </ul>
+      {o.vacias && (
+        <div data-grupo="vacias" className="rounded-md border border-suelo-100 bg-suelo-50 p-2">
+          <p className="text-sm font-medium">¿Qué pasa con las vacías?</p>
+          {iatf ? (
+            <div className="mt-1 grid grid-cols-2 gap-2" role="group" aria-label={`${lote.nombre}: qué pasa con las vacías`}>
+              {[
+                ['ENTORE', 'Entore con toros', 'Una sola vez: si vuelven vacías, a engorde.'],
+                ['ENGORDE', 'Engorde', 'Salen del proceso.'],
+              ].map(([valor, t, detalle]) => (
+                <button key={valor} type="button" onClick={() => onCambiar({ vaciasA: valor })} aria-pressed={vaciasA === valor} className={opcionClase(vaciasA === valor)}>
+                  <span className="font-semibold">{t}</span>
+                  <span className="text-xs text-suelo-500">{detalle}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-suelo-600">Van a engorde: las vacías de un entore no se vuelven a servir.</p>
+          )}
+          {vaciasA === 'ENGORDE' && (
+            <label className="mt-2 block text-xs text-suelo-600">
+              Categoría
+              <select aria-label={`${lote.nombre} · Vacías: categoría`} value={e.categoriaVacias ?? String(lote.sugeridas?.VACIA ?? lote.categoriaId ?? '')} onChange={(ev) => onCambiar({ categoriaVacias: ev.target.value })} className={`${inputChico} mt-1`}>
+                {categorias.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       )}
       {falta && <p className="text-xs font-medium text-amber-800" data-testid="falta">{falta}</p>}

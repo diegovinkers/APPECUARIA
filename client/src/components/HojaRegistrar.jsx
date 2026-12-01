@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useEstancia } from '../context/EstanciaContext';
 import usePotreros from '../hooks/usePotreros';
-import { getTiposMovimiento } from '../api/pecuaria';
+import { getManga, getMangas, getTiposMovimiento } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
-import { rutaEvento, rutaLluvia, rutaPasto } from '../navegacion/menu';
+import { rutaEvento, rutaLluvia, rutaNuevoProceso, rutaPasto } from '../navegacion/menu';
 import { ErrorList } from './ui';
 import { formatNumero, queHayYUso } from './pecuaria';
 import { ListaEventos } from './HojaEventos';
@@ -12,7 +12,19 @@ import Icono from './Icono';
 import { filtrarBusqueda, textosPotrero } from './busqueda';
 import { EsqueletoLista } from './Esqueleto';
 import { cerrarTecladoConEnter } from '../hooks/useTeclado';
+import {
+  esManga,
+  guardarPorManga,
+  leerPorManga,
+  llevaManga,
+  operacionesAbiertas,
+  rutaAManga,
+  rutaEntradaManga,
+  textoDesde,
+  textoEnLaManga,
+} from './manga';
 
+const hoy = () => new Date().toLocaleDateString('sv-SE');
 
 // El "+" en secciones, como en el boceto de los eventos (20/11): MOVER arriba
 // (el primero, grande), ENTRA y SALE en dos columnas, y lo demás abajo, chico.
@@ -120,20 +132,131 @@ function EventosDelMas({ contexto, onElegir }) {
   );
 }
 
+// La pestaña Procesos (operaciones, fase 3): empezar uno de los tres, con la
+// modalidad ya elegida en Nuevo proceso.
+function ProcesosDelMas({ procesos, onElegir }) {
+  return (
+    <ul className="-mx-1 min-h-0 flex-1 space-y-2 overflow-y-auto px-1">
+      {procesos.map((p) => (
+        <li key={p.clave}>
+          <button
+            type="button"
+            onClick={() => onElegir(rutaNuevoProceso(p.modalidad))}
+            className="flex min-h-14 w-full items-center gap-3 rounded-lg border border-campo-200 bg-campo-50 px-3 py-3 text-left hover:bg-campo-100"
+          >
+            <span className="text-campo-600">
+              <Icono nombre={p.icono} className="h-7 w-7" />
+            </span>
+            <span>
+              <span className="block text-base font-medium">{p.texto}</span>
+              <span className="block text-xs text-suelo-500">{p.detalle}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Las operaciones con animales en la Manga, arriba de las opciones: tocarla
+// abre su ficha, para seguir con ella (diseño 2026-11-30-operaciones §7.1).
+function OperacionesAbiertas({ lista, conEstancia, onIr }) {
+  if (!lista.length) return null;
+  return (
+    <ul className="mb-3 max-h-48 shrink-0 space-y-2 overflow-y-auto" aria-label="Operaciones abiertas">
+      {lista.map((o) => (
+        <li key={o.id}>
+          <button
+            type="button"
+            onClick={() => onIr(`/pecuaria/operaciones/${o.id}`)}
+            className="w-full rounded-lg border border-trigo-400 bg-trigo-100 px-3 py-2 text-left hover:border-trigo-500"
+          >
+            <span className="block text-xs font-semibold uppercase tracking-wide text-trigo-600">Operación abierta</span>
+            <span className="block font-medium">
+              #{o.id} {o.titulo}
+              <span className="font-normal text-suelo-600">
+                {conEstancia && o.campo?.sigla ? ` · ${o.campo.sigla}` : ''} · en la Manga {textoDesde(o.desde, hoy())}
+              </span>
+            </span>
+            <span className="block text-sm text-suelo-700">{o.texto}</span>
+            <span className="mt-1 block text-sm font-semibold text-campo-700">Seguir con esta operación →</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// "¿Por la Manga o derecho?" (diseño 2026-11-30-operaciones §7.1). Arranca
+// marcada la última respuesta de este celular. Si la estancia tiene
+// operaciones abiertas, "Por la Manga" puede sumar a una de ellas.
+function PreguntaManga({ que, abiertas, onDerecho, onManga }) {
+  const [preferida] = useState(() => leerPorManga() ?? 'derecho');
+  const opcion = (marcada) =>
+    `flex min-h-12 w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left ${marcada ? 'border-campo-500 bg-campo-50 ring-1 ring-campo-500' : 'border-suelo-300 hover:border-campo-500 hover:bg-campo-50'}`;
+  return (
+    <div className="-mx-1 min-h-0 flex-1 space-y-2 overflow-y-auto px-1" data-testid="pregunta-manga">
+      {que && <p className="px-1 pb-1 text-sm text-suelo-600">{que}</p>}
+      <button type="button" onClick={onDerecho} aria-pressed={preferida === 'derecho'} className={opcion(preferida === 'derecho')}>
+        <span className="text-campo-600">
+          <Icono nombre="movimientos" className="h-6 w-6" />
+        </span>
+        <span>
+          <span className="block font-medium">Derecho</span>
+          <span className="block text-xs text-suelo-500">Como siempre, en un solo paso</span>
+        </span>
+      </button>
+      <button type="button" onClick={() => onManga(null)} aria-pressed={preferida === 'manga'} className={opcion(preferida === 'manga')}>
+        <span className="text-campo-600">
+          <Icono nombre="multiple" className="h-6 w-6" />
+        </span>
+        <span>
+          <span className="block font-medium">Por la Manga{abiertas.length ? ': operación nueva' : ''}</span>
+          <span className="block text-xs text-suelo-500">Primero van a la Manga; ahí seguís con lo demás</span>
+        </span>
+      </button>
+      {abiertas.map((o) => (
+        <button key={o.id} type="button" onClick={() => onManga(o.id)} className={opcion(false)}>
+          <span className="text-trigo-600">
+            <Icono nombre="mas" className="h-6 w-6" />
+          </span>
+          <span>
+            <span className="block font-medium">
+              Por la Manga: sumar a la #{o.id} · {o.titulo}
+            </span>
+            <span className="block text-xs text-suelo-500">En la Manga: {o.texto}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// "120 Terneros · en la Manga (Op. #45)".
+function textoManga(p) {
+  const lotes = p.stock?.lotes ?? [];
+  const ops = [...new Set(lotes.map((l) => l.operacionId).filter(Boolean))];
+  return `${textoEnLaManga(lotes)} · en la Manga${ops.length ? ` (${ops.map((id) => `Op. #${id}`).join(', ')})` : ''}`;
+}
+
 const VISTAS = [
   { clave: 'mover', texto: 'Movimientos', ayuda: 'Cambian de lugar, entran o salen.' },
   { clave: 'eventos', texto: 'Eventos', ayuda: 'Les hiciste algo y siguen donde estaban.' },
+  { clave: 'procesos', texto: 'Procesos', ayuda: 'Empezar una inseminación, un entore o una transferencia.' },
 ];
 
 // La hoja del botón "+": todo lo que se registra, en un solo lugar (24/11).
-// Arriba, Movimientos / Eventos. Movimientos: qué → en qué potrero → (si hace
-// falta) qué lote, y lleva a la pantalla que ya existe para eso. Eventos: el
-// tipo, y el camino de 4 pasos (arranca con el potrero o el lote de la ficha
-// donde estabas: `contexto`). `inicial`: con qué pestaña abre.
+// Arriba, Movimientos / Eventos / Procesos. Movimientos: qué → en qué potrero
+// → (si hace falta) qué lote → (si pasa por la Manga) "¿Por la Manga o
+// derecho?", y lleva a la pantalla que ya existe para eso. Eventos: el tipo, y
+// el camino de 4 pasos (arranca con el potrero o el lote de la ficha donde
+// estabas: `contexto`). Procesos: los tres que se pueden empezar.
+// `inicial`: con qué pestaña abre.
 // En el celular sube desde abajo; en la compu es una ventana al medio.
-export default function HojaRegistrar({ acciones, onCerrar, eventos = false, contexto = {}, inicial = 'mover' }) {
+export default function HojaRegistrar({ acciones, onCerrar, eventos = false, procesos = [], contexto = {}, inicial = 'mover' }) {
   const navigate = useNavigate();
-  const [vista, setVista] = useState(eventos ? inicial : 'mover');
+  const vistas = VISTAS.filter((v) => v.clave === 'mover' || (v.clave === 'eventos' && eventos) || (v.clave === 'procesos' && procesos.length > 0));
+  const [vista, setVista] = useState(vistas.some((v) => v.clave === inicial) ? inicial : 'mover');
   const estancia = useEstancia();
   // Con "Todas las estancias" o "Todos los feedlots" elegido, primero se pide
   // cuál (de ese grupo).
@@ -143,7 +266,30 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
   const [accion, setAccion] = useState(null);
   const [potrero, setPotrero] = useState(null);
   const [busqueda, setBusqueda] = useState('');
-  const { potreros, errors } = usePotreros(accion ? campoId : null);
+  // La Manga (operaciones, fase 3). `pregunta`: el lote elegido, esperando
+  // "¿Por la Manga o derecho?"; `via`: en una entrada, 'derecho' ya contestado.
+  const [pregunta, setPregunta] = useState(null);
+  const [via, setVia] = useState(null);
+  const conManga = llevaManga(campo);
+  const { potreros, errors } = usePotreros(accion ? campoId : null, false, 'estancias', { conManga: accion?.manga === 'lote' && conManga });
+
+  // Las operaciones abiertas (con animales en la Manga) de la estancia, o de todas.
+  const [mangas, setMangas] = useState(null);
+  const campoArriba = estancia.campo;
+  useEffect(() => {
+    if (estancia.esFeedlot) return undefined;
+    let pedido = null;
+    if (estancia.todas) pedido = getMangas('estancias');
+    else if (estancia.campoId && llevaManga(campoArriba)) pedido = getManga(estancia.campoId);
+    if (!pedido) return undefined;
+    let vigente = true;
+    pedido.then(({ data }) => vigente && setMangas(data)).catch(() => vigente && setMangas(null));
+    return () => {
+      vigente = false;
+    };
+  }, [estancia.todas, estancia.campoId, estancia.esFeedlot, campoArriba]);
+  const abiertas = useMemo(() => operacionesAbiertas(mangas), [mangas]);
+  const abiertasDelCampo = abiertas.filter((o) => o.campo?.id === campoId);
 
   useEffect(() => {
     const tecla = (e) => e.key === 'Escape' && onCerrar();
@@ -157,15 +303,36 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
     return filtrarBusqueda(sirven, busqueda, textosPotrero);
   }, [potreros, busqueda, accion]);
 
+  // Con el lote elegido: si va la pregunta, se pregunta; si no, derecho.
+  // Un lote que ya está en la Manga sigue en su operación (no pregunta).
+  function irALote(p, loteId) {
+    if (accion.manga === 'lote' && conManga && !esManga(p)) return setPregunta({ potrero: p, loteId });
+    navigate(accion.destino(p.id, loteId));
+  }
+
   function elegirPotrero(p) {
     const lotes = p.stock?.lotes ?? [];
     if (accion.pide === 'potrero') return navigate(accion.destino(p.id));
-    if (lotes.length === 1 && !accion.minLotes) return navigate(accion.destino(p.id, lotes[0].loteId));
+    if (lotes.length === 1 && !accion.minLotes) return irALote(p, lotes[0].loteId);
     setPotrero(p);
   }
 
+  function derecho() {
+    guardarPorManga('derecho');
+    if (accion.manga === 'entrada') setVia('derecho');
+    else navigate(accion.destino(pregunta.potrero.id, pregunta.loteId));
+  }
+
+  function porManga(operacionId) {
+    guardarPorManga('manga');
+    if (accion.manga === 'entrada') navigate(rutaEntradaManga({ campoId, tipo: accion.tipo, operacionId }));
+    else navigate(rutaAManga({ potreroId: pregunta.potrero.id, loteId: pregunta.loteId, sigue: accion.sigue, operacionId }));
+  }
+
   function volver() {
-    if (potrero) setPotrero(null);
+    if (pregunta) setPregunta(null);
+    else if (potrero) setPotrero(null);
+    else if (via) setVia(null);
     else if (estancia.todas && elegida) {
       setElegida(null);
       setBusqueda('');
@@ -176,10 +343,20 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
   }
 
   const pideEstancia = accion && estancia.todas && !elegida;
+  // Una entrada pregunta antes del potrero (por la Manga no lo pide).
+  const preguntaEntrada = Boolean(accion && !pideEstancia && accion.manga === 'entrada' && conManga && via !== 'derecho');
+  const preguntando = Boolean(pregunta) || preguntaEntrada;
   let titulo = 'Registrar';
   if (pideEstancia) titulo = estancia.esFeedlot ? '¿En qué feedlot?' : '¿En qué estancia?';
   else if (accion && !potrero) titulo = accion.pregunta;
   if (potrero) titulo = accion.pideLote ?? `¿Qué lote de ${potrero.nombre}?`;
+  if (preguntando) titulo = '¿Por la Manga o derecho?';
+  const loteDePregunta = pregunta && (pregunta.potrero.stock?.lotes ?? []).find((l) => l.loteId === pregunta.loteId);
+  let que = null;
+  if (pregunta) {
+    const delLote = loteDePregunta ? `${loteDePregunta.lote} (${formatNumero(loteDePregunta.cabezas)} ${loteDePregunta.categoria})` : 'el lote';
+    que = `${accion.texto}: ${delLote}, de ${pregunta.potrero.nombre}`;
+  } else if (preguntaEntrada) que = `${accion.texto}${campo ? ` en ${campo.nombre}` : ''}`;
 
   return (
     // sigue-teclado: con el teclado abierto (buscar potrero), la hoja queda arriba de él.
@@ -203,27 +380,29 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
           </button>
         </div>
 
-        {!accion && eventos && (
+        {!accion && vistas.length > 1 && (
           <>
             <nav aria-label="Qué registrar" className="flex gap-1 rounded-lg bg-suelo-200/70 p-1">
-              {VISTAS.map((v) => (
+              {vistas.map((v) => (
                 <button
                   key={v.clave}
                   type="button"
                   onClick={() => setVista(v.clave)}
                   aria-pressed={vista === v.clave}
-                  className={`flex-1 rounded-md px-3 py-1.5 text-sm font-semibold ${vista === v.clave ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'}`}
+                  className={`flex-1 rounded-md px-2 py-1.5 text-sm font-semibold ${vista === v.clave ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'}`}
                 >
                   {v.texto}
                 </button>
               ))}
             </nav>
-            <p className="mb-2 mt-1.5 px-1 text-xs text-suelo-500">{VISTAS.find((v) => v.clave === vista).ayuda}</p>
+            <p className="mb-2 mt-1.5 px-1 text-xs text-suelo-500">{vistas.find((v) => v.clave === vista).ayuda}</p>
           </>
         )}
 
+        {!accion && vista !== 'procesos' && <OperacionesAbiertas lista={abiertas} conEstancia={estancia.todas} onIr={(ruta) => navigate(ruta)} />}
         {!accion && vista === 'mover' && <Acciones acciones={acciones} onElegir={(a) => (a.pide ? setAccion(a) : navigate(a.destino()))} />}
         {!accion && vista === 'eventos' && <EventosDelMas contexto={contexto} onElegir={(ruta) => navigate(ruta)} />}
+        {!accion && vista === 'procesos' && <ProcesosDelMas procesos={procesos} onElegir={(ruta) => navigate(ruta)} />}
 
         {pideEstancia && (
           <ul className="-mx-1 divide-y divide-suelo-200">
@@ -237,7 +416,9 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
           </ul>
         )}
 
-        {accion && !pideEstancia && !potrero && (
+        {preguntando && <PreguntaManga que={que} abiertas={abiertasDelCampo} onDerecho={derecho} onManga={porManga} />}
+
+        {accion && !pideEstancia && !potrero && !preguntando && (
           <>
             <ErrorList errors={errors} />
             {!campoId && <p className="py-4 text-sm text-suelo-600">Todavía no hay estancias cargadas.</p>}
@@ -264,11 +445,15 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
                 <ul className="-mx-1 min-h-0 flex-1 divide-y divide-suelo-200 overflow-y-auto">
                   {lista.map((p) => (
                     <li key={p.id}>
-                      <button type="button" onClick={() => elegirPotrero(p)} className="flex w-full items-baseline justify-between gap-3 px-2 py-2.5 text-left hover:bg-suelo-100">
+                      <button
+                        type="button"
+                        onClick={() => elegirPotrero(p)}
+                        className={`flex w-full items-baseline justify-between gap-3 px-2 py-2.5 text-left hover:bg-suelo-100 ${esManga(p) ? 'bg-trigo-100/50' : ''}`}
+                      >
                         <span className="min-w-0">
                           <span className="block font-medium">{p.nombre}</span>
-                          {/* Cabezas de qué (por categoría) y el uso del potrero. */}
-                          <span className="block text-xs text-suelo-500">{queHayYUso(p)}</span>
+                          {/* Cabezas de qué (por categoría) y el uso del potrero; en la Manga, de qué operación. */}
+                          <span className="block text-xs text-suelo-500">{esManga(p) ? textoManga(p) : queHayYUso(p)}</span>
                         </span>
                         <span className="shrink-0 text-sm text-suelo-500">{formatNumero(p.stock?.cabezas ?? 0)} cab</span>
                       </button>
@@ -280,18 +465,21 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
           </>
         )}
 
-        {potrero && (
+        {potrero && !preguntando && (
           <ul className="-mx-1 min-h-0 flex-1 divide-y divide-suelo-200 overflow-y-auto">
             {potrero.stock.lotes.map((l) => (
               <li key={l.loteId}>
                 <button
                   type="button"
-                  onClick={() => navigate(accion.destino(potrero.id, l.loteId))}
+                  onClick={() => irALote(potrero, l.loteId)}
                   className="flex w-full items-center justify-between gap-3 px-2 py-2.5 text-left hover:bg-suelo-100"
                 >
                   <span>
                     <span className="block font-medium">{l.lote}</span>
-                    <span className="block text-xs text-suelo-500">{l.categoria}</span>
+                    <span className="block text-xs text-suelo-500">
+                      {l.categoria}
+                      {l.operacionId ? ` · Operación #${l.operacionId}` : ''}
+                    </span>
                   </span>
                   <span className="text-sm text-suelo-500">{formatNumero(l.cabezas)} cab</span>
                 </button>

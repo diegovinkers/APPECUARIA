@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getCategorias, getPotrero, getPotreros, registrarMovimiento, vistaPreviaMovimiento } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { UsoBadge, cabezasPorCategoria, formatNumero } from '../components/pecuaria';
 import { PastoSelector } from '../components/PastoSelector';
 import { EsqueletoFicha } from '../components/Esqueleto';
+import { esManga, rutaDespues, siguienteEnManga, textoSigue, textoSigueAbierta } from '../components/manga';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -18,9 +19,18 @@ const etiqueta = 'block text-sm text-suelo-600';
 // Con ?destete=1 (desde el "+" → Destete, eventos 20/11): el lote es el de
 // los terneros; se elige el lote de las madres (en el mismo potrero) y se van
 // a otro potrero, con la categoría al llegar opcional.
+// Con ?manga=1 (operaciones, fase 3): el primer paso por la Manga. Van a la
+// Manga de la estancia (no se elige el destino); &operacion= suma a una
+// abierta; &sigue= dice qué se hace después, ya en la Manga.
+// Desde la Manga (el lote está en ella): el destino puede ser la misma Manga
+// (apartar ahí: un lote nuevo o cambiar la categoría).
 export default function MoverPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const porManga = params.get('manga') === '1';
+  const operacionId = Number(params.get('operacion')) || null;
+  const sigue = params.get('sigue');
   const potreroId = Number(params.get('potrero'));
   const loteId = Number(params.get('lote'));
   // Desde el "+" → Cambio de categoría: el lote entero, en el mismo potrero.
@@ -88,9 +98,10 @@ export default function MoverPage() {
 
   const lotesDestino = useMemo(() => (destino?.stock?.lineas ?? []).filter((l) => l.loteId !== loteId), [destino, loteId]);
   const mismoPotrero = destino && origen && destino.id === origen.id;
+  const desdeManga = esManga(origen);
   // El pasto se pide al cambiar de potrero, y no en los corrales ni en los feedlots.
-  const pideOrigen = Boolean(destino && !mismoPotrero && modo !== 'CATEGORIA' && origen?.llevaPasto);
-  const pideDestino = Boolean(destino && !mismoPotrero && modo !== 'CATEGORIA' && destino?.llevaPasto);
+  const pideOrigen = porManga ? Boolean(origen?.llevaPasto) : Boolean(destino && !mismoPotrero && modo !== 'CATEGORIA' && origen?.llevaPasto);
+  const pideDestino = !porManga && Boolean(destino && !mismoPotrero && modo !== 'CATEGORIA' && destino?.llevaPasto);
 
   // Qué se propone primero (docs/LOGISTICA_MOVIMIENTOS.md §2): si en el
   // destino hay una parte del mismo lote, sumarse a ella; si no hay lotes y es
@@ -125,6 +136,20 @@ export default function MoverPage() {
   }, [modo, todos, destete, destino]);
 
   const cuerpo = useMemo(() => {
+    // Por la Manga: el servidor elige el destino (la Manga) y el modo.
+    if (porManga) {
+      if (!lote || n < 1) return null;
+      return {
+        fecha,
+        loteOrigenId: loteId,
+        cabezas: n,
+        pesoPromedioKg: aNumero(peso),
+        nota,
+        porManga: true,
+        ...(operacionId && { operacionId }),
+        ...(pideOrigen && pastoOrigen && { pastoOrigen }),
+      };
+    }
     if (!lote || !destinoId || !modo || n < 1) return null;
     const base = {
       fecha,
@@ -144,7 +169,7 @@ export default function MoverPage() {
     if (modo === 'NUEVO') return nuevaCategoriaId ? { ...base, nuevoLote: { nombre: nuevoNombre, categoriaId: Number(nuevaCategoriaId) } } : null;
     if (modo === 'CATEGORIA') return categoriaEntero ? { ...base, categoriaId: Number(categoriaEntero) } : null;
     return { ...base, ...(categoriaEntero && { categoriaId: Number(categoriaEntero) }) };
-  }, [lote, destinoId, modo, n, fecha, loteId, peso, nota, loteDestinoId, nuevoNombre, nuevaCategoriaId, categoriaEntero, destete, madresId, pideOrigen, pideDestino, pastoOrigen, pastoDestino]);
+  }, [lote, destinoId, modo, n, fecha, loteId, peso, nota, loteDestinoId, nuevoNombre, nuevaCategoriaId, categoriaEntero, destete, madresId, pideOrigen, pideDestino, pastoOrigen, pastoDestino, porManga, operacionId]);
 
   // Vista previa: se pide de nuevo cada vez que cambia el formulario.
   useEffect(() => {
@@ -164,13 +189,23 @@ export default function MoverPage() {
     try {
       const { data } = await registrarMovimiento(cuerpo);
       const m = data.movimiento;
-      const aviso =
+      const op = data.operacion;
+      if (porManga) {
+        // Ya en la Manga: lo que se eligió en el "+", o la ficha de la operación.
+        const siguiente = siguienteEnManga(sigue, { mangaId: m.potreroDestinoId, loteId: m.loteDestinoId });
+        const avisoManga = `En la Manga: ${formatNumero(m.cabezas)} ${m.categoriaOrigen} (Operación #${op.id}). ${textoSigue(sigue)}`.trim();
+        navigate(siguiente ?? rutaDespues(op, `/pecuaria/potreros/${potreroId}`), { state: { aviso: avisoManga } });
+        return;
+      }
+      const hecho =
         m.tipo === 'DESTETE'
           ? `Destete registrado: ${m.cabezas} ${m.categoriaOrigen} al lote ${m.loteDestino} (${m.potreroDestino}); madres: ${m.loteMadres}.`
           : m.modo === 'CATEGORIA'
             ? `Categoría cambiada: el lote ${m.loteOrigen} pasa de ${m.categoriaOrigen} a ${m.categoriaDestino}.`
             : `Movimiento registrado: ${m.cabezas} ${m.categoriaOrigen} al lote ${m.loteDestino} (${m.potreroDestino}).`;
-      navigate(`/pecuaria/potreros/${potreroId}`, { state: { aviso } });
+      const aviso = [hecho, textoSigueAbierta(op)].filter(Boolean).join(' ');
+      // Desde la Manga, la ficha del potrero al que fueron (o la de la operación).
+      navigate(rutaDespues(op, `/pecuaria/potreros/${desdeManga ? m.potreroDestinoId : potreroId}`), { state: { aviso } });
     } catch (error) {
       setErrors(getErrorMessages(error, 'No se pudo registrar el movimiento'));
       setOcupado(false);
@@ -191,7 +226,14 @@ export default function MoverPage() {
       <Link to={`/pecuaria/potreros/${potreroId}`} className="text-sm text-campo-600 hover:underline">
         ← {origen.nombre}
       </Link>
-      <h1 className="mb-1 mt-2 text-3xl font-bold">{destete ? 'Destete' : cambioCategoria ? 'Cambiar categoría' : 'Mover animales'}</h1>
+      {location.state?.aviso && (
+        <div className="mt-3">
+          <Notice>{location.state.aviso}</Notice>
+        </div>
+      )}
+      <h1 className="mb-1 mt-2 text-3xl font-bold">
+        {porManga ? 'Llevar a la Manga' : destete ? 'Destete' : cambioCategoria ? (desdeManga ? 'Cambiar categoría en la Manga' : 'Cambiar categoría') : desdeManga ? 'Sacar de la Manga' : 'Mover animales'}
+      </h1>
       <p className="mb-6 text-suelo-600">
         Lote <strong className="text-suelo-800">{lote.lote}</strong> · {lote.categoria} · {formatNumero(lote.cabezas)} cab
         {lote.pesoPromedioKg ? ` · ${formatNumero(lote.pesoPromedioKg)} kg` : ''} · potrero {origen.nombre}
@@ -249,10 +291,23 @@ export default function MoverPage() {
         {n > lote.cabezas && <p className="text-sm text-red-700">El lote tiene {formatNumero(lote.cabezas)} cabezas.</p>}
       </section>
 
+      {porManga && (
+        <section className="mt-4 space-y-1 rounded-lg border border-trigo-400 bg-trigo-100 p-4" aria-label="A la Manga">
+          <h2 className="font-semibold">2. Van a la Manga{origen.campo?.nombre ? ` de ${origen.campo.nombre}` : ''}</h2>
+          <p className="text-sm text-suelo-700">
+            {operacionId ? `Se suman a la operación #${operacionId}.` : 'Empieza una operación nueva.'}{' '}
+            {n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}: siguen siendo el mismo lote.` : 'Va el lote entero.'}
+          </p>
+          {sigue && <p className="text-sm text-suelo-600">Después: {textoSigue(sigue).replace(/^Ahora, /, '')}</p>}
+        </section>
+      )}
+
+      {!porManga && (
       <section className="mt-4 space-y-4 rounded-lg border border-suelo-200 p-4">
         <h2 className="font-semibold">2. A dónde van</h2>
         <select value={destinoId} onChange={(e) => setDestinoId(e.target.value)} required className={inputClass} aria-label="Potrero de destino">
           <option value="">Elegí el potrero de destino…</option>
+          {desdeManga && !destete && <option value={origen.id}>Manga (apartar acá)</option>}
           {potreros
             .filter((p) => !destete || p.id !== origen.id)
             .map((p) => (
@@ -379,6 +434,7 @@ export default function MoverPage() {
           </div>
         )}
       </section>
+      )}
 
       {(pideOrigen || pideDestino) && (
         <section className="mt-4 space-y-3 rounded-lg border border-suelo-200 p-4" aria-label="Pasto">
@@ -429,7 +485,7 @@ export default function MoverPage() {
       {previa && <Impacto previa={previa} />}
 
       <button type="button" disabled={!previa || ocupado} onClick={confirmar} className={`${buttonClass} mt-6`}>
-        {ocupado ? 'Registrando…' : destete ? 'Confirmar destete' : 'Confirmar movimiento'}
+        {ocupado ? 'Registrando…' : porManga ? 'Llevar a la Manga' : destete ? 'Confirmar destete' : 'Confirmar movimiento'}
       </button>
     </main>
   );

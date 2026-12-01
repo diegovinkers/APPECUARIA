@@ -352,7 +352,7 @@ export const loteSchema = z
 // Una sola escala para todos los potreros (pasto.js).
 const alturaPasto = z.enum(VALORES_ALTURA, { error: 'El pasto tiene que ser Bajo, Medio o Alto' });
 
-export const movimientoSchema = z.object({
+const movimientoBase = z.object({
   fecha: fechaDato.optional(),
   loteOrigenId: idPositivo('Elegí el lote de origen'),
   cabezas: z
@@ -388,6 +388,51 @@ export const movimientoSchema = z.object({
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
 });
 
+// Mover (diseño 2026-11-30-operaciones §6.2): por la Manga (porManga) el
+// destino es la Manga de la estancia y el modo lo elige el servidor;
+// operacionId suma el paso a una operación abierta.
+export const movimientoSchema = movimientoBase
+  .extend({
+    destinoPotreroId: idPositivo('Elegí el potrero de destino').optional(),
+    modo: movimientoBase.shape.modo.optional(),
+    porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
+    operacionId: idPositivo('La operación no es válida').optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (b.porManga) return;
+    if (!b.destinoPotreroId) ctx.addIssue({ code: 'custom', path: ['destinoPotreroId'], message: 'Elegí el potrero de destino' });
+    else if (!b.modo) ctx.addIssue({ code: 'custom', path: ['modo'], message: 'El modo tiene que ser SUMAR, NUEVO, ENTERO o CATEGORIA' });
+  });
+
+// Sacar de la Manga en un paso (diseño 2026-11-30-operaciones §6.2): una o
+// varias partes a potreros de la estancia. Sin modo: con todas las cabezas
+// del lote, el lote entero; si no, "sigue siendo el mismo lote".
+export const sacarSchema = z.object({
+  fecha: fechaDato.optional(),
+  nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
+  partes: z
+    .array(
+      movimientoBase.pick({ cabezas: true, pesoPromedioKg: true, loteDestinoId: true, nuevoLote: true, categoriaId: true, pastoDestino: true }).extend({
+        loteId: idPositivo('Elegí el lote de la Manga'),
+        destinoPotreroId: idPositivo('Elegí el potrero de destino'),
+        modo: movimientoBase.shape.modo.optional(),
+      }),
+      { error: 'Las partes tienen que ser una lista' },
+    )
+    .min(1, 'Elegí a dónde van los animales')
+    .max(30, 'Son demasiadas partes de una vez'),
+});
+
+// Lo que queda en la Manga (diseño 2026-11-30-operaciones §3.1).
+export const salidaRapidaSchema = z.object({
+  loteId: idPositivo('Elegí el lote de la Manga'),
+  como: z.enum(['VOLVER', 'NO_ESTA', 'MURIO'], { error: 'Elegí qué pasó: VOLVER, NO_ESTA o MURIO' }),
+  cabezas: z.int({ error: 'Las cabezas tienen que ser un número entero' }).min(1, 'Tiene que ser al menos una cabeza').max(1_000_000, 'Demasiadas cabezas'),
+  causaId: idPositivo('La causa no es válida').optional(),
+  motivo: textoOpcional(120, 'El motivo no puede superar los 120 caracteres').optional(),
+  fecha: fechaDato.optional(),
+});
+
 // Pasto de los potreros: una recorrida, sin mover ganado (docs/superpowers/plans/2026-11-26-pasto.md).
 export const recorridaPastoSchema = z.object({
   fecha: fechaDato.optional(),
@@ -405,17 +450,26 @@ export const recorridaPastoSchema = z.object({
 });
 
 // Paso 5 del rediseño. Mover entre campos: como mover, con la guía (opcional).
-export const entreCamposSchema = movimientoSchema.extend({
-  modo: z.enum(['NUEVO', 'ENTERO'], { error: 'Entre campos se forma un lote nuevo (NUEVO) o se lleva el lote entero (ENTERO)' }),
-  guia: textoOpcional(30, 'La guía no puede superar los 30 caracteres').optional(),
-});
+// Entre campos (diseño 2026-11-30-operaciones §6.4): el potrero de destino es
+// opcional (sin él, quedan esperando en la Manga de destino); entonces va la
+// estancia de destino.
+export const entreCamposSchema = movimientoBase
+  .extend({
+    modo: z.enum(['NUEVO', 'ENTERO'], { error: 'Entre campos se forma un lote nuevo (NUEVO) o se lleva el lote entero (ENTERO)' }),
+    guia: textoOpcional(30, 'La guía no puede superar los 30 caracteres').optional(),
+    destinoPotreroId: idPositivo('Elegí el potrero de destino').optional(),
+    campoDestinoId: idPositivo('La estancia de destino no es válida').optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (!b.destinoPotreroId && !b.campoDestinoId) ctx.addIssue({ code: 'custom', path: ['campoDestinoId'], message: 'Elegí la estancia de destino' });
+  });
 
 // Movimiento múltiple: varios movimientos simples, con una fecha y una nota.
 export const multipleSchema = z.object({
   fecha: fechaDato.optional(),
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
   pasos: z
-    .array(movimientoSchema.omit({ fecha: true, nota: true }), { error: 'Los pasos tienen que ser una lista de movimientos' })
+    .array(movimientoBase.omit({ fecha: true, nota: true }), { error: 'Los pasos tienen que ser una lista de movimientos' })
     .min(1, 'Agregá al menos un movimiento')
     .max(20, 'Hasta 20 movimientos en un movimiento múltiple'),
 });
@@ -455,6 +509,10 @@ export const entradaSalidaSchema = z.object({
   precioVentaPor: z.enum(['KG', 'CABEZA'], { error: 'El precio de venta es por KG o por CABEZA' }).nullish(),
   // Entradas
   potreroId: idPositivo('El potrero no es válido').optional(),
+  // Por la Manga (diseño 2026-11-30-operaciones §6.2): entran a la Manga de esta estancia.
+  porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
+  campoId: idPositivo('La estancia no es válida').optional(),
+  operacionId: idPositivo('La operación no es válida').optional(),
   loteMadresId: idPositivo('El lote de las madres no es válido').optional(),
   lineas: z
     .array(
@@ -499,6 +557,10 @@ export const eventoSchema = z.object({
     .array(z.looseObject({ loteId: idPositivo('El lote no es válido') }), { error: 'Las líneas tienen que ser una lista' })
     .max(500, 'Demasiados lotes juntos: anotalo por partes')
     .optional(),
+  // Por la Manga (operaciones, fase 3): los lotes van enteros a la Manga y el
+  // evento se anota ahí; operacionId suma esos pasos a una operación abierta.
+  porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
+  operacionId: idPositivo('La operación no es válida').optional(),
   // Procesos: un entore o una inseminación que empieza un servicio.
   empezarServicio: z
     .object({ nombre: textoOpcional(120, 'El nombre del proceso no puede superar los 120 caracteres').optional() }, { error: 'empezarServicio tiene que ser un objeto' })
@@ -526,6 +588,18 @@ export const filtrosMovimientosSchema = z.object({
     .optional()
     .or(z.literal('').transform(() => undefined))
     .transform((v) => v ?? 'movimientos'),
+});
+
+// La lista de operaciones (diseño 2026-11-30-operaciones §7.2).
+export const filtrosOperacionesSchema = z.object({
+  campoId: idEnUrl,
+  estado: z
+    .enum(['ABIERTA', 'CERRADA'], { error: 'estado tiene que ser ABIERTA o CERRADA' })
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  desde: fechaEnUrl,
+  hasta: fechaEnUrl,
+  pagina: z.coerce.number({ error: 'La página tiene que ser un número' }).int('La página tiene que ser un número').min(1, 'La página tiene que ser 1 o más').max(10_000).optional(),
 });
 
 // "Todas las estancias" o "Todos los feedlots" (?grupo=): sin el parámetro,
@@ -627,6 +701,10 @@ export const procesoSchema = z
 // etapa se valida en procesos.datos.js).
 export const etapaProcesoSchema = z.looseObject({
   fecha: fechaDato.optional(),
+  // Por la Manga (operaciones, fase 5): los lotes van primero a la Manga y la
+  // carga se hace ahí; operacionId: la operación abierta a la que se suma.
+  porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
+  operacionId: idPositivo('La operación no es válida').optional(),
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
   lineas: z
     .array(z.looseObject({ loteId: idPositivo('El lote no es válido') }), { error: 'Las líneas tienen que ser una lista' })

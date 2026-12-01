@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getCategorias, getDestinosEntreCampos, registrarEntreCampos, vistaPreviaEntreCampos } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
@@ -7,6 +7,7 @@ import usePotreros, { ordenNatural } from '../../hooks/usePotreros';
 import { ErrorList, buttonClass, inputClass } from '../../components/ui';
 import { formatNumero, opcionPotrero } from '../../components/pecuaria';
 import { EsqueletoFicha } from '../../components/Esqueleto';
+import { esManga, llevaManga, rutaDespues } from '../../components/manga';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -17,17 +18,22 @@ const seccion = 'space-y-3 rounded-lg border border-suelo-200 bg-superficie p-4'
 // los del usuario); el destino, cualquier otra estancia. Allá forman un lote
 // nuevo o va el lote entero. Se guarda como un evento que se ve en las dos
 // estancias y se revierte entero.
+// Operaciones (fase 4): va por las dos Mangas (el servidor arma los pasos). El
+// potrero de destino es opcional: sin él, quedan en la Manga de destino. Con
+// ?campo=&potrero=&lote= arranca con ese lote elegido (el "Viaje" de la ficha
+// de una operación, desde la Manga).
 export default function MoverEntreCamposPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const { campos, campoId: campoDeArriba } = useEstancia();
-  const [origenId, setOrigenId] = useState(null);
-  const { potreros } = usePotreros(origenId);
+  const [origenId, setOrigenId] = useState(Number(params.get('campo')) || null);
+  const { potreros } = usePotreros(origenId, false, 'estancias', { conManga: true });
   const [destinos, setDestinos] = useState(null);
   const [categorias, setCategorias] = useState([]);
   const [errors, setErrors] = useState([]);
 
-  const [potreroId, setPotreroId] = useState('');
-  const [loteId, setLoteId] = useState('');
+  const [potreroId, setPotreroId] = useState(params.get('potrero') ?? '');
+  const [loteId, setLoteId] = useState(params.get('lote') ?? '');
   const [cabezas, setCabezas] = useState('');
   const [peso, setPeso] = useState('');
   const [campoDestinoId, setCampoDestinoId] = useState('');
@@ -67,6 +73,17 @@ export default function MoverEntreCamposPage() {
   const potrero = conAnimales.find((p) => String(p.id) === potreroId);
   const lote = potrero?.stock.lotes.find((l) => String(l.loteId) === loteId);
   const campoDestino = destinos?.find((c) => String(c.id) === campoDestinoId);
+  // Sin potrero de destino: quedan en la Manga de allá (solo si tiene Manga).
+  const aLaManga = potreroDestinoId === 'manga';
+
+  // Con el lote elegido de arriba (?lote=), sus cabezas y su categoría, una vez.
+  const [conInicial, setConInicial] = useState(false);
+  useEffect(() => {
+    if (conInicial || !lote) return;
+    setCabezas(String(lote.cabezas));
+    setCategoriaId(String(lote.categoriaId));
+    setConInicial(true);
+  }, [lote, conInicial]);
   const n = Number.parseInt(cabezas, 10) || 0;
   const todos = lote && n === lote.cabezas;
   const modoReal = modo === 'ENTERO' && !todos ? 'NUEVO' : modo;
@@ -94,7 +111,7 @@ export default function MoverEntreCamposPage() {
     const base = {
       loteOrigenId: lote.loteId,
       cabezas: n,
-      destinoPotreroId: Number(potreroDestinoId),
+      ...(aLaManga ? { campoDestinoId: Number(campoDestinoId) } : { destinoPotreroId: Number(potreroDestinoId) }),
       modo: modoReal,
       fecha,
       ...(peso.trim() && { pesoPromedioKg: Number(peso.replace(',', '.')) }),
@@ -106,7 +123,7 @@ export default function MoverEntreCamposPage() {
       return { ...base, nuevoLote: { categoriaId: Number(categoriaId), ...(nombre.trim() && { nombre: nombre.trim() }) } };
     }
     return base;
-  }, [lote, n, potreroDestinoId, modoReal, fecha, peso, guia, nota, categoriaId, nombre]);
+  }, [lote, n, potreroDestinoId, aLaManga, campoDestinoId, modoReal, fecha, peso, guia, nota, categoriaId, nombre]);
 
   // Cualquier cambio invalida la vista previa.
   useEffect(() => setPrevia(null), [cuerpo]);
@@ -125,7 +142,8 @@ export default function MoverEntreCamposPage() {
     try {
       const { data } = await registrarEntreCampos(cuerpo);
       const m = data.movimiento;
-      navigate('/pecuaria/historial', {
+      // A la ficha de la operación (los pasos por las Mangas).
+      navigate(rutaDespues(data.operacion, '/pecuaria/historial'), {
         state: { aviso: `Listo: ${formatNumero(m.cabezas)} cabezas de ${m.potreroOrigen} a ${m.campoDestino} · ${m.potreroDestino} (lote ${m.loteDestino}).` },
       });
     } catch (error) {
@@ -148,7 +166,7 @@ export default function MoverEntreCamposPage() {
           ← Movimientos
         </Link>
         <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Mover entre campos</h1>
-        <p className="text-sm text-suelo-600">Animales de una estancia a un potrero de otra. Queda en los movimientos de las dos.</p>
+        <p className="text-sm text-suelo-600">Animales de una estancia a otra, por las dos Mangas. Queda en los movimientos de las dos.</p>
       </div>
       <ErrorList errors={errors} />
 
@@ -179,7 +197,7 @@ export default function MoverEntreCamposPage() {
             <option value="">{potreros ? 'Elegí el potrero…' : 'Cargando…'}</option>
             {conAnimales.map((p) => (
               <option key={p.id} value={p.id}>
-                {opcionPotrero(p)}
+                {esManga(p) ? `Manga · ${formatNumero(p.stock?.cabezas ?? 0)} cab` : opcionPotrero(p)}
               </option>
             ))}
           </select>
@@ -239,6 +257,7 @@ export default function MoverEntreCamposPage() {
             Potrero de destino
             <select required value={potreroDestinoId} onChange={(e) => setPotreroDestinoId(e.target.value)} className={`${inputClass} mt-1`} aria-label="Potrero de destino">
               <option value="">Elegí el potrero…</option>
+              {llevaManga(campoDestino) && <option value="manga">Quedan en la Manga de {campoDestino.nombre} (después los sacás)</option>}
               {campoDestino.potreros.map((p) => (
                 <option key={p.id} value={p.id}>
                   {opcionPotrero(p)}

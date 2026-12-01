@@ -93,8 +93,11 @@ export function RedirigirPecuaria() {
 }
 
 // Una dirección que cambió de nombre: lleva a la nueva con los mismos filtros.
-export function RedirigirA({ ruta }) {
+// agregar: parámetros que se suman (Procesos → Operaciones ?pestana=procesos).
+export function RedirigirA({ ruta, agregar = {} }) {
   const [params] = useSearchParams();
-  const resto = params.toString();
+  const todos = new URLSearchParams(params);
+  for (const [k, v] of Object.entries(agregar)) todos.set(k, v);
+  const resto = todos.toString();
   return <Navigate to={`${ruta}${resto ? `?${resto}` : ''}`} replace />;
 }

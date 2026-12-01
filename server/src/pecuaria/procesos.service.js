@@ -40,6 +40,9 @@ import {
 import { sugerencias } from './procesos.sugerencias.js';
 import { avisosDeMezcla } from './mezcla.js';
 import { aplicar, revertirEventoEn } from './movimientos.service.js';
+import { esManga, mangaDe } from './manga.js';
+import { abrirOperacion, actualizarEstado, bloquearOperacion, controlarDeshacer, deshacerPasos, pasosVigentes, siguientePaso } from './operaciones.service.js';
+import { EN_LA_MANGA } from './operaciones.js';
 import { aplicarEntradaSalida } from './entradas-salidas.service.js';
 import { ETAPAS_UNICAS, PLANTILLAS, TIPOS_REPRODUCCION, etapaDe, etapaDePlantilla } from './procesos.plantillas.js';
 import { textoDatos } from './eventos.datos.js';
@@ -678,8 +681,10 @@ async function crearAncla(ctx, tipo, lote, cabezas, datos) {
 }
 
 // Lo que va en cada movimiento de la carga: el evento PROCESO (se crea con el
-// primero), el proceso y el ancla.
+// primero), el proceso y el ancla. Por la Manga (operaciones, fase 5), el
+// paso de la carga en la operación de la Manga.
 async function extraDe(ctx, registro) {
+  if (ctx.manga) return { eventoId: ctx.manga.op.id, procesoId: ctx.proceso.id, registroId: registro?.id ?? null, paso: ctx.manga.paso, porManga: true };
   if (!ctx.evento) {
     ctx.evento = await ctx.tx.eventoMovimiento.create({
       data: { tipo: 'PROCESO', campoId: ctx.proceso.campoId, fecha: aFecha(ctx.dia), nota: ctx.nota, procesoId: ctx.proceso.id, grupoId: ctx.grupoId, usuarioId: ctx.usuarioId },
@@ -1094,13 +1099,17 @@ async function cargaDiagnostico(ctx, body) {
       const categoriaId = d?.categoriaId ?? (vacia && destino?.invernada ? sugerida('VACIA') : lote.categoriaId);
       return { ...g, destino, categoriaId };
     });
+    // En la Manga (operaciones, fase 5) se aparta ahí: cada estado queda en su
+    // parte, sin potrero (las reglas de mezcla se controlan al salir).
+    const enLaManga = ctx.manga && lote.potreroId === ctx.manga.mangaId;
+    if (enLaManga) for (const g of finales) if (g.destino?.potreroId) delete g.destino.potreroId;
     for (const g of finales) if (g.destino?.potreroId) await potreroDeLaEstancia(ctx, g.destino.potreroId);
     // Excepción de R1: las paridas con su cría al pie (en otro proceso) siguen
     // con sus terneros hasta el destete, aunque estén vacías.
     const conCria = await ctx.tx.procesoLote.findFirst({
       where: { loteId: lote.id, rol: 'PARIDAS', hasta: null, procesoId: { not: ctx.proceso.id }, proceso: { estado: 'ABIERTO' } },
     });
-    await ejecutarDecision(ctx, lote, finales, registro, { separar: true, juntas: Boolean(conCria) });
+    await ejecutarDecision(ctx, lote, finales, registro, { separar: true, juntas: Boolean(conCria) || enLaManga });
   }
 }
 
@@ -1666,6 +1675,31 @@ export async function anularCarga(id, grupoId, usuarioId) {
     if (anclas.every((a) => a.anulado)) throw conflict('Esta carga ya está anulada');
     const ev = await tx.eventoMovimiento.findFirst({ where: { procesoId: proceso.id, grupoId: anclas[0].grupoId, tipo: 'PROCESO' }, include: { revertidoPor: { select: { id: true } } } });
     let movimientos = 0;
+    // Una carga por la Manga (operaciones, fase 5): se deshacen sus pasos de la
+    // operación (la llegada a la Manga y la carga), solo si después no hubo
+    // otros (si ya salieron de la Manga, primero se anulan esos pasos).
+    const manga = anclas.find((a) => a.datos?.manga)?.datos.manga;
+    if (manga && !anclas.every((a) => a.anulado)) {
+      const todos = await pasosVigentes(tx, manga.operacionId);
+      const ultimo = Math.max(...manga.pasos);
+      if (todos.some((p) => p.paso > ultimo)) {
+        throw conflict(`Después de esta carga hubo otros pasos en la operación #${manga.operacionId}: anulalos primero desde la operación (empezando por el último)`);
+      }
+      const deLaCarga = todos.filter((p) => manga.pasos.includes(p.paso));
+      if (deLaCarga.length) {
+        await controlarDeshacer(tx, deLaCarga, { ignorarRegistros: anclas.map((a) => a.id) });
+        const nuevos = deLaCarga.flatMap((p) => p.movs).filter((m) => m.modo === 'NUEVO').map((m) => m.loteDestinoId).filter(Boolean);
+        let reversionId = null;
+        if (deLaCarga.some((p) => p.movs.length)) {
+          const op = await tx.eventoMovimiento.findUnique({ where: { id: manga.operacionId }, select: { campoId: true, campoDestinoId: true } });
+          const nota = `Anulación de una carga del proceso ${proceso.nombre} (operación #${manga.operacionId})`;
+          reversionId = (await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Anulación de una carga', nota, campoDestinoId: op.campoDestinoId })).id;
+        }
+        movimientos = (await deshacerPasos(tx, deLaCarga, usuarioId, reversionId)).length;
+        if (nuevos.length) await tx.procesoLote.deleteMany({ where: { loteId: { in: nuevos }, procesoId: { not: proceso.id } } });
+      }
+      await actualizarEstado(tx, manga.operacionId, usuarioId);
+    }
     if (ev && !ev.revertidoPor) {
       const nuevos = await tx.movimiento.findMany({ where: { eventoId: ev.id, modo: 'NUEVO' }, select: { loteDestinoId: true } });
       movimientos = (await revertirEventoEn(tx, ev.id, usuarioId, { desdeProceso: true })).pasos.length;
@@ -1758,6 +1792,102 @@ const CARGAS = {
   DESTETE: cargaDestete,
 };
 
+// --- Por la Manga (operaciones, fase 5: diseño 2026-11-30-operaciones §6.7) ---
+
+// Las cargas que se pueden hacer por la Manga: los lotes van primero (enteros)
+// a la Manga y la carga se hace ahí (cada estado queda en su parte). Las
+// demás van derecho; las de lotes que ya están en la Manga se hacen igual en
+// la operación de esos lotes.
+export const ETAPAS_POR_MANGA = new Set(['DIAGNOSTICO']);
+const NOMBRE_EN_MANGA = { DIAGNOSTICO: 'Ecografía' };
+const tituloManga = (ctx) => `${NOMBRE_EN_MANGA[ctx.etapa] ?? ctx.etapaDef.nombre} · ${ctx.proceso.nombre}`.slice(0, 80);
+
+// Antes de la carga: si va por la Manga, o si alguno de sus lotes ya está en
+// la Manga, la carga es un paso de esa operación (una nueva, MANGA con el
+// proceso, o la de los lotes). Por la Manga, primero los lotes van a la
+// Manga (otro paso, antes).
+async function prepararManga(ctx, body) {
+  const ids = [...new Set((body.lineas ?? []).map((l) => l.loteId).filter(Boolean))];
+  const lotes = ids.length
+    ? await ctx.tx.lote.findMany({ where: { id: { in: ids } }, select: { id: true, nombre: true, operacionId: true, potreroId: true, potrero: { select: { tipo: true } } } })
+    : [];
+  const enManga = lotes.filter((l) => esManga(l.potrero));
+  if (!body.porManga && !enManga.length) return;
+  // Derecho, o todos en la Manga o ninguno: si no, lo de afuera quedaría
+  // colgado de la operación de la Manga.
+  if (!body.porManga && enManga.length < lotes.length) {
+    throw badRequest('Algunos lotes están en la Manga y otros no: cargalos por separado, o llevá todos por la Manga');
+  }
+  if (body.porManga && !ETAPAS_POR_MANGA.has(ctx.etapa)) throw badRequest(`${ctx.etapaDef.nombre} todavía no pasa por la Manga: cargala derecho`);
+  const ops = [...new Set(enManga.map((l) => l.operacionId))];
+  if (ops.length > 1 || ops.includes(null)) throw badRequest('Los lotes que están en la Manga son de operaciones distintas: cargalos por separado');
+  if (body.operacionId && ops.length && ops[0] !== body.operacionId) throw badRequest(`Esos lotes están en la operación #${ops[0]}`);
+  const opId = ops[0] ?? body.operacionId ?? null;
+  let op;
+  if (opId) {
+    op = await bloquearOperacion(ctx.tx, opId);
+    if (op.campoId !== ctx.proceso.campoId && op.campoDestinoId !== ctx.proceso.campoId) throw badRequest(`La operación #${op.id} es de otra estancia`);
+  } else {
+    op = await ctx.tx.eventoMovimiento.create({
+      data: {
+        tipo: 'MANGA',
+        campoId: ctx.proceso.campoId,
+        fecha: aFecha(ctx.dia),
+        nota: ctx.nota,
+        procesoId: ctx.proceso.id,
+        grupoId: ctx.grupoId,
+        usuarioId: ctx.usuarioId,
+        porManga: true,
+        estado: 'ABIERTA',
+        titulo: tituloManga(ctx),
+      },
+    });
+    ctx.mangaAbrio = true;
+  }
+  const manga = await mangaDe(ctx.tx, ctx.proceso.campoId);
+  const afuera = body.porManga ? lotes.filter((l) => !esManga(l.potrero)) : [];
+  const pasos = [];
+  if (afuera.length) {
+    const llegada = await siguientePaso(ctx.tx, op.id);
+    for (const l of afuera) {
+      const linea = (await fotoActual(ctx.tx, l.potreroId)).lineas.find((x) => x.loteId === l.id);
+      if (!linea?.cabezas) throw badRequest(`El lote ${l.nombre} no tiene animales`);
+      await aplicar(ctx.tx, { loteOrigenId: l.id, cabezas: linea.cabezas, destinoPotreroId: manga.id, modo: 'ENTERO', fecha: ctx.dia, nota: ctx.nota }, ctx.usuarioId, {
+        eventoId: op.id,
+        paso: llegada,
+        porManga: true,
+        procesoId: ctx.proceso.id,
+      });
+      ctx.pasos.push({ texto: `A la Manga: ${plural(linea.cabezas, 'cabeza', 'cabezas')} del lote ${l.nombre}` });
+    }
+    pasos.push(llegada);
+  }
+  const paso = await siguientePaso(ctx.tx, op.id);
+  pasos.push(paso);
+  ctx.manga = { op, paso, pasos, mangaId: manga.id };
+}
+
+// Después de la carga: el título (si todavía decía "En la Manga") y el
+// estado (abierta mientras tenga animales en la Manga).
+async function terminarManga(ctx) {
+  const { op } = ctx.manga;
+  if (!op.titulo || op.titulo === EN_LA_MANGA) {
+    op.titulo = tituloManga(ctx);
+    await ctx.tx.eventoMovimiento.update({ where: { id: op.id }, data: { titulo: op.titulo } });
+  }
+  const estado = await actualizarEstado(ctx.tx, op.id, ctx.usuarioId);
+  ctx.manga.estado = estado.despues;
+}
+
+// Las Mangas de una lista de potreros (las reglas de mezcla no valen adentro).
+async function sinMangas(tx, ids) {
+  if (!ids.length) return ids;
+  const mangas = new Set((await tx.potrero.findMany({ where: { id: { in: ids }, tipo: 'MANGA' }, select: { id: true } })).map((p) => p.id));
+  return ids.filter((id) => !mangas.has(id));
+}
+
+// (R1/R4 al salir de la Manga: procesos.mezcla.js, lo controla planificar.)
+
 // Hace la carga de una etapa en la transacción. Devuelve el contexto: los
 // anclas (lineas), los pasos (textos de los movimientos) y los avisos.
 async function cargar(tx, proceso, etapa, body, usuarioId) {
@@ -1781,11 +1911,22 @@ async function cargar(tx, proceso, etapa, body, usuarioId) {
     avisos: [],
     rolesAntes: new Map(),
     primerAncla: null,
+    manga: null,
   };
+  await prepararManga(ctx, body);
   await carga(ctx, body);
+  if (ctx.manga) await terminarManga(ctx);
   // Cómo estaban los lotes del proceso (para anular la carga), en el primer ancla.
   if (ctx.primerAncla && ctx.rolesAntes.size) {
     await tx.eventoRegistro.update({ where: { id: ctx.primerAncla }, data: { rolesAntes: [...ctx.rolesAntes].map(([loteId, antes]) => ({ loteId, antes })) } });
+  }
+  // Por la Manga: de qué operación y qué pasos son de esta carga (para anularla).
+  if (ctx.primerAncla && ctx.manga) {
+    const ancla = await tx.eventoRegistro.findUnique({ where: { id: ctx.primerAncla }, select: { datos: true } });
+    await tx.eventoRegistro.update({
+      where: { id: ctx.primerAncla },
+      data: { datos: { ...(ancla.datos ?? {}), manga: { operacionId: ctx.manga.op.id, pasos: ctx.manga.pasos, abrio: Boolean(ctx.mangaAbrio) } } },
+    });
   }
   await revisarCierre(tx, proceso.id);
   return ctx;
@@ -1815,7 +1956,9 @@ const resumenCarga = (ctx) => ({
   etapa: ctx.etapa,
   grupoId: ctx.grupoId,
   dia: ctx.dia,
-  oracion: oracionEtapa(ctx),
+  oracion: ctx.manga ? `${oracionEtapa(ctx)}, en la Manga` : oracionEtapa(ctx),
+  // La operación de la Manga (si la carga pasó por ella).
+  operacion: ctx.manga ? { id: ctx.manga.op.id, tipo: ctx.manga.op.tipo, titulo: ctx.manga.op.titulo ?? tituloManga(ctx), estado: ctx.manga.estado ?? 'ABIERTA', abrio: Boolean(ctx.mangaAbrio) } : null,
   lineas: ctx.lineas.map((l) => ({ loteId: l.lote.id, lote: l.lote.nombre, cabezas: l.cabezas, texto: textoAncla(ctx.etapa, l.datos, l.cabezas) })),
   pasos: ctx.pasos,
   avisos: ctx.avisos,
@@ -1826,11 +1969,13 @@ const resumenCarga = (ctx) => ({
 // lotes), como quedan después de la carga. Avisa; no bloquea.
 async function avisosDeLaCarga(tx, ctx) {
   const ids = new Set(ctx.lineas.map((l) => l.lote.potreroId).filter(Boolean));
-  if (ctx.evento) {
-    const movs = await tx.movimiento.findMany({ where: { eventoId: ctx.evento.id }, select: { potreroOrigenId: true, potreroDestinoId: true } });
+  const evento = ctx.evento?.id ?? ctx.manga?.op.id;
+  if (evento) {
+    const movs = await tx.movimiento.findMany({ where: { eventoId: evento, ...(ctx.manga && { paso: { in: ctx.manga.pasos } }) }, select: { potreroOrigenId: true, potreroDestinoId: true } });
     for (const m of movs) for (const id of [m.potreroOrigenId, m.potreroDestinoId]) if (id) ids.add(id);
   }
-  return avisosDePotreros(tx, [...ids]);
+  // Las reglas de mezcla no valen dentro de la Manga (se controlan al salir).
+  return avisosDePotreros(tx, await sinMangas(tx, [...ids]));
 }
 
 // Los avisos por mezcla de esos potreros, con lo que hay hoy en cada uno.
@@ -1882,16 +2027,21 @@ export async function registrarEtapa(id, etapa, body, usuarioId) {
     const proceso = await procesoParaCargar(tx, id);
     return { proceso, resumen: resumenCarga(await cargar(tx, proceso, etapa, body, usuarioId)) };
   });
+  const operacion = resumen.operacion;
   return {
     grupoId: resumen.grupoId,
     oracion: resumen.oracion.replace(/^Vas a anotar/, 'Anotaste').replace(/^Vas a decidir/, 'Decidiste'),
     pasos: resumen.pasos,
+    // Por la Manga (operaciones, fase 5): la operación, para ir a sacarlas.
+    operacion: operacion && { id: operacion.id, tipo: operacion.tipo, titulo: operacion.titulo, estado: operacion.estado },
+    operacionAuditoria: operacion,
     ficha: await ficha(proceso.id),
     auditoria: {
       proceso: proceso.nombre,
       etapa,
       fecha: resumen.dia,
       grupoId: resumen.grupoId,
+      ...(operacion && { operacionId: operacion.id, porManga: true }),
       lineas: resumen.lineas.map((l) => ({ lote: l.lote, cabezas: l.cabezas, texto: l.texto })),
       pasos: resumen.pasos.map((p) => p.texto),
     },
@@ -1933,7 +2083,8 @@ export async function colgarDeProceso(db, tipo, registros) {
 const incluirFicha = {
   campo: { select: { id: true, sigla: true, nombre: true } },
   lotes: {
-    include: { lote: { include: { potrero: { select: { id: true, nombre: true } }, categoria: { select: { nombre: true } } } } },
+    // tipo: si el lote está en la Manga (operaciones, fase 5).
+    include: { lote: { include: { potrero: { select: { id: true, nombre: true, tipo: true } }, categoria: { select: { nombre: true } } } } },
     orderBy: { id: 'asc' },
   },
   registros: { include: { lote: { select: { id: true, nombre: true } } }, orderBy: [{ fecha: 'asc' }, { id: 'asc' }] },

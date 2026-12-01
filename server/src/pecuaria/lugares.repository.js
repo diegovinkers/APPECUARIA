@@ -128,26 +128,28 @@ export async function findPotrero(id) {
 // null si el campo no existe. Cada potrero trae su estancia (con la sigla),
 // su uso de suelo vigente y los cálculos de su última versión de stock (null
 // si nunca tuvo).
-export async function listPotreros(campoId) {
+// conManga (operaciones, fase 3): la Manga va primera de su estancia, solo si
+// tiene animales (el "+" y Anotar evento la ofrecen como origen).
+export async function listPotreros(campoId, { conManga = false } = {}) {
   const campo = await findCampo(campoId);
   if (!campo) return null;
-  return listarPotreros({ campoId: campo.id });
+  return listarPotreros({ campoId: campo.id }, { conManga });
 }
 
 // Los de todas las estancias del usuario ("Todas las estancias" arriba).
 // filtro: lo de alcance.js (filtroCampos); undefined = todas. En el orden de
 // las estancias y, dentro de cada una, el de la planilla.
-export function listPotrerosTodas(filtro) {
-  return listarPotreros(filtro ? { campo: filtro } : {});
+export function listPotrerosTodas(filtro, { conManga = false } = {}) {
+  return listarPotreros(filtro ? { campo: filtro } : {}, { conManga });
 }
 
-async function listarPotreros(where) {
+async function listarPotreros(where, { conManga = false } = {}) {
   // Los dados de baja (activo: false: un potrero que ya no se usa) no se
   // listan; su historial queda y se pueden reactivar por la API.
   const rows = await prisma.potrero.findMany({
-    // La Manga (tipo MANGA) no se lista: tiene su propio lugar en las pantallas
-    // (diseño 2026-11-30-operaciones §7.3, fase 4).
-    where: { ...where, activo: true, tipo: { not: 'MANGA' } },
+    // La Manga (tipo MANGA) no se lista, salvo con conManga: tiene su propio
+    // lugar en las pantallas (diseño 2026-11-30-operaciones §7.3).
+    where: { ...where, activo: true, ...(!conManga && { tipo: { not: 'MANGA' } }) },
     select: {
       ...potreroSelect,
       campo: { select: { id: true, sigla: true, nombre: true, orden: true, tipo: true } },
@@ -167,7 +169,7 @@ async function listarPotreros(where) {
               loteId: true,
               cabezas: true,
               pesoPromedioKg: true,
-              lote: { select: { nombre: true } },
+              lote: { select: { nombre: true, operacionId: true } },
               categoria: { select: { id: true, nombre: true, orden: true, sexo: true } },
             },
           },
@@ -179,7 +181,7 @@ async function listarPotreros(where) {
   const kgPorUg = await parametrosCarga();
   // El último pasto y los días con ganado o de descanso (pasto.service.js).
   const pastos = await pastoYDescanso(rows.map((r) => r.id));
-  return rows.map(({ usos, versionesStock, ...row }) => {
+  const lista = rows.map(({ usos, versionesStock, ...row }) => {
     const [uso] = usos;
     const [version] = versionesStock;
     const potrero = toPotrero(row);
@@ -193,6 +195,8 @@ async function listarPotreros(where) {
         sexo: l.categoria.sexo,
         cabezas: l.cabezas,
         pesoPromedioKg: l.pesoPromedioKg == null ? null : Number(l.pesoPromedioKg),
+        // En la Manga, la operación del lote (null en los potreros comunes).
+        operacionId: l.lote.operacionId,
         orden: l.categoria.orden,
       }))
       .sort((a, b) => a.orden - b.orden || a.lote.localeCompare(b.lote))
@@ -203,9 +207,12 @@ async function listarPotreros(where) {
       usoActual: uso ? { ...uso.usoSuelo, desde: uso.desde.toISOString().slice(0, 10) } : null,
       stock: version ? { fecha: version.fecha.toISOString().slice(0, 10), ...calcularPotrero({ ...potrero, lineas }, kgPorUg), lotes } : null,
       llevaPasto: llevaPasto(row),
-      ...pastos.get(row.id),
+      // La Manga no lleva pasto ni cuenta descanso.
+      ...(esManga(row) ? { pasto: null, descanso: null } : pastos.get(row.id)),
     };
   });
+  // La Manga, solo con animales.
+  return lista.filter((p) => !esManga(p) || (p.stock?.lotes ?? []).some((l) => l.cabezas > 0));
 }
 
 // null si el campo no existe.

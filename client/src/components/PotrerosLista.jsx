@@ -103,9 +103,11 @@ export function categoriasCortas(lotes = []) {
 export const pesoPromedio = (p) => (p.stock?.cabezas && p.stock.kilosCompletos && p.stock.kilos != null ? p.stock.kilos / p.stock.cabezas : null);
 
 // Un corral (feedlot) sin uso de suelo cargado se muestra como "Corral".
-const usoDe = (p) => p.usoActual ?? (p.tipo === 'CORRAL' ? { nombre: 'Corral', grupo: 'CORRAL' } : null);
-const grupoDe = (p) => (p.tipo === 'CORRAL' ? 'CORRAL' : (p.usoActual?.grupo ?? 'OTRO'));
-const incompleto = (p) => p.hectareasAConfirmar || (p.stock && !p.stock.kilosCompletos);
+// La Manga (operaciones, fase 4) va primera de su estancia, sin uso ni hectáreas.
+const esLaManga = (p) => p.tipo === 'MANGA';
+const usoDe = (p) => p.usoActual ?? (p.tipo === 'CORRAL' ? { nombre: 'Corral', grupo: 'CORRAL' } : esLaManga(p) ? { nombre: 'Manga', grupo: 'MANGA' } : null);
+const grupoDe = (p) => (p.tipo === 'CORRAL' ? 'CORRAL' : esLaManga(p) ? 'MANGA' : (p.usoActual?.grupo ?? 'OTRO'));
+const incompleto = (p) => !esLaManga(p) && (p.hectareasAConfirmar || (p.stock && !p.stock.kilosCompletos));
 
 // Ordena los potreros por una columna. "Potrero" sigue el orden de la planilla
 // (con "Todas las estancias", primero por estancia); en las demás, a igualdad,
@@ -210,9 +212,12 @@ export default function PotrerosLista({ potreros, todas = false }) {
     const deCategoria = (p) =>
       (p.stock?.lotes ?? []).filter((l) => !f.categoria || String(l.categoriaId) === f.categoria).reduce((s, l) => s + l.cabezas, 0);
     const cabezas = visibles.reduce((s, p) => s + deCategoria(p), 0);
-    const hectareas = visibles.reduce((s, p) => s + (p.hectareasAConfirmar ? 0 : (p.hectareas ?? 0)), 0);
+    // La Manga suma sus cabezas al Total, no a las hectáreas ni a la carga.
+    const enPotreros = visibles.filter((p) => !esLaManga(p));
+    const hectareas = enPotreros.reduce((s, p) => s + (p.hectareasAConfirmar ? 0 : (p.hectareas ?? 0)), 0);
     // La carga usa el área utilizable de cada potrero (si no tiene, sus hectáreas).
-    const haCarga = visibles.reduce((s, p) => s + (p.areaUtilizable ?? (p.hectareasAConfirmar ? 0 : (p.hectareas ?? 0))), 0);
+    const haCarga = enPotreros.reduce((s, p) => s + (p.areaUtilizable ?? (p.hectareasAConfirmar ? 0 : (p.hectareas ?? 0))), 0);
+    const cabezasCarga = enPotreros.reduce((s, p) => s + deCategoria(p), 0);
     // Peso promedio de lo filtrado: solo los lotes que tienen peso.
     let conPeso = 0;
     let kilos = 0;
@@ -222,7 +227,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
           conPeso += l.cabezas;
           kilos += l.cabezas * l.pesoPromedioKg;
         }
-    return { cabezas, hectareas, cabHa: haCarga > 0 ? cabezas / haCarga : null, peso: conPeso ? kilos / conPeso : null };
+    return { cabezas, hectareas, cabHa: haCarga > 0 ? cabezasCarga / haCarga : null, peso: conPeso ? kilos / conPeso : null };
   }, [visibles, f.categoria]);
   const nombreCategoria = categorias.find(([id]) => id === f.categoria)?.[1];
   // La barra de carga (cab/ha) se llena según el potrero más cargado de la estancia.
@@ -423,7 +428,9 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
       </td>
       {/* Hectáreas, también en el celular (pedido de Diego, 24/11): ahí sin decimales. */}
       <td className={`${celda} ${fondo} whitespace-nowrap text-right tabular-nums`} data-testid="celda-ha">
-        {p.hectareasAConfirmar ? (
+        {esLaManga(p) ? (
+          '—'
+        ) : p.hectareasAConfirmar ? (
           <span className="text-xs text-amber-800">
             <span className="hidden md:inline">a confirmar</span>
             <span className="md:hidden">?</span>

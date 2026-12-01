@@ -185,6 +185,42 @@ const unicos = (lista) => [...new Set(lista.filter((x) => x && x !== '—'))];
 // Una fila de la tabla: un movimiento suelto o un evento (múltiple, entre
 // campos, o su reversión) con sus pasos adentro.
 // registros: los eventos (pesada, vacuna...) de la lista, uno por lote.
+// Un entre campos, o la reversión de uno.
+const esTraslado = (evento) => evento.tipo === 'ENTRE_CAMPOS' || (evento.tipo === 'REVERSION' && evento.revierteATipo === 'ENTRE_CAMPOS');
+
+// La fila de un traslado: del primer origen al último destino, con las
+// cabezas del viaje (o, si no se ve el viaje, las del paso más grande).
+export function filaTraslado(pasos, evento, campoId) {
+  const viaje = pasos.find((m) => m.tipo?.clave === 'ENTRE_CAMPOS');
+  const primero = pasos[0];
+  const ultimo = pasos.at(-1);
+  const origen = lado(primero, 'origen', campoId);
+  const destino = lado(ultimo, 'destino', campoId);
+  const origenCorto = lado(primero, 'origen', campoId, true);
+  const destinoCorto = lado(ultimo, 'destino', campoId, true);
+  const cabezas = viaje?.cabezas ?? Math.max(...pasos.map((m) => m.cabezas));
+  return {
+    fecha: primero.fecha,
+    creadoEn: primero.creadoEn,
+    tipo: evento.tipo === 'REVERSION' ? 'Reversión · entre campos' : 'Entre campos',
+    categoria: unicos(pasos.map(categoriaDe)).join(', '),
+    cabezas,
+    signo: '',
+    peso: (viaje ?? primero).pesoPromedioKg ?? null,
+    origen: origen || '—',
+    destino: destino || '—',
+    origenCorto: origenCorto || '—',
+    destinoCorto: destinoCorto || '—',
+    usuario: primero.usuario ?? '',
+    revertido: Boolean(evento.revertido),
+    puedeRevertir: Boolean(evento.puedeRevertir),
+    nota: evento.nota,
+    guia: unicos(pasos.map((m) => m.guia)).join(', '),
+    venta: null,
+    donde: tramo(origenCorto, destinoCorto) || '—',
+  };
+}
+
 export function armarFilas(movimientos, campoId, registros = []) {
   const filas = [];
   const eventos = new Map();
@@ -231,6 +267,11 @@ export function armarFilas(movimientos, campoId, registros = []) {
       };
     }
     const pasos = [...f.pasos].sort((a, b) => a.id - b.id);
+    // Un entre campos (operaciones, fase 4) es un traslado: va en una fila, de
+    // donde salieron a donde llegaron, con las cabezas del viaje (los pasos
+    // por las Mangas, en el detalle).
+    const traslado = esTraslado(f.evento);
+    if (traslado) return { ...f, pasos, ...filaTraslado(pasos, f.evento, campoId) };
     const multiple = f.evento.tipo === 'MULTIPLE' || pasos.length > 1;
     return {
       ...f,
@@ -717,6 +758,13 @@ const fechaHora = (iso) => (iso ? new Date(iso).toLocaleString('es-UY', { dateSt
 // El detalle de una fila (25/11): todo lo que no entra en la tabla, grande y
 // a la vista. Abajo, revertir o anular con la palabra (y pide confirmación).
 // En el celular sube desde abajo; en la compu es una ventana al medio.
+// La operación de una fila (si no es de un solo paso): la del movimiento, la
+// de sus pasos o la de sus eventos.
+export function operacionDeFila(fila) {
+  const op = fila.m?.operacion ?? fila.pasos?.[0]?.operacion ?? fila.eventos?.[0]?.operacion ?? null;
+  return op && op.tipo !== 'SIMPLE' ? op : null;
+}
+
 export function Detalle({ fila, campoId, conRevertir, onRevertir, onAnular, onCerrar }) {
   useEffect(() => {
     const tecla = (e) => e.key === 'Escape' && onCerrar();
@@ -725,6 +773,8 @@ export function Detalle({ fila, campoId, conRevertir, onRevertir, onAnular, onCe
   }, [onCerrar]);
   const { m } = fila;
   const colorCabezas = fila.signo === '+' ? 'text-emerald-800' : fila.signo === '−' ? 'text-red-700' : '';
+  // La operación de varios pasos de la que es parte (operaciones, fase 4).
+  const operacion = operacionDeFila(fila);
   const accion = fila.eventos ? 'Anular' : 'Revertir';
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center lg:items-center">
@@ -772,6 +822,14 @@ export function Detalle({ fila, campoId, conRevertir, onRevertir, onAnular, onCe
             <Dato titulo="Venta">{fila.venta}</Dato>
             <Dato titulo="Guía">{fila.guia}</Dato>
             <Dato titulo="Nota">{fila.nota}</Dato>
+            <Dato titulo="Operación">
+              {operacion ? (
+                <Link to={`/pecuaria/operaciones/${operacion.id}`} className="text-campo-700 hover:underline" data-testid="link-operacion">
+                  Parte de la operación #{operacion.id}
+                  {operacion.titulo ? ` · ${operacion.titulo}` : ''}
+                </Link>
+              ) : null}
+            </Dato>
             <Dato titulo="Lo cargó">
               {fila.usuario ? `${fila.usuario}${fila.creadoEn ? ` · ${fechaHora(fila.creadoEn)}` : ''}` : null}
             </Dato>

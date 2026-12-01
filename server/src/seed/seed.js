@@ -14,6 +14,7 @@ import { normalizarTexto } from '../pecuaria/normalizar.js';
 import { deducirSexo } from '../pecuaria/sexo.js';
 import { ESTADOS_INICIALES, PLAZOS_INICIALES } from '../pecuaria/procesos.plazos.js';
 import { asegurarMangas } from '../pecuaria/manga.js';
+import { envolverLoYaCargado } from '../pecuaria/operaciones.migracion.js';
 
 export class SeedError extends Error {}
 
@@ -199,6 +200,8 @@ export async function runSeed(prisma, env = process.env, log = console.log) {
   // 6. Una Manga por estancia y granja (diseño 2026-11-30-operaciones §5.1).
   //    Nunca corta el arranque: un choque de nombre solo se avisa.
   await asegurarMangas(prisma, log);
+  // 7. Lo ya cargado pasa a operaciones cerradas (diseño 2026-11-30-operaciones §5.3).
+  await envolverLoYaCargado(prisma, log);
 
   const [modulos, totalPermisos, totalRoles, usuarios] = await Promise.all([
     prisma.modulo.count(),

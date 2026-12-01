@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { getLote, getPotrero, getProcesos, getTiposMovimiento, registrarEventoRegistro, vistaPreviaEventoRegistro } from '../../api/pecuaria';
+import { getLote, getManga, getPotrero, getProcesos, getTiposMovimiento, registrarEventoRegistro, vistaPreviaEventoRegistro } from '../../api/pecuaria';
+import { guardarPorManga, leerPorManga, llevaManga, operacionesAbiertas, rutaDespues, textoSigueAbierta } from '../../components/manga';
 import { EVENTOS_DE_PROCESO, NOMBRE_ETAPA, aplicaServicio, ofreceNuevoServicio, procesosParaEvento, textoSuelto } from '../../components/procesos';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
@@ -94,7 +95,8 @@ export default function EventoPage() {
   const tipo = tipos?.find((t) => t.id === tipoId) ?? null;
   const campoId = campoContexto ?? (estancia.todas ? (elegida?.id ?? null) : estancia.campoId);
   const campo = (estancia.campos ?? []).find((c) => c.id === campoId) ?? null;
-  const { potreros, errors: errorsPotreros } = usePotreros(campoContexto === undefined ? null : campoId);
+  // Con la Manga primera, si tiene animales (operaciones, fase 3).
+  const { potreros, errors: errorsPotreros } = usePotreros(campoContexto === undefined ? null : campoId, false, 'estancias', { conManga: true });
   const opciones = opcionesDe(tipo);
   const todos = useMemo(() => indexarLotes(potreros ?? []), [potreros]);
   const { lotes, omitidos } = useMemo(() => lotesDelTipo(todos, tipo), [todos, tipo]);
@@ -114,6 +116,29 @@ export default function EventoPage() {
         setEnProceso(new Set());
       });
   }, [campoId]);
+
+  // "¿Por la Manga o derecho?" (operaciones, fase 3): arranca con la última
+  // respuesta de este celular. `sumarA`: una operación abierta de la estancia.
+  const [porManga, setPorManga] = useState(() => leerPorManga() === 'manga');
+  const [sumarA, setSumarA] = useState('');
+  const [abiertasManga, setAbiertasManga] = useState([]);
+  useEffect(() => {
+    setAbiertasManga([]);
+    if (!campoId || !llevaManga(campo)) return;
+    getManga(campoId)
+      .then(({ data }) => setAbiertasManga(operacionesAbiertas(data)))
+      .catch(() => setAbiertasManga([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campoId, campo?.tipo]);
+  // Se pregunta si la estancia tiene Manga, el tipo se anota por lote, nada
+  // está ya en la Manga y no es parte de un proceso.
+  const ofreceManga =
+    llevaManga(campo) &&
+    (tipo?.niveles ?? []).includes('LOTE') &&
+    elegidos.length > 0 &&
+    !elegidos.some((l) => l.enManga || enProceso.has(l.loteId)) &&
+    !(ofreceServicio && empezar);
+  const vaPorManga = ofreceManga && porManga;
 
   // Los procesos donde este evento tiene sentido. Si hay, se pregunta primero.
   const opcionesProceso = useMemo(() => procesosParaEvento(tipo?.clave, abiertos ?? [], { loteId: contexto.lote }), [tipo, abiertos, contexto.lote]);
@@ -154,6 +179,7 @@ export default function EventoPage() {
   const cuerpo = () => ({
     ...cuerpoEvento({ tipo, sel, campoId, lotes, datosLote, comunes, fecha, nota }),
     ...(ofreceServicio && empezar && { empezarServicio: {} }),
+    ...(vaPorManga && { porManga: true, ...(sumarA && { operacionId: Number(sumarA) }) }),
   });
 
   async function seguir() {
@@ -202,6 +228,8 @@ export default function EventoPage() {
   function listo() {
     const aviso = hecho?.oracion;
     if (hecho?.proceso) navigate(`/pecuaria/procesos/${hecho.proceso.id}`, { state: { aviso } });
+    // Por la Manga (o un evento en la Manga): la ficha de la operación.
+    else if (hecho?.operacion && hecho.operacion.tipo !== 'SIMPLE') navigate(rutaDespues(hecho.operacion), { state: { aviso } });
     else if (contexto.potrero) navigate(`/pecuaria/potreros/${contexto.potrero}`, { state: { aviso } });
     else if (contexto.lote) navigate(`/pecuaria/lotes/${contexto.lote}`, { state: { aviso } });
     else navigate('/pecuaria/historial?ver=eventos', { state: { aviso } });
@@ -222,6 +250,7 @@ export default function EventoPage() {
         <p className="mt-1 text-suelo-700" data-testid="hecho">
           {hecho.oracion}.
         </p>
+        {textoSigueAbierta(hecho.operacion) && <p className="mt-1 text-sm text-suelo-600">{textoSigueAbierta(hecho.operacion)}</p>}
         <div className="mx-auto mt-6 grid max-w-sm gap-2">
           <button type="button" onClick={otroIgual} className="min-h-11 rounded-md bg-boton px-4 font-semibold text-white hover:bg-boton-hover">
             Hacer otro igual
@@ -360,8 +389,57 @@ export default function EventoPage() {
         </label>
       )}
 
+      {paso === 2 && ofreceManga && (
+        <ElegirManga
+          porManga={porManga}
+          onPorManga={(v) => {
+            setPorManga(v);
+            guardarPorManga(v ? 'manga' : 'derecho');
+          }}
+          abiertas={abiertasManga}
+          sumarA={sumarA}
+          onSumarA={setSumarA}
+        />
+      )}
+
       {paso === 3 && previa && <PasoRevisar previa={previa} />}
     </Camino>
+  );
+}
+
+// "¿Por la Manga o derecho?" en un evento: por la Manga, los lotes elegidos
+// van enteros a la Manga y el evento se anota ahí (una operación, dos pasos).
+function ElegirManga({ porManga, onPorManga, abiertas, sumarA, onSumarA }) {
+  const boton = (activo) =>
+    `flex-1 rounded-md px-3 py-2 text-sm font-semibold ${activo ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'}`;
+  return (
+    <section aria-label="Por la Manga o derecho" data-testid="elegir-manga" className="mt-4 space-y-2 rounded-lg border border-suelo-200 p-3">
+      <p className="text-sm font-medium">¿Por la Manga o derecho?</p>
+      <div className="flex gap-1 rounded-lg bg-suelo-200/70 p-1">
+        <button type="button" aria-pressed={!porManga} onClick={() => onPorManga(false)} className={boton(!porManga)}>
+          Derecho
+        </button>
+        <button type="button" aria-pressed={porManga} onClick={() => onPorManga(true)} className={boton(porManga)}>
+          Por la Manga
+        </button>
+      </div>
+      <p className="text-xs text-suelo-500">
+        {porManga ? 'Primero van enteros a la Manga y ahí se anota. Después los sacás desde la operación.' : 'Se anota donde están, como siempre.'}
+      </p>
+      {porManga && abiertas.length > 0 && (
+        <label className={etiqueta}>
+          Operación
+          <select value={sumarA} onChange={(e) => onSumarA(e.target.value)} className={`${inputClass} mt-1`} aria-label="Operación">
+            <option value="">Operación nueva</option>
+            {abiertas.map((o) => (
+              <option key={o.id} value={o.id}>
+                Sumar a la #{o.id} · {o.titulo} ({o.texto})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </section>
   );
 }
 

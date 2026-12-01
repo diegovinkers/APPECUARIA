@@ -73,6 +73,19 @@ describe('nuevo proceso', () => {
     expect(opciones).toEqual(['Entore con toros', 'IATF', 'Transferencia de embriones']);
   });
 
+  it('desde el "+" → Procesos, arranca con la modalidad elegida (?modalidad=)', async () => {
+    act(() =>
+      root.render(
+        <MemoryRouter initialEntries={['/pecuaria/procesos/nuevo?modalidad=TE']}>
+          <NuevoProcesoPage />
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => {});
+    const marcada = [...contenedor.querySelectorAll('section[aria-label="Qué"] button')].find((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(marcada.querySelector('span').textContent).toBe('Transferencia de embriones');
+  });
+
   it('las vacías para volver a servir, primero y marcadas', async () => {
     await montar();
     await click(boton('Seguir'));

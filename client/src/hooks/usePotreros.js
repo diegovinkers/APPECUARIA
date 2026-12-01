@@ -17,7 +17,8 @@ export const porEstanciaYPlanilla = (a, b) =>
 // usuario en el grupo ('estancias': "Todas las estancias"; 'feedlots':
 // "Todos los feedlots"). Al cambiar, lo anterior se borra enseguida
 // (que no quede la tabla de otra estancia mientras carga).
-export default function usePotreros(campoId, todas = false, grupo = 'estancias') {
+// conManga: la Manga primera, si tiene animales (el "+" y Anotar evento).
+export default function usePotreros(campoId, todas = false, grupo = 'estancias', { conManga = false } = {}) {
   const [potreros, setPotreros] = useState(null);
   const [errors, setErrors] = useState([]);
 
@@ -26,7 +27,7 @@ export default function usePotreros(campoId, todas = false, grupo = 'estancias')
     setErrors([]);
     if (!campoId && !todas) return undefined;
     let vigente = true;
-    (todas ? getPotrerosTodas(grupo) : getPotreros(campoId))
+    (todas ? getPotrerosTodas(grupo, { conManga }) : getPotreros(campoId, { conManga }))
       .then(({ data }) => {
         if (vigente) setPotreros([...data].sort(porEstanciaYPlanilla));
       })
@@ -34,7 +35,7 @@ export default function usePotreros(campoId, todas = false, grupo = 'estancias')
     return () => {
       vigente = false;
     };
-  }, [campoId, todas, grupo]);
+  }, [campoId, todas, grupo, conManga]);
 
   return { potreros, errors };
 }

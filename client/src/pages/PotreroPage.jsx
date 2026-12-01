@@ -95,17 +95,22 @@ export default function PotreroPage() {
   const { stock } = potrero;
   // Un corral (feedlot) no se mide por hectárea: tiene metros de comedero.
   const esCorral = potrero.tipo === 'CORRAL';
+  // La Manga (operaciones, fase 4): sin uso, hectáreas, pasto ni lluvia, y su
+  // stock no se corrige a mano (para eso, las salidas rápidas de la operación).
+  const esLaManga = potrero.tipo === 'MANGA';
   // Las acciones que se usan poco van en el menú "⋯" (24/11).
-  const acciones = [
-    // Pasto (26/11): la recorrida, con este potrero primero.
-    puedo('pecuaria:CREAR') && potrero.llevaPasto && ['pasto', 'Anotar pasto'],
-    // Lluvia (30/11): para toda la estancia, con este potrero primero.
-    puedo('pecuaria:CREAR') && potrero.lluvia && ['lluvia', 'Anotar lluvia'],
-    puedo('pecuaria:CREAR') && ['stock', 'Editar stock'],
-    puedo('pecuaria:CREAR') && !esCorral && ['uso', 'Cambiar uso de suelo'],
-    puedo('pecuaria:EDITAR') && esCorral && ['comedero', potrero.metrosComedero == null ? 'Cargar metros de comedero' : 'Corregir metros de comedero'],
-    puedo('pecuaria:EDITAR') && !esCorral && ['hectareas', potrero.hectareasAConfirmar ? 'Cargar hectáreas' : 'Corregir hectáreas'],
-  ].filter(Boolean);
+  const acciones = esLaManga
+    ? []
+    : [
+        // Pasto (26/11): la recorrida, con este potrero primero.
+        puedo('pecuaria:CREAR') && potrero.llevaPasto && ['pasto', 'Anotar pasto'],
+        // Lluvia (30/11): para toda la estancia, con este potrero primero.
+        puedo('pecuaria:CREAR') && potrero.lluvia && ['lluvia', 'Anotar lluvia'],
+        puedo('pecuaria:CREAR') && ['stock', 'Editar stock'],
+        puedo('pecuaria:CREAR') && !esCorral && ['uso', 'Cambiar uso de suelo'],
+        puedo('pecuaria:EDITAR') && esCorral && ['comedero', potrero.metrosComedero == null ? 'Cargar metros de comedero' : 'Corregir metros de comedero'],
+        puedo('pecuaria:EDITAR') && !esCorral && ['hectareas', potrero.hectareasAConfirmar ? 'Cargar hectáreas' : 'Corregir hectáreas'],
+      ].filter(Boolean);
   // Lo que ya está en la fila de la tabla de Potreros (cabezas, cab/ha,
   // kg/ha) no se repite arriba: lo dice la primera fila de "Movimientos"
   // (pedido del jefe, 24/11: la ficha muestra cómo fue cambiando el potrero).
@@ -122,7 +127,16 @@ export default function PotreroPage() {
         {esCorral && <span className="text-sm font-medium text-amber-800">corral</span>}
         <span className="text-sm font-normal text-suelo-500">{potrero.campo.nombre}</span>
       </h1>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-suelo-600">
+      {esLaManga && (
+        <p className="mt-1 text-sm text-suelo-600" data-testid="ficha-manga">
+          Por donde pasan los animales. Cada lote es de una operación: se sacan desde{' '}
+          <Link to="/pecuaria/operaciones" className="text-campo-600 hover:underline">
+            Operaciones
+          </Link>
+          .
+        </p>
+      )}
+      <div className={`mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-suelo-600 ${esLaManga ? 'hidden' : ''}`}>
         {!esCorral && <UsoBadge uso={potrero.usoActual} />}
         {!esCorral && potrero.usoActual && <span className="text-xs text-suelo-500">desde {formatFecha(potrero.usoActual.desde)}</span>}
         {esCorral ? (

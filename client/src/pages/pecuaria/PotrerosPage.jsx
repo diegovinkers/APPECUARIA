@@ -17,7 +17,8 @@ import { PantallaTabla, SinEstancia } from './comun';
 // de encierre, peso de hoy, ganancia diaria y cm de comedero, sin hectáreas.
 export default function PotrerosPage() {
   const { campoId, todas, grupo, esFeedlot } = useEstancia();
-  const { potreros, errors } = usePotreros(campoId, todas, grupo);
+  // Con la Manga primera de cada estancia, si tiene animales (operaciones, fase 4).
+  const { potreros, errors } = usePotreros(campoId, todas, grupo, { conManga: !esFeedlot });
 
   return (
     <PantallaTabla>

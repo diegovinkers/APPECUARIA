@@ -14,6 +14,12 @@ import {
   getParametros,
   getPotrero,
   getManga,
+  postSacarDeLaManga,
+  postSalidaRapida,
+  getOperaciones,
+  getOperacion,
+  postRevertirOperacion,
+  postAnularUltimoPaso,
   getMangas,
   getResumen,
   getResumenTodas,
@@ -102,6 +108,8 @@ import {
   parametroSchema,
   parametrosSchema,
   stockSchema,
+  sacarSchema,
+  salidaRapidaSchema,
   usoSchema,
   configuracionProcesosSchema,
   toroSchema,
@@ -125,6 +133,7 @@ import {
   alcanceOrigenQuery,
   alcanceImportacion,
   alcanceMovimiento,
+  alcanceOperacion,
   alcanceSubirPlanilla,
   soloTodas,
   alcanceRecorridaPasto,
@@ -226,6 +235,13 @@ router.get('/campos/:campoId/movimientos', ver, alcance('campo', 'campoId'), get
 // La vista previa no guarda nada, pero solo tiene sentido para quien registra.
 router.post('/movimientos/vista-previa', registrar, validateBody(movimientoSchema), alcanceMovimiento, postVistaPreviaMovimiento);
 router.post('/movimientos', registrar, validateBody(movimientoSchema), alcanceMovimiento, postMovimiento);
+// Operaciones (diseño 2026-11-30-operaciones §6.10).
+router.get('/operaciones', ver, getOperaciones);
+router.get('/operaciones/:id', ver, alcanceOperacion, getOperacion);
+router.post('/operaciones/:id/sacar', registrar, alcanceOperacion, validateBody(sacarSchema), postSacarDeLaManga);
+router.post('/operaciones/:id/salidas-rapidas', registrar, alcanceOperacion, validateBody(salidaRapidaSchema), postSalidaRapida);
+router.post('/operaciones/:id/revertir', revertir, alcanceOperacion, postRevertirOperacion);
+router.post('/operaciones/:id/anular-ultimo', revertir, alcanceOperacion, postAnularUltimoPaso);
 router.post('/movimientos/:id/revertir', revertir, alcance('movimiento'), postRevertirMovimiento);
 // Paso 5 del rediseño: mover entre campos (el destino puede ser una estancia
 // que el usuario no tiene) y movimiento múltiple. Los dos quedan como un

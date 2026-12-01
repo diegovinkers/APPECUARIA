@@ -10,11 +10,13 @@
 // el peso de salida se calcula el valor de la venta (calculos.js: valorVenta).
 import { prisma } from '../db.js';
 import { badRequest } from '../errors.js';
-import { MANGA_TODAVIA_NO, esManga } from './manga.js';
+import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, mangaDe } from './manga.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { crearLote, crearVersion, fotoActual, nombreOcupado } from './lotes.js';
-import { aItems, incluir } from './movimientos.service.js';
+import { aItems, avisoManga, cabezasDeLaOperacion, datosOperacion, incluir } from './movimientos.service.js';
+import { enOperacion } from './operaciones.service.js';
+import { nombreEntrada } from './operaciones.js';
 import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -129,6 +131,7 @@ async function planSalida(db, tipo, body) {
     campoId: lote.campoId,
     potrero,
     foto,
+    operacionDelLote: lote.operacionId,
     ...extra,
     nota: body.nota ?? null,
     cierraLote: m === n,
@@ -147,12 +150,20 @@ async function planSalida(db, tipo, body) {
 
 // --- Entradas ---
 
-async function planEntrada(db, tipo, body) {
-  if (!body.potreroId) throw badRequest('Elegí el potrero al que entran los animales');
+async function planEntrada(db, tipo, body, manga) {
+  if (!body.potreroId && !(body.porManga && body.campoId)) throw badRequest('Elegí el potrero al que entran los animales');
   if (!body.lineas?.length) throw badRequest('Escribí cuántos animales entran');
-  const potrero = await db.potrero.findUnique({ where: { id: body.potreroId }, select: potreroSelect });
+  // Por la Manga: entran a la Manga de la estancia (diseño 2026-11-30-operaciones §6.2).
+  const potrero = body.porManga
+    ? await mangaDe(db, body.campoId)
+    : await db.potrero.findUnique({ where: { id: body.potreroId }, select: potreroSelect });
   if (!potrero) throw badRequest('El potrero elegido no existe');
-  if (esManga(potrero)) throw badRequest(MANGA_TODAVIA_NO);
+  if (esManga(potrero) && !manga?.porManga) throw badRequest(MANGA_SIN_OPERACION);
+  for (const l of body.lineas) {
+    if (!l.loteId || !esManga(potrero)) continue;
+    const ld = await db.lote.findUnique({ where: { id: l.loteId }, select: { operacionId: true } });
+    if (ld && ld.operacionId !== (manga?.operacionId ?? null)) throw badRequest(`Ese lote de la Manga es de otra operación (#${ld.operacionId})`);
+  }
   const foto = await fotoActual(db, potrero.id);
   const dia = fechaValida(body.fecha, potrero, foto);
   const extra = await datosDelTipo(db, tipo, body, potrero.campoId);
@@ -214,9 +225,10 @@ async function planEntrada(db, tipo, body) {
   return { tipo, dia, campoId: potrero.campoId, potrero, foto, ...extra, madres, nota: body.nota ?? null, pasos };
 }
 
-async function planificar(db, body) {
+// manga: { operacionId, porManga } de la operación del paso (null: ninguna).
+async function planificar(db, body, manga = null) {
   const tipo = await tipoValido(db, body.tipoId);
-  return tipo.efecto === 'SALE' ? planSalida(db, tipo, body) : planEntrada(db, tipo, body);
+  return tipo.efecto === 'SALE' ? planSalida(db, tipo, body) : planEntrada(db, tipo, body, manga);
 }
 
 // --- Vista previa y registro ---
@@ -234,7 +246,9 @@ const calc = (potrero, lineas, kg) =>
 const sinMarcas = (lineas) => lineas.map(({ orden, nuevo, ...l }) => l);
 
 export async function vistaPrevia(body) {
-  const plan = await planificar(prisma, body);
+  const manga = body.porManga || body.operacionId ? { operacionId: body.operacionId ?? null, porManga: true } : null;
+  const plan = await planificar(prisma, body, manga);
+  const aviso = body.porManga ? await avisoManga(plan.campoId, body.operacionId ?? null) : null;
   const kg = await parametrosCarga();
   const final = plan.pasos.at(-1).lineas;
   return {
@@ -247,6 +261,7 @@ export async function vistaPrevia(body) {
     lineas: sinMarcas(final),
     // Una venta con precio: lo que vale (null si no hay precio).
     valorVentaUsd: plan.tipo.efecto === 'SALE' ? valorVenta(plan.pasos[0]) : null,
+    avisos: aviso ? [aviso] : [],
   };
 }
 
@@ -256,8 +271,16 @@ const textoCausa = (c) => (c ? `${c.codigo} ${c.nombre}` : undefined);
 // abierta (la usan registrar y los procesos: la venta de las vacías, los
 // nacimientos de la parición). extra: { eventoId, procesoId, registroId }.
 // Devuelve { plan, ids } (los movimientos creados).
-export async function aplicarEntradaSalida(tx, body, usuarioId, { eventoId = null, procesoId = null, registroId = null } = {}) {
-  const plan = await planificar(tx, body);
+export async function aplicarEntradaSalida(
+  tx,
+  body,
+  usuarioId,
+  { eventoId = null, procesoId = null, registroId = null, paso = null, porManga = false } = {},
+) {
+  const plan = await planificar(tx, body, eventoId ? { operacionId: eventoId, porManga } : null);
+  if (esManga(plan.potrero) && plan.operacionDelLote != null && plan.operacionDelLote !== eventoId) {
+    throw badRequest(fueraDeSuOperacion(plan.operacionDelLote));
+  }
   const fecha = aFecha(plan.dia);
   const sale = plan.tipo.efecto === 'SALE';
   const comun = {
@@ -273,6 +296,7 @@ export async function aplicarEntradaSalida(tx, body, usuarioId, { eventoId = nul
     eventoId,
     procesoId,
     registroId,
+    paso,
     usuarioId,
   };
   const version = { fecha, origen: 'MOVIMIENTO', usuarioId, nota: plan.nota };
@@ -294,12 +318,47 @@ export async function aplicarEntradaSalida(tx, body, usuarioId, { eventoId = nul
     const m = await tx.movimiento.create({ data: { ...comun, ...lado, cabezas: paso.cabezas, pesoPromedioKg: paso.pesoPromedioKg, ...venta } });
     ids.push(m.id);
   }
-  if (sale && plan.cierraLote) await tx.lote.update({ where: { id: plan.pasos[0].lote.id }, data: { activo: false } });
+  if (sale && plan.cierraLote) await tx.lote.update({ where: { id: plan.pasos[0].lote.id }, data: { activo: false, operacionId: null } });
+  // Lo que entra a la Manga es de la operación del paso.
+  if (!sale && esManga(plan.potrero)) {
+    await tx.lote.updateMany({ where: { id: { in: plan.pasos.map((p) => p.lote.id) } }, data: { operacionId: eventoId } });
+  }
   return { plan, ids };
 }
 
+// La estancia de una entrada (la del potrero) o de una salida (la del lote).
+async function campoDe(db, body) {
+  if (body.loteId) return (await db.lote.findUnique({ where: { id: body.loteId }, select: { campoId: true } }))?.campoId ?? null;
+  if (body.potreroId) return (await db.potrero.findUnique({ where: { id: body.potreroId }, select: { campoId: true } }))?.campoId ?? null;
+  return body.campoId ?? null;
+}
+
+// Una entrada o una salida es un paso de una operación (diseño
+// 2026-11-30-operaciones §6.1): derecho, una SIMPLE de un paso, cerrada.
 export async function registrar(body, usuarioId) {
-  const { plan, ids } = await prisma.$transaction((tx) => aplicarEntradaSalida(tx, body, usuarioId), { timeout: 30_000, maxWait: 10_000 });
+  const { plan, ids, operacion, numero } = await prisma.$transaction(
+    async (tx) => {
+      const campoId = await campoDe(tx, body);
+      // Sin estancia, que la planificación diga qué falta (el lote o el potrero).
+      if (campoId == null) await planificar(tx, body);
+      const lote = body.loteId ? await tx.lote.findUnique({ where: { id: body.loteId }, select: { operacionId: true, potrero: { select: { tipo: true } } } }) : null;
+      const opciones = {
+        campoId,
+        fecha: aFecha(body.fecha ?? hoyISO()),
+        usuarioId,
+        nota: body.nota ?? null,
+        operacionId: body.operacionId ?? null,
+        porManga: Boolean(body.porManga),
+        loteEnManga: lote && esManga(lote.potrero) ? lote : null,
+      };
+      return enOperacion(tx, opciones, async ({ operacion, paso }) => {
+        const r = await aplicarEntradaSalida(tx, body, usuarioId, { eventoId: operacion.id, paso, porManga: operacion.porManga });
+        const entra = r.plan.tipo.efecto !== 'SALE';
+        return { ...r, numero: paso, paso: { clase: entra ? 'ENTRADA' : 'SALIDA', nombre: entra ? nombreEntrada(r.plan.tipo) : r.plan.tipo.nombre } };
+      });
+    },
+    { timeout: 30_000, maxWait: 10_000 },
+  );
 
   const movimientos = await aItems(prisma, await prisma.movimiento.findMany({ where: { id: { in: ids } }, include: incluir, orderBy: { id: 'asc' } }));
   const sale = plan.tipo.efecto === 'SALE';
@@ -319,7 +378,15 @@ export async function registrar(body, usuarioId) {
       ...(plan.campoOtro && { campoOtro: plan.campoOtro.sigla }),
       ...(plan.madres && { loteMadres: plan.madres.nombre }),
       ...(plan.nota && { nota: plan.nota }),
+      operacionId: operacion.id,
+      paso: numero,
     },
   }));
-  return { movimientos, potrero: await detallePotrero(plan.potrero.id), auditorias };
+  return {
+    movimientos,
+    operacion: { ...datosOperacion(operacion), cabezasEnManga: await cabezasDeLaOperacion(operacion) },
+    potrero: await detallePotrero(plan.potrero.id),
+    auditorias,
+    operacionAuditoria: operacion,
+  };
 }

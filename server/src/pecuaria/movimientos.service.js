@@ -22,8 +22,12 @@ import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
 import { listPotrerosTodas } from './lugares.repository.js';
 import { avisosDeMezcla } from './mezcla.js';
+import { mezclaDeProcesoAlLlegar } from './procesos.mezcla.js';
 import { anularPastoDeMovimientos, guardarPastoMovimiento, pastoDelMovimiento, textoPastoMovimiento } from './pasto.service.js';
-import { MANGA_TODAVIA_NO, esManga } from './manga.js';
+import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
+import { stockManga } from './manga.service.js';
+import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, lotesEnManga, revertirOperacionEn, siguientePaso } from './operaciones.service.js';
+import { EN_LA_MANGA, nombreViaje, textoAvisoManga } from './operaciones.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const potreroSelect = { id: true, nombre: true, campoId: true, tipo: true, hectareas: true, hectareasAConfirmar: true, areaUtilizable: true };
@@ -38,7 +42,10 @@ async function categoriaActiva(db, id) {
 // entreCampos: el destino es de otra estancia (paso 5 del rediseño). Solo se
 // puede formar un lote nuevo o llevar el lote entero: el que registra puede no
 // ver la estancia de destino, así que no se suma a un lote de allá.
-async function planificar(db, body, { entreCampos = false } = {}) {
+// manga: { operacionId, porManga } de la operación del paso (null: ninguna).
+// aplicando: es un paso de verdad (no una vista previa): un lote de la Manga
+// solo sale con su operación.
+async function planificar(db, body, { entreCampos = false, manga = null, aplicando = false } = {}) {
   const { loteOrigenId, cabezas: m, destinoPotreroId, modo } = body;
 
   const lote = await db.lote.findUnique({
@@ -48,6 +55,9 @@ async function planificar(db, body, { entreCampos = false } = {}) {
   if (!lote) throw badRequest('El lote de origen no existe');
   if (!lote.activo) throw badRequest(`El lote ${lote.nombre} está cerrado: no tiene animales`);
   const origen = lote.potrero;
+  if (aplicando && esManga(origen) && lote.operacionId != null && lote.operacionId !== (manga?.operacionId ?? null)) {
+    throw badRequest(fueraDeSuOperacion(lote.operacionId));
+  }
   const fotoOrigen = await fotoActual(db, origen.id);
   const lineaO = fotoOrigen.lineas.find((l) => l.loteId === lote.id);
   if (!lineaO) throw badRequest(`El lote ${lote.nombre} no tiene animales cargados`);
@@ -56,7 +66,12 @@ async function planificar(db, body, { entreCampos = false } = {}) {
 
   const destino = await db.potrero.findUnique({ where: { id: destinoPotreroId }, select: potreroSelect });
   if (!destino) throw badRequest('El potrero de destino no existe');
-  if (esManga(destino)) throw badRequest(MANGA_TODAVIA_NO);
+  if (esManga(destino) && !manga?.porManga) throw badRequest(MANGA_SIN_OPERACION);
+  // Al salir de la Manga, los estados de un proceso no se mezclan (R1/R4).
+  if (esManga(origen) && !esManga(destino) && destino.id !== origen.id) {
+    const mezcla = await mezclaDeProcesoAlLlegar(db, lote.id, destino.id);
+    if (mezcla) throw badRequest(mezcla);
+  }
   if (entreCampos) {
     if (destino.campoId === origen.campoId) {
       throw badRequest('El destino tiene que ser de otro campo: para moverlos dentro del mismo, usá "Mover entre potreros"');
@@ -129,6 +144,11 @@ async function planificar(db, body, { entreCampos = false } = {}) {
     if (body.loteDestinoId === lote.id) throw badRequest('No se puede sumar un lote a sí mismo');
     const d = lineasDestino.find((l) => l.loteId === body.loteDestinoId);
     if (!d) throw badRequest('El lote elegido no está en el potrero de destino');
+    // En la Manga, cada lote es de una sola operación: no se mezclan.
+    if (esManga(destino)) {
+      const ld = await db.lote.findUnique({ where: { id: d.loteId }, select: { operacionId: true } });
+      if (ld.operacionId !== (manga?.operacionId ?? null)) throw badRequest(`Ese lote de la Manga es de otra operación (#${ld.operacionId})`);
+    }
     categoriaDestino = { id: d.categoriaId, nombre: d.categoria };
     loteDestino = { id: d.loteId, nombre: d.lote };
     d.pesoPromedioKg = d.pesoPromedioKg != null && pm != null ? r2((d.cabezas * d.pesoPromedioKg + m * pm) / (d.cabezas + m)) : null;
@@ -147,7 +167,8 @@ async function planificar(db, body, { entreCampos = false } = {}) {
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else if (modo === 'NUEVO' && body.mismoLote) {
     if (m === n) throw badRequest(`Van todas sus cabezas (${n}): mové el lote entero`);
-    if (mismoPotrero) throw badRequest('Para que siga siendo el mismo lote, la parte tiene que ir a otro potrero');
+    // En la Manga se aparta: la parte queda ahí, en la misma operación.
+    if (mismoPotrero && !esManga(destino)) throw badRequest('Para que siga siendo el mismo lote, la parte tiene que ir a otro potrero');
     const raizId = lote.raizId ?? lote.id;
     const raiz = lote.raizId ? await db.lote.findUnique({ where: { id: raizId }, select: { nombre: true } }) : lote;
     categoriaDestino = { id: lote.categoriaId, nombre: lote.categoria.nombre };
@@ -254,7 +275,12 @@ async function avisosDeMezclaMover(db, plan) {
 }
 
 export async function vistaPrevia(body) {
-  const plan = await planificar(prisma, body);
+  const lote = await prisma.lote.findUnique({ where: { id: body.loteOrigenId }, select: { campoId: true, operacionId: true, potrero: { select: { tipo: true } } } });
+  const deLaManga = lote && esManga(lote.potrero) ? lote.operacionId : null;
+  const operacionId = body.operacionId ?? deLaManga ?? null;
+  const manga = body.porManga || operacionId ? { operacionId, porManga: true } : null;
+  const plan = await planificar(prisma, await cuerpoPorManga(prisma, body), { manga });
+  const aviso = body.porManga && lote ? await avisoManga(lote.campoId, operacionId) : null;
   const kg = await parametrosCarga();
   const lado = (potrero, foto, lineas) => ({
     potreroId: potrero.id,
@@ -272,7 +298,7 @@ export async function vistaPrevia(body) {
     loteMadres: plan.madres?.nombre ?? null,
     origen: lado(plan.origen, plan.fotoOrigen, plan.lineasOrigen),
     destino: plan.mismoPotrero ? null : lado(plan.destino, plan.fotoDestino, plan.lineasDestino),
-    avisos: [...(await avisosDeProceso(prisma, plan, body)), ...(await avisosDeMezclaMover(prisma, plan))],
+    avisos: [...(aviso ? [aviso] : []), ...(await avisosDeProceso(prisma, plan, body)), ...(esManga(plan.destino) ? [] : await avisosDeMezclaMover(prisma, plan))],
     // Pasto (opcional): { salida?: 'Bajo en P1', entrada?: 'Alto en P2' } o null.
     pasto: textoPastoMovimiento(await pastoDelMovimiento(prisma, plan, body)) ?? null,
   };
@@ -280,8 +306,13 @@ export async function vistaPrevia(body) {
 
 // Planifica y guarda un movimiento dentro de una transacción ya abierta. Lo
 // usan mover, mover entre campos y cada paso de un movimiento múltiple.
-export async function aplicar(tx, body, usuarioId, { entreCampos = false, eventoId = null, procesoId = null, registroId = null } = {}) {
-  const plan = await planificar(tx, body, { entreCampos });
+export async function aplicar(
+  tx,
+  body,
+  usuarioId,
+  { entreCampos = false, eventoId = null, procesoId = null, registroId = null, paso = null, porManga = false } = {},
+) {
+  const plan = await planificar(tx, body, { entreCampos, manga: eventoId ? { operacionId: eventoId, porManga } : null, aplicando: true });
   const { lote, origen, destino, dia } = plan;
   const fecha = aFecha(dia);
   plan.pasto = await pastoDelMovimiento(tx, plan, body);
@@ -348,13 +379,31 @@ export async function aplicar(tx, body, usuarioId, { entreCampos = false, evento
       // Procesos: el proceso y el ancla de la etapa de la que cuelga.
       procesoId,
       registroId,
+      paso,
       versionOrigenId: vOrigen.id,
       versionDestinoId: vDestino.id,
       usuarioId,
     },
   });
+  plan.tipoNombre = tipo.nombre;
+  await marcarOperacionDeLotes(tx, plan, eventoId);
   await guardarPastoMovimiento(tx, plan.pasto, plan.movimiento, usuarioId);
   return plan;
+}
+
+// En la Manga, cada lote es de una operación (lote.operacionId): el que queda
+// en una Manga es de la operación del paso; el que sale de ella (o se cierra)
+// ya no es de ninguna.
+async function marcarOperacionDeLotes(tx, plan, eventoId) {
+  const { lote, destino, loteDestino } = plan;
+  if (loteDestino.id != null) {
+    const operacionId = esManga(destino) ? eventoId : null;
+    await tx.lote.update({ where: { id: loteDestino.id }, data: { operacionId } });
+  }
+  const quedo = plan.lineasOrigen.some((l) => l.loteId === lote.id);
+  if (loteDestino.id !== lote.id && !quedo && lote.operacionId != null) {
+    await tx.lote.update({ where: { id: lote.id }, data: { operacionId: null } });
+  }
 }
 
 // Feedlot: cuando un lote llega a un corral, su entrada (fecha y peso) queda
@@ -376,7 +425,7 @@ async function entradaAlCorral(tx, plan, { entreCampos }) {
 }
 
 // Lo que se audita de un paso.
-const auditoriaPaso = (plan) => ({
+export const auditoriaPaso = (plan) => ({
   fecha: plan.dia,
   cabezas: plan.cabezas,
   pesoPromedioKg: plan.pesoPromedioKg,
@@ -390,8 +439,30 @@ const auditoriaPaso = (plan) => ({
   ...(plan.nota && { nota: plan.nota }),
 });
 
+// Un movimiento es un paso de una operación (diseño 2026-11-30-operaciones
+// §6.1): derecho, una operación SIMPLE de un paso, ya cerrada.
 export async function registrar(body, usuarioId) {
-  const plan = await prisma.$transaction((tx) => aplicar(tx, body, usuarioId), { timeout: 30_000, maxWait: 10_000 });
+  const { plan, operacion } = await prisma.$transaction(
+    async (tx) => {
+      const lote = await tx.lote.findUnique({ where: { id: body.loteOrigenId }, select: { campoId: true, operacionId: true, potrero: { select: { tipo: true } } } });
+      if (!lote) throw badRequest('El lote de origen no existe');
+      const cuerpo = await cuerpoPorManga(tx, body);
+      const opciones = {
+        campoId: lote.campoId,
+        fecha: aFecha(body.fecha ?? hoyISO()),
+        usuarioId,
+        nota: body.nota ?? null,
+        operacionId: body.operacionId ?? null,
+        porManga: Boolean(body.porManga),
+        loteEnManga: esManga(lote.potrero) ? lote : null,
+      };
+      return enOperacion(tx, opciones, async ({ operacion, paso }) => {
+        const plan = await aplicar(tx, cuerpo, usuarioId, { eventoId: operacion.id, paso, porManga: operacion.porManga });
+        return { plan, paso: clasePaso(plan) };
+      });
+    },
+    { timeout: 30_000, maxWait: 10_000 },
+  );
   const movimiento = {
     id: plan.movimiento.id,
     fecha: plan.dia,
@@ -406,14 +477,59 @@ export async function registrar(body, usuarioId) {
     categoriaDestino: plan.categoriaDestino.nombre,
     tipo: plan.madres ? 'DESTETE' : null,
     loteMadres: plan.madres?.nombre ?? null,
+    // Para seguir con el paso siguiente (operaciones, fase 3).
+    loteOrigenId: plan.lote.id,
+    loteDestinoId: plan.loteDestino.id,
+    potreroDestinoId: plan.destino.id,
+    aLaManga: esManga(plan.destino),
   };
   return {
     movimiento,
+    operacion: { ...datosOperacion(operacion), cabezasEnManga: await cabezasDeLaOperacion(operacion) },
     origen: await detallePotrero(plan.origen.id),
     destino: plan.mismoPotrero ? null : await detallePotrero(plan.destino.id),
-    auditoria: auditoriaPaso(plan),
+    auditoria: { ...auditoriaPaso(plan), operacionId: operacion.id, paso: plan.movimiento.paso },
+    operacionAuditoria: operacion,
   };
 }
+
+// Cuántas cabezas de la operación quedan en una Manga (0 si es derecha).
+export async function cabezasDeLaOperacion(operacion) {
+  if (!operacion?.porManga) return 0;
+  return (await lotesEnManga(prisma, operacion.id)).reduce((s, l) => s + l.cabezas, 0);
+}
+
+// La clase del paso (operaciones.js), para el título de la operación.
+function clasePaso(plan) {
+  if (esManga(plan.destino) && !plan.mismoPotrero) return { clase: 'A_MANGA', nombre: 'A la Manga' };
+  if (esManga(plan.origen) && !plan.mismoPotrero) return { clase: 'DE_MANGA', nombre: 'De la Manga' };
+  return { clase: 'MOVIMIENTO', nombre: plan.mismoPotrero && esManga(plan.origen) ? 'Aparte' : plan.tipoNombre };
+}
+
+// Por la Manga (diseño §6.2 y decisión 3 del plan de la fase 2): el destino
+// es la Manga de la estancia del lote; con todas sus cabezas va el lote
+// entero, con una parte, "sigue siendo el mismo lote".
+async function cuerpoPorManga(db, body) {
+  if (!body.porManga) return body;
+  const lote = await db.lote.findUnique({ where: { id: body.loteOrigenId }, select: { campoId: true, potreroId: true } });
+  if (!lote) return body;
+  const linea = (await fotoActual(db, lote.potreroId)).lineas.find((l) => l.loteId === body.loteOrigenId);
+  const manga = await mangaDe(db, lote.campoId);
+  const todas = body.cabezas >= (linea?.cabezas ?? 0);
+  const { loteDestinoId, nuevoLote, ...resto } = body;
+  return { ...resto, destinoPotreroId: manga.id, modo: todas ? 'ENTERO' : 'NUEVO', mismoLote: todas ? undefined : true };
+}
+
+// El aviso de que la Manga de la estancia ya tiene animales de otras
+// operaciones (diseño §6.2). null si no hay.
+export async function avisoManga(campoId, operacionId = null) {
+  if (!(await prisma.potrero.findFirst({ where: { campoId, tipo: 'MANGA' }, select: { id: true } }))) return null;
+  const { operaciones } = await stockManga(campoId);
+  return textoAvisoManga(operaciones.filter((g) => g.operacion && g.operacion.id !== operacionId).map((g) => ({ operacionId: g.operacion.id, lotes: g.lotes })));
+}
+
+// Lo que va en la respuesta (sin las marcas para la auditoría).
+export const datosOperacion = ({ id, tipo, titulo, estado }) => ({ id, tipo, titulo, estado });
 
 // --- Mover entre campos (paso 5 del rediseño) ---
 
@@ -432,6 +548,8 @@ export async function destinosEntreCampos(origenCampoId, filtro) {
       id: true,
       sigla: true,
       nombre: true,
+      // Con Manga (estancia o granja) se puede dejar ahí, sin potrero de destino.
+      tipo: true,
       potreros: { where: { activo: true, tipo: { not: 'MANGA' } }, select: { id: true, nombre: true }, orderBy: [{ orden: 'asc' }, { nombre: 'asc' }] },
     },
     orderBy: [{ orden: 'asc' }, { sigla: 'asc' }],
@@ -442,59 +560,210 @@ export async function destinosEntreCampos(origenCampoId, filtro) {
 
 const campoDe = (db, id) => db.campo.findUnique({ where: { id }, select: { id: true, sigla: true, nombre: true } });
 
-// Del origen, el antes y el después; del destino, solo lo que llega.
-export async function vistaPreviaEntreCampos(body) {
-  const plan = await planificar(prisma, body, { entreCampos: true });
-  const kg = await parametrosCarga();
+class Simulacion extends Error {
+  constructor(resultado) {
+    super('simulación');
+    this.resultado = resultado;
+  }
+}
+
+// --- Entre campos por las dos Mangas (diseño 2026-11-30-operaciones §6.4) ---
+// Todo en una misma operación: 1) del potrero a la Manga de origen (si el lote
+// no está ya ahí y la estancia tiene Manga); 2) el viaje, de la Manga de
+// origen a la de destino (o al corral, si el destino es un feedlot); 3) si se
+// eligió el potrero de destino, de la Manga de destino a ese potrero. Queda
+// abierta mientras le queden animales en alguna de las dos Mangas.
+
+const campoSelect = { id: true, sigla: true, nombre: true, tipo: true };
+
+async function cadenaEntreCampos(tx, body, usuarioId) {
+  const lote = await tx.lote.findUnique({
+    where: { id: body.loteOrigenId },
+    include: { potrero: { select: potreroSelect }, campo: { select: campoSelect } },
+  });
+  if (!lote) throw badRequest('El lote de origen no existe');
+  let final = body.destinoPotreroId
+    ? await tx.potrero.findUnique({ where: { id: body.destinoPotreroId }, select: { ...potreroSelect, campo: { select: campoSelect } } })
+    : null;
+  if (body.destinoPotreroId && !final) throw badRequest('El potrero de destino no existe');
+  const campoDestino = final?.campo ?? (body.campoDestinoId ? await tx.campo.findUnique({ where: { id: body.campoDestinoId }, select: campoSelect }) : null);
+  if (!campoDestino) throw badRequest('Elegí la estancia de destino');
+  if (campoDestino.id === lote.campoId) throw badRequest('El destino tiene que ser de otro campo: para moverlos dentro del mismo, usá "Mover entre potreros"');
+  if (esManga(final)) final = null; // a la Manga de destino: quedan esperando ahí
+  const mangaDestino = llevaManga(campoDestino) ? await mangaDe(tx, campoDestino.id) : null;
+  if (!mangaDestino && !final) throw badRequest('Elegí el corral de destino');
+
+  const fecha = aFecha(body.fecha ?? hoyISO());
+  const enMangaOrigen = esManga(lote.potrero);
+  const seguida = enMangaOrigen && lote.operacionId != null;
+  const operacion = seguida
+    ? await bloquearOperacion(tx, lote.operacionId)
+    : await abrirOperacion(tx, { tipo: 'ENTRE_CAMPOS', campoId: lote.campoId, fecha, usuarioId, porManga: true, estado: 'ABIERTA', nota: body.nota ?? null, campoDestinoId: campoDestino.id });
+  const opciones = async (extra = {}) => ({ eventoId: operacion.id, paso: await siguientePaso(tx, operacion.id), porManga: true, ...extra });
+  const comun = { fecha: body.fecha, nota: body.nota };
+  const cabezasDe = async (loteId, potreroId) => (await fotoActual(tx, potreroId)).lineas.find((l) => l.loteId === loteId)?.cabezas ?? 0;
+  const planes = [];
+
+  // 1. Al corral de origen.
+  let loteViaje = lote.id;
+  if (!enMangaOrigen && llevaManga(lote.campo)) {
+    const mangaOrigen = await mangaDe(tx, lote.campoId);
+    const todas = body.cabezas >= (await cabezasDe(lote.id, lote.potreroId));
+    const cuerpo = {
+      ...comun,
+      loteOrigenId: lote.id,
+      cabezas: body.cabezas,
+      pesoPromedioKg: body.pesoPromedioKg,
+      destinoPotreroId: mangaOrigen.id,
+      pastoOrigen: body.pastoOrigen,
+      ...(todas ? { modo: 'ENTERO' } : { modo: 'NUEVO', mismoLote: true }),
+    };
+    const plan = await aplicar(tx, cuerpo, usuarioId, await opciones());
+    planes.push(plan);
+    loteViaje = plan.loteDestino.id;
+  }
+
+  // 2. El viaje.
+  const destinoViaje = mangaDestino ?? final;
+  const origenViaje = await tx.lote.findUnique({ where: { id: loteViaje }, select: { potreroId: true } });
+  const todasViaje = body.cabezas >= (await cabezasDe(loteViaje, origenViaje.potreroId));
+  const conLoteNuevo = body.modo === 'NUEVO' && body.nuevoLote;
+  const viaje = {
+    ...comun,
+    loteOrigenId: loteViaje,
+    cabezas: body.cabezas,
+    destinoPotreroId: destinoViaje.id,
+    guia: body.guia,
+    categoriaId: body.categoriaId,
+    ...(conLoteNuevo ? { modo: 'NUEVO', nuevoLote: body.nuevoLote } : todasViaje ? { modo: 'ENTERO' } : { modo: 'NUEVO', mismoLote: true }),
+    ...(!planes.length && { pesoPromedioKg: body.pesoPromedioKg, pastoOrigen: body.pastoOrigen }),
+    ...(destinoViaje === final && { pastoDestino: body.pastoDestino }),
+  };
+  const planViaje = await aplicar(tx, viaje, usuarioId, await opciones({ entreCampos: true }));
+  planes.push(planViaje);
+
+  // 3. Al potrero de destino.
+  if (destinoViaje === mangaDestino && final) {
+    const cuerpo = { ...comun, loteOrigenId: planViaje.loteDestino.id, cabezas: body.cabezas, destinoPotreroId: final.id, modo: 'ENTERO', pastoDestino: body.pastoDestino };
+    planes.push(await aplicar(tx, cuerpo, usuarioId, await opciones()));
+  }
+  await nombreDelQueLlega(tx, planes.at(-1), { lote, final, conLoteNuevo, nombreElegido: body.nuevoLote?.nombre?.trim() });
+
+  const titulo = operacion.titulo && operacion.titulo !== EN_LA_MANGA ? operacion.titulo : nombreViaje(lote.campo.sigla, campoDestino.sigla);
+  await tx.eventoMovimiento.update({ where: { id: operacion.id }, data: { titulo, campoDestinoId: campoDestino.id } });
+  const estado = await actualizarEstado(tx, operacion.id, usuarioId);
   return {
-    fecha: plan.dia,
-    origen: {
-      campo: await campoDe(prisma, plan.origen.campoId),
-      potreroId: plan.origen.id,
-      potrero: plan.origen.nombre,
-      antes: calc(plan.origen, plan.fotoOrigen.lineas, kg),
-      despues: calc(plan.origen, plan.lineasOrigen, kg),
-      lineas: sinOrden(plan.lineasOrigen),
+    operacion: {
+      id: operacion.id,
+      tipo: operacion.tipo,
+      titulo,
+      estado: estado.despues,
+      porManga: true,
+      abrio: !seguida,
+      cerro: estado.antes === 'ABIERTA' && estado.despues === 'CERRADA',
     },
-    destino: {
-      campo: await campoDe(prisma, plan.destino.campoId),
-      potreroId: plan.destino.id,
-      potrero: plan.destino.nombre,
-      lote: plan.loteDestino.nombre,
-      categoria: plan.categoriaDestino.nombre,
-      cabezas: plan.cabezas,
-      loteEntero: plan.modo === 'ENTERO',
-    },
+    planes,
+    planViaje,
+    lote,
+    campoDestino,
   };
 }
 
+// Un lote que se formó en el camino (una parte, o un lote nuevo) se llamó por
+// la Manga ("Manga · Terneros", "A · Manga"). Si llegó a su potrero, toma el
+// nombre que habría tenido yendo derecho: "<potrero> · <categoría>" o "<raíz> · <potrero>".
+async function nombreDelQueLlega(tx, plan, { lote, final, conLoteNuevo, nombreElegido }) {
+  const llegado = plan.loteDestino;
+  if (!final || plan.destino.id !== final.id || llegado.id === lote.id || nombreElegido) return;
+  const raiz = lote.raizId ? await tx.lote.findUnique({ where: { id: lote.raizId }, select: { nombre: true } }) : lote;
+  const base = conLoteNuevo ? `${final.nombre} · ${plan.categoriaDestino.nombre}` : `${raiz.nombre} · ${final.nombre}`;
+  if (llegado.nombre === base) return;
+  const nombre = await nombreLibre(tx, final.campoId, base);
+  await tx.lote.update({ where: { id: llegado.id }, data: { nombre } });
+  llegado.nombre = nombre;
+}
+
+const pasosDeCadena = (planes) => planes.map((p) => ({ paso: p.movimiento.paso, desde: p.origen.nombre, hasta: p.destino.nombre, cabezas: p.cabezas }));
+
+// Del origen, el antes y el después; del destino, solo lo que llega. La cadena
+// se hace de verdad en una transacción y se deshace al final.
+export async function vistaPreviaEntreCampos(body) {
+  const kg = await parametrosCarga();
+  const lote = await prisma.lote.findUnique({ where: { id: body.loteOrigenId }, select: { campoId: true, operacionId: true } });
+  const destino = body.destinoPotreroId
+    ? (await prisma.potrero.findUnique({ where: { id: body.destinoPotreroId }, select: { campoId: true } }))?.campoId
+    : body.campoDestinoId;
+  const avisos = [];
+  for (const campoId of new Set([lote?.campoId, destino].filter((c) => c != null))) {
+    const aviso = await avisoManga(campoId, lote?.operacionId ?? null);
+    if (aviso) avisos.push(aviso);
+  }
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        const r = await cadenaEntreCampos(tx, body, null);
+        const [primero] = r.planes;
+        const ultimo = r.planes.at(-1);
+        throw new Simulacion({
+          fecha: primero.dia,
+          origen: {
+            campo: await campoDe(prisma, primero.origen.campoId),
+            potreroId: primero.origen.id,
+            potrero: primero.origen.nombre,
+            antes: calc(primero.origen, primero.fotoOrigen.lineas, kg),
+            despues: calc(primero.origen, primero.lineasOrigen, kg),
+            lineas: sinOrden(primero.lineasOrigen),
+          },
+          destino: {
+            campo: await campoDe(prisma, ultimo.destino.campoId),
+            potreroId: ultimo.destino.id,
+            potrero: ultimo.destino.nombre,
+            lote: ultimo.loteDestino.nombre,
+            categoria: ultimo.categoriaDestino.nombre,
+            cabezas: ultimo.cabezas,
+            loteEntero: r.planViaje.modo === 'ENTERO',
+          },
+          pasos: pasosDeCadena(r.planes),
+          avisos,
+        });
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
+  } catch (error) {
+    if (error instanceof Simulacion) return error.resultado;
+    throw error;
+  }
+  throw new Error('La simulación no devolvió nada');
+}
+
 export async function registrarEntreCampos(body, usuarioId) {
-  const { evento, plan } = await prisma.$transaction(
-    async (tx) => {
-      const lote = await tx.lote.findUnique({ where: { id: body.loteOrigenId }, select: { campoId: true } });
-      if (!lote) throw badRequest('El lote de origen no existe');
-      const evento = await tx.eventoMovimiento.create({
-        data: { tipo: 'ENTRE_CAMPOS', campoId: lote.campoId, fecha: aFecha(body.fecha ?? hoyISO()), nota: body.nota ?? null, usuarioId },
-      });
-      const plan = await aplicar(tx, body, usuarioId, { entreCampos: true, eventoId: evento.id });
-      return { evento, plan };
-    },
-    { timeout: 30_000, maxWait: 10_000 },
-  );
-  const campoDestino = await campoDe(prisma, plan.destino.campoId);
+  const r = await prisma.$transaction((tx) => cadenaEntreCampos(tx, body, usuarioId), { timeout: 60_000, maxWait: 10_000 });
+  const ultimo = r.planes.at(-1);
+  const pasos = pasosDeCadena(r.planes);
+  const { planViaje } = r;
   return {
-    evento: { id: evento.id, tipo: evento.tipo },
+    evento: { id: r.operacion.id, tipo: r.operacion.tipo },
+    operacion: datosOperacion(r.operacion),
     movimiento: {
-      id: plan.movimiento.id,
-      cabezas: plan.cabezas,
-      loteOrigen: plan.lote.nombre,
-      potreroOrigen: plan.origen.nombre,
-      campoDestino: campoDestino.nombre,
-      potreroDestino: plan.destino.nombre,
-      loteDestino: plan.loteDestino.nombre,
+      id: planViaje.movimiento.id,
+      cabezas: planViaje.cabezas,
+      loteOrigen: r.lote.nombre,
+      potreroOrigen: r.lote.potrero.nombre,
+      campoDestino: r.campoDestino.nombre,
+      potreroDestino: ultimo.destino.nombre,
+      loteDestino: ultimo.loteDestino.nombre,
     },
-    origen: await detallePotrero(plan.origen.id),
-    auditoria: { evento: evento.id, campoDestino: campoDestino.sigla, ...(plan.guia && { guia: plan.guia }), ...auditoriaPaso(plan) },
+    pasos,
+    origen: await detallePotrero(r.lote.potrero.id),
+    auditoria: {
+      evento: r.operacion.id,
+      operacionId: r.operacion.id,
+      campoDestino: r.campoDestino.sigla,
+      ...(planViaje.guia && { guia: planViaje.guia }),
+      ...auditoriaPaso(planViaje),
+      pasos,
+    },
+    operacionAuditoria: r.operacion,
   };
 }
 
@@ -502,13 +771,6 @@ export async function registrarEntreCampos(body, usuarioId) {
 // Una cadena de movimientos simples dentro de una estancia (A → B, B → C...),
 // que se guardan todos juntos o ninguno. Cada paso mueve lo que había antes de
 // empezar: no puede salir de un lote que recibió animales en un paso anterior.
-
-class Simulacion extends Error {
-  constructor(resultado) {
-    super('simulación');
-    this.resultado = resultado;
-  }
-}
 
 async function aplicarMultiple(tx, body, usuarioId, eventoId, kg) {
   const recibieron = new Map(); // loteId → número de paso
@@ -532,7 +794,7 @@ async function aplicarMultiple(tx, body, usuarioId, eventoId, kg) {
           if (p) antes.set(potreroId, { potrero: p, lineas: (await fotoActual(tx, potreroId)).lineas });
         }
       }
-      const plan = await aplicar(tx, { ...paso, fecha: body.fecha, nota: body.nota }, usuarioId, { eventoId });
+      const plan = await aplicar(tx, { ...paso, fecha: body.fecha, nota: body.nota }, usuarioId, { eventoId, paso: eventoId ? n : null });
       recibieron.set(plan.loteDestino.id, n);
       planes.push(plan);
     } catch (error) {
@@ -595,8 +857,13 @@ export async function registrarMultiple(body, usuarioId) {
     async (tx) => {
       const primero = await tx.lote.findUnique({ where: { id: body.pasos[0].loteOrigenId }, select: { campoId: true } });
       if (!primero) throw badRequest('Paso 1: el lote de origen no existe');
-      const evento = await tx.eventoMovimiento.create({
-        data: { tipo: 'MULTIPLE', campoId: primero.campoId, fecha: aFecha(body.fecha ?? hoyISO()), nota: body.nota ?? null, usuarioId },
+      const evento = await abrirOperacion(tx, {
+        tipo: 'MULTIPLE',
+        campoId: primero.campoId,
+        fecha: aFecha(body.fecha ?? hoyISO()),
+        nota: body.nota ?? null,
+        usuarioId,
+        titulo: 'Movimiento múltiple',
       });
       const r = await aplicarMultiple(tx, body, usuarioId, evento.id, kg);
       return { evento, r };
@@ -606,6 +873,7 @@ export async function registrarMultiple(body, usuarioId) {
   const pasos = r.planes.map(resumenPaso);
   return {
     evento: { id: evento.id, tipo: evento.tipo },
+    operacion: datosOperacion(evento),
     pasos,
     potreros: r.potreros,
     auditoria: { evento: evento.id, fecha: fechaISO(evento.fecha), pasos, ...(body.nota && { nota: body.nota }) },
@@ -617,10 +885,22 @@ export async function registrarMultiple(body, usuarioId) {
 export const incluir = {
   loteOrigen: { select: { id: true, nombre: true } },
   loteDestino: { select: { id: true, nombre: true } },
-  potreroOrigen: { select: { id: true, nombre: true, campoId: true, campo: { select: { sigla: true } } } },
-  potreroDestino: { select: { id: true, nombre: true, campoId: true, campo: { select: { sigla: true } } } },
+  potreroOrigen: { select: { id: true, nombre: true, campoId: true, tipo: true, campo: { select: { sigla: true } } } },
+  potreroDestino: { select: { id: true, nombre: true, campoId: true, tipo: true, campo: { select: { sigla: true } } } },
   usuario: { select: { nombre: true } },
-  evento: { select: { id: true, tipo: true, nota: true, revierteAId: true, revertidoPor: { select: { id: true } } } },
+  evento: {
+    select: {
+      id: true,
+      tipo: true,
+      titulo: true,
+      estado: true,
+      porManga: true,
+      nota: true,
+      revierteAId: true,
+      revertidoPor: { select: { id: true } },
+      revierteA: { select: { tipo: true } },
+    },
+  },
   revertidoPor: { select: { id: true } },
   tipo: { select: { id: true, clave: true, nombre: true, efecto: true } },
   causa: { select: { id: true, codigo: true, nombre: true } },
@@ -688,6 +968,11 @@ async function estadoEventos(db, eventoIds) {
   return estado;
 }
 
+const AGRUPAN = new Set(['MULTIPLE', 'ENTRE_CAMPOS', 'PROCESO']);
+const seAgrupa = (ev) => AGRUPAN.has(ev.tipo) || (ev.tipo === 'REVERSION' && ev.revierteA != null && AGRUPAN.has(ev.revierteA.tipo));
+// Un movimiento suelto: sin operación (lo de antes de la fase 2) o de una SIMPLE.
+export const suelto = (m) => m.eventoId == null || m.evento?.tipo === 'SIMPLE';
+
 export async function aItems(db, movimientos) {
   const ids = [...new Set(movimientos.flatMap((m) => [m.categoriaOrigenId, m.categoriaDestinoId]).filter((c) => c != null))];
   const categorias = new Map((await db.categoria.findMany({ where: { id: { in: ids } }, select: { id: true, nombre: true } })).map((c) => [c.id, c.nombre]));
@@ -721,8 +1006,14 @@ export async function aItems(db, movimientos) {
     revierteA: m.revierteAId,
     revertido: Boolean(m.revertidoPor),
     // Un paso de un evento no se revierte suelto: se revierte el evento entero.
-    puedeRevertir: m.eventoId == null && sePuedeRevertir(m, ultimas),
-    evento: m.evento ? { id: m.evento.id, tipo: m.evento.tipo, nota: m.evento.nota, revierteA: m.evento.revierteAId, ...eventos.get(m.evento.id) } : null,
+    puedeRevertir: suelto(m) && sePuedeRevertir(m, ultimas),
+    // Solo los que se agrupan en Historial (múltiple, entre campos, proceso y
+    // sus reversiones); un movimiento derecho o por la Manga va como suelto.
+    evento:
+      m.evento && seAgrupa(m.evento)
+        ? { id: m.evento.id, tipo: m.evento.tipo, nota: m.evento.nota, revierteA: m.evento.revierteAId, revierteATipo: m.evento.revierteA?.tipo ?? null, ...eventos.get(m.evento.id) }
+        : null,
+    operacion: m.evento ? { id: m.evento.id, tipo: m.evento.tipo, titulo: m.evento.titulo, estado: m.evento.estado, porManga: m.evento.porManga } : null,
   }));
 }
 
@@ -761,12 +1052,16 @@ async function listarDonde(campos, { ver = 'movimientos', ...filtros } = {}) {
   // (dentro del campo), las que entraron y las que salieron.
   const vigentes = movimientos.filter((m) => m.modo !== 'REVERSION' && !m.revertido);
   const suma = (filtro) => vigentes.filter(filtro).reduce((s, m) => s + m.cabezas, 0);
+  // Las mismas cabezas no se cuentan dos veces al pasar por la Manga
+  // (operaciones, fase 4): en un entre campos cuenta solo el viaje; en lo
+  // demás, no cuenta el paso que entra a la Manga (cuenta el que sale).
+  const cuentaMovida = (m) => (m.operacion?.tipo === 'ENTRE_CAMPOS' ? m.tipo?.clave === 'ENTRE_CAMPOS' : m.potreroDestino?.tipo !== 'MANGA');
   return {
     movimientos,
     eventos,
     resumen: {
       movimientos: movimientos.length,
-      cabezas: suma((m) => m.modo !== 'ENTRADA' && m.modo !== 'SALIDA'),
+      cabezas: suma((m) => m.modo !== 'ENTRADA' && m.modo !== 'SALIDA' && cuentaMovida(m)),
       entradas: suma((m) => m.modo === 'ENTRADA'),
       salidas: suma((m) => m.modo === 'SALIDA'),
       // Los eventos sin anular (uno por lote).
@@ -805,7 +1100,7 @@ async function versionAnterior(db, potreroId, version) {
 // foto de antes y los lotes a su estado (potrero, estancia, categoría,
 // activo). Se registra como un movimiento REVERSION; nada se borra. Quien
 // llama controla antes que se pueda (que después no hubo otros cambios).
-async function deshacer(tx, m, usuarioId, eventoId = null) {
+export async function deshacer(tx, m, usuarioId, eventoId = null, paso = null) {
   // Una entrada no tiene origen y una salida no tiene destino.
   const conOrigen = m.potreroOrigenId != null;
   const conDestino = m.potreroDestinoId != null;
@@ -820,9 +1115,12 @@ async function deshacer(tx, m, usuarioId, eventoId = null) {
     const enDestino = antesDestino?.lineas.find((l) => l.loteId === loteId);
     const linea = enOrigen ?? enDestino;
     const potrero = enOrigen ? m.potreroOrigen : m.potreroDestino;
+    // En la Manga, el lote vuelve a ser de la operación del movimiento.
     await tx.lote.update({
       where: { id: loteId },
-      data: linea ? { activo: true, categoriaId: linea.categoriaId, potreroId: potrero.id, campoId: potrero.campoId } : { activo: false },
+      data: linea
+        ? { activo: true, categoriaId: linea.categoriaId, potreroId: potrero.id, campoId: potrero.campoId, operacionId: esManga(potrero) ? m.eventoId : null }
+        : { activo: false },
     });
   }
 
@@ -830,10 +1128,16 @@ async function deshacer(tx, m, usuarioId, eventoId = null) {
   const nota = `Reversión del movimiento del ${fechaUY(fechaISO(m.fecha))}`;
   const copiar = (v) => (v?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg }));
   const comun = { fecha, origen: 'MOVIMIENTO', usuarioId, nota };
-  const vOrigen = conOrigen ? await crearVersion(tx, { ...comun, potreroId: m.potreroOrigenId, lineas: copiar(antesOrigen) }) : null;
+  // La Manga la comparten varias operaciones: ahí vuelven solo los lotes del movimiento.
+  const lotesDelMovimiento = [m.loteOrigenId, m.loteDestinoId];
+  const restaurar = (potreroId, potrero, version, antes) =>
+    esManga(potrero)
+      ? restaurarEnManga(tx, { ...comun, mangaId: potreroId, loteIds: lotesDelMovimiento, versionDelPaso: version })
+      : crearVersion(tx, { ...comun, potreroId, lineas: copiar(antes) });
+  const vOrigen = conOrigen ? await restaurar(m.potreroOrigenId, m.potreroOrigen, m.versionOrigen, antesOrigen) : null;
   let vDestino = null;
   if (mismo) vDestino = vOrigen;
-  else if (conDestino) vDestino = await crearVersion(tx, { ...comun, potreroId: m.potreroDestinoId, lineas: copiar(antesDestino) });
+  else if (conDestino) vDestino = await restaurar(m.potreroDestinoId, m.potreroDestino, m.versionDestino, antesDestino);
 
   // El pasto que se anotó con el movimiento queda anulado.
   await anularPastoDeMovimientos(tx, [m.id], usuarioId);
@@ -857,6 +1161,7 @@ async function deshacer(tx, m, usuarioId, eventoId = null) {
       campoOtroId: m.campoOtroId,
       nota,
       eventoId,
+      paso,
       versionOrigenId: vDestino?.id ?? null,
       versionDestinoId: vOrigen?.id ?? null,
       usuarioId,
@@ -876,10 +1181,8 @@ export async function revertir(id, usuarioId) {
       const m = movId && (await tx.movimiento.findUnique({ where: { id: movId }, include: { ...incluir, versionOrigen: true, versionDestino: true } }));
       if (!m) throw notFound('Movimiento no encontrado');
       if (m.procesoId != null) throw badRequest(`Este movimiento es parte del proceso "${m.proceso.nombre}": anulalo desde el proceso`);
-      if (m.eventoId != null) {
-        throw badRequest('Este movimiento es parte de un movimiento múltiple o entre campos: revertí el evento entero');
-      }
       if (m.modo === 'REVERSION') throw badRequest('No se puede revertir una reversión: hacé un movimiento nuevo');
+      if (!suelto(m)) throw badRequest(`Este movimiento es parte de la operación #${m.eventoId}: revertí la operación entera`);
       if (m.revertidoPor) throw conflict('Este movimiento ya fue revertido');
       const ultimas = await ultimasVersiones(tx, [m.potreroOrigenId, m.potreroDestinoId]);
       for (const [potrero, versionId] of [
@@ -890,7 +1193,20 @@ export async function revertir(id, usuarioId) {
           throw conflict(`Después de este movimiento hubo otros cambios en ${potrero.nombre}: no se puede revertir solo. Corregilo con un movimiento nuevo.`);
         }
       }
-      return { m, reversion: await deshacer(tx, m, usuarioId) };
+      // La reversión es una operación REVERSION de un paso.
+      const op = await tx.eventoMovimiento.create({
+        data: {
+          tipo: 'REVERSION',
+          campoId: m.campoId,
+          fecha: aFecha(hoyISO()),
+          usuarioId,
+          revierteAId: m.eventoId,
+          titulo: 'Reversión',
+          cerradaEn: new Date(),
+          cerradaPorId: usuarioId,
+        },
+      });
+      return { m, reversion: await deshacer(tx, m, usuarioId, op.id, 1) };
     },
     { timeout: 30_000, maxWait: 10_000 },
   );
@@ -938,6 +1254,11 @@ export async function revertirEventoEn(tx, evId, usuarioId, { desdeProceso = fal
     }));
   if (!ev) throw notFound('Evento no encontrado');
   if (ev.tipo === 'PROCESO' && !desdeProceso) throw badRequest(`Estos movimientos son parte del proceso "${ev.proceso?.nombre ?? ''}": anulalos desde el proceso`);
+  // Una operación (diseño 2026-11-30-operaciones §6.6): por lote en la Manga, con sus eventos.
+  if (ev.tipo !== 'PROCESO') {
+    const r = await revertirOperacionEn(tx, ev.id, usuarioId);
+    return { ev, reversion: r.reversion, pasos: r.movimientos };
+  }
   if (ev.tipo === 'REVERSION') throw badRequest('No se puede revertir una reversión: hacé un movimiento nuevo');
   if (ev.revertidoPor) throw conflict('Este evento ya fue revertido');
 

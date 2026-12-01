@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { BOB, loggedAgent, superAgent, useTestDatabase, usuarioCon } from './helpers.js';
 import { dia, prepararCampo } from './pecuaria-helpers.js';
-import { MANGA_TODAVIA_NO, asegurarMangas, crearManga, esManga, llevaManga, mangaDe } from '../src/pecuaria/manga.js';
+import { asegurarMangas, crearManga, esManga, llevaManga, mangaDe } from '../src/pecuaria/manga.js';
 import { llevaPasto } from '../src/pecuaria/pasto.js';
 import { runSeed } from '../src/seed/seed.js';
 import { ENCABEZADO, crearPlanilla, fila } from './planilla-fixture.js';
@@ -20,6 +20,7 @@ const ENV = {
   SEED_PASSWORD_EJEMPLO: 'clave-de-ejemplo',
 };
 const quiet = () => {};
+const SIN_OPERACION = 'A la Manga se llega con una operación: elegí "Por la Manga"';
 
 const mangaDel = (campoId) => prisma.potrero.findFirst({ where: { campoId, tipo: 'MANGA' } });
 
@@ -164,19 +165,19 @@ describe('protegida', () => {
     await admin.post(`/api/pecuaria/campos/${campo.id}/potreros`).send({ nombre: 'Otra', tipo: 'MANGA' }).expect(400);
   });
 
-  it('mover o entrar a la Manga da error y no cambia el stock', async () => {
+  it('mover o entrar a la Manga sin operación da error y no cambia el stock', async () => {
     const { agent, manga, A, cat, P81 } = await preparar();
     const mover = { loteOrigenId: A.id, cabezas: 40, destinoPotreroId: manga.id, modo: 'ENTERO' };
     for (const ruta of ['/api/pecuaria/movimientos/vista-previa', '/api/pecuaria/movimientos']) {
       const { body } = await agent.post(ruta).send(mover).expect(400);
-      expect(body.errors[0]).toBe(MANGA_TODAVIA_NO);
+      expect(body.errors[0]).toBe(SIN_OPERACION);
     }
     const compra = await prisma.tipoMovimiento.findFirst({ where: { clave: 'COMPRA' } });
     const { body } = await agent
       .post('/api/pecuaria/entradas-salidas')
       .send({ tipoId: compra.id, potreroId: manga.id, lineas: [{ cabezas: 10, nuevoLote: { categoriaId: cat.Terneros } }] })
       .expect(400);
-    expect(body.errors[0]).toBe(MANGA_TODAVIA_NO);
+    expect(body.errors[0]).toBe(SIN_OPERACION);
     expect(await versiones(manga.id)).toBe(0);
     expect(await versiones(P81.id)).toBe(1);
   });

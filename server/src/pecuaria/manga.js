@@ -5,12 +5,16 @@
 // sin hectáreas ni uso de suelo; no lleva pasto ni lluvia y no entra en la
 // carga por hectárea. Los feedlots (CONFINAMIENTO) no tienen.
 import { badRequest, conflict, notFound } from '../errors.js';
+import { crearVersion, fotoActual } from './lotes.js';
 
 export const NOMBRE_MANGA = 'Manga';
 
-// Fase 1: la Manga existe pero todavía no se puede usar (llega con las
-// operaciones, fase 2, que borra este mensaje).
-export const MANGA_TODAVIA_NO = 'La Manga se usa con las operaciones, que todavía no están: elegí otro potrero';
+// A la Manga solo se llega dentro de una operación por la Manga (los
+// procesos y el movimiento múltiple, por ahora, no).
+export const MANGA_SIN_OPERACION = 'A la Manga se llega con una operación: elegí "Por la Manga"';
+// Un lote de la Manga sale solo con su operación (un proceso o un movimiento
+// múltiple la dejarían abierta para siempre).
+export const fueraDeSuOperacion = (operacionId) => `Ese lote está en la Manga, en la operación #${operacionId}: sacalo desde la operación`;
 
 export const llevaManga = (campo) => campo?.tipo === 'ESTANCIA' || campo?.tipo === 'GRANJA';
 export const esManga = (potrero) => potrero?.tipo === 'MANGA';
@@ -72,4 +76,21 @@ export async function cabezasEnLaManga(db, campoId) {
     select: { lineas: { select: { cabezas: true } } },
   });
   return (v?.lineas ?? []).reduce((s, l) => s + l.cabezas, 0);
+}
+
+// Deshacer o anular en la Manga sin pisar a las otras operaciones (diseño
+// 2026-11-30-operaciones §6.6): la versión nueva es la de hoy, salvo los lotes
+// de este paso, que vuelven a como estaban justo antes de `versionDelPaso`
+// (o salen, si no estaban).
+export async function restaurarEnManga(tx, { mangaId, loteIds, versionDelPaso, fecha, origen, usuarioId, nota }) {
+  const ids = new Set(loteIds.filter((id) => id != null));
+  const actual = await fotoActual(tx, mangaId);
+  const anterior = await tx.versionStock.findFirst({
+    where: { potreroId: mangaId, OR: [{ fecha: { lt: versionDelPaso.fecha } }, { fecha: versionDelPaso.fecha, id: { lt: versionDelPaso.id } }] },
+    orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
+    include: { lineas: true },
+  });
+  const copiar = (l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg });
+  const lineas = [...actual.lineas.filter((l) => !ids.has(l.loteId)).map(copiar), ...(anterior?.lineas ?? []).filter((l) => ids.has(l.loteId)).map(copiar)];
+  return crearVersion(tx, { potreroId: mangaId, fecha, origen, lineas, usuarioId, nota });
 }

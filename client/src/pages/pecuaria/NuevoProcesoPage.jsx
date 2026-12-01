@@ -84,7 +84,11 @@ export default function NuevoProcesoPage() {
   const [toros, setToros] = useState([]);
   const [toroIds, setToroIds] = useState({}); // { [toroId]: '' } (van al potrero de las vacas)
   const [paso, setPaso] = useState(0);
-  const [modalidad, setModalidad] = useState('TOROS');
+  // Desde el "+" → Procesos (operaciones, fase 3): ?modalidad=IATF|TOROS|TE.
+  const [modalidad, setModalidad] = useState(() => {
+    const pedida = tandaDe ? null : params.get('modalidad');
+    return ['IATF', 'TOROS', 'TE'].includes(pedida) ? pedida : 'TOROS';
+  });
   const [conCurso, setConCurso] = useState(false);
   const [elegidos, setElegidos] = useState([]);
   const [enProceso, setEnProceso] = useState(() => new Set());

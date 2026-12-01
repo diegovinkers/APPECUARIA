@@ -1,6 +1,5 @@
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useEstancia } from '../../context/EstanciaContext';
-import usePuede from '../../hooks/usePuede';
 import { Notice } from '../../components/ui';
 import ProcesosLista from '../../components/ProcesosLista';
 import TableroProcesos, { useTablero } from '../../components/TableroProcesos';
@@ -11,10 +10,12 @@ import { DestinoBotonFiltros } from '../../components/PanelFiltros';
 // de la vaca una debajo de la otra, como un acordeón (Inseminación, Entore,
 // Preñadas, Con cría al pie), y aparte "Todos" (la lista de siempre, con
 // cerrados y anulados). Lo que se ve va en la URL (?ver=todos). Abajo, a lo
-// ancho: Tablero / Todos, los filtros (en Todos) y "+ Nuevo".
-export default function ProcesosPage() {
+// ancho: Tablero / Todos y los filtros (en Todos).
+// Operaciones (fase 4): es la pestaña Procesos de la página Operaciones
+// (`pie`: las pestañas Operaciones / Procesos, debajo de todo). "+ Nuevo" se
+// fue: los procesos se empiezan desde el "+" → Procesos.
+export default function ProcesosPage({ pie = null }) {
   const location = useLocation();
-  const puedo = usePuede();
   const [params, setParams] = useSearchParams();
   const { campoId, todas, grupo } = useEstancia();
   const hayEstancia = Boolean(campoId || todas);
@@ -59,17 +60,9 @@ export default function ProcesosPage() {
           </nav>
           {/* En "Todos", el botón de los filtros (la lista los manda acá). */}
           <DestinoBotonFiltros />
-          {puedo('pecuaria:CREAR') && (
-            <Link
-              to="/pecuaria/procesos/nuevo"
-              aria-label="Nuevo proceso"
-              className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-md bg-boton px-3 py-2 text-sm font-semibold text-white hover:bg-boton-hover"
-            >
-              + Nuevo<span className="hidden sm:inline">&nbsp;proceso</span>
-            </Link>
-          )}
         </BarraAbajo>
       )}
+      {pie && <div className={`flex shrink-0 items-center gap-2 pt-2 ${hayEstancia ? '' : 'mt-auto'}`}>{pie}</div>}
     </PantallaTabla>
   );
 }

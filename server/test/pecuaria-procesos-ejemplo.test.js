@@ -99,7 +99,7 @@ describe('el ejemplo de punta a punta (reglas del campo)', () => {
     // 1. IATF de 80 de las 103: las inseminadas a P8 (las 23 se quedan en P1).
     await crear(agent, { fecha: '2025-08-01', modalidad: 'IATF', nombre: 'IATF EJ', lineas: [{ loteId: base.Vacas.id, cabezas: 80 }] }, 400);
     const iatf = await crear(agent, { fecha: '2025-08-01', modalidad: 'IATF', nombre: 'IATF EJ', lineas: [{ loteId: base.Vacas.id, cabezas: 80, potreroId: P8.id }] });
-    const inseminadas = await lote('Vacas · IATF 01/08');
+    const inseminadas = await lote('Lote 1-a · IATF 01/08');
     expect(await enPotreros()).toMatchObject({ 'P1 Vacas de cría': 23, 'P8 Vacas de cría': 80 });
     expect(await rol(iatf.id, base.Vacas.id)).toMatchObject({ rol: 'SIN_SERVIR' });
     await cuadra();
@@ -136,8 +136,8 @@ describe('el ejemplo de punta a punta (reglas del campo)', () => {
         },
       ],
     });
-    const vacias = await lote('Vacas · vacías');
-    expect(await lote('Vacas · IATF 01/08')).toMatchObject({ cabezas: 78, potreroId: P8.id });
+    const vacias = await lote('Lote 1-b · vacías');
+    expect(await lote('Lote 1-a · IATF 01/08')).toMatchObject({ cabezas: 78, potreroId: P8.id });
     expect(vacias).toMatchObject({ cabezas: 25, potreroId: P10.id });
     f = await ficha(agent, iatf.id);
     expect(f.etapa).toBe('PRENEZ');
@@ -179,7 +179,7 @@ describe('el ejemplo de punta a punta (reglas del campo)', () => {
     await cuadra();
 
     // 9. Destete: los 70 terneros a P12; las vacas se quedan en P8.
-    const terneros = await lote('Terneros/as may-2026');
+    const terneros = await lote('Lote 3 · may-2026');
     const destete = await etapa(agent, iatf.id, 'DESTETE', { fecha: '2026-11-10', lineas: [{ loteId: terneros.id, destinoPotreroId: P12.id }] });
     expect(destete.ficha.embudo).toMatchObject({ servidas: 103, prenadas: 78, vacias: 25, paridas: 70, ternerosVivos: 70, destetados: 70 });
     expect(await enPotreros()).toEqual({

@@ -162,8 +162,8 @@ describe('el servicio del ejemplo, paso a paso', () => {
     });
     await etapa(agent, proceso.id, 'DIAGNOSTICO', eco('2026-11-20', 85, 15));
     expect(await cabezasDe('Vacas')).toMatchObject({ cabezas: 100, activo: true });
-    expect(await cabezasDe('Vacas · preñadas')).toMatchObject({ cabezas: 85 });
-    expect(await cabezasDe('Vacas · engorde')).toMatchObject({ cabezas: 15 });
+    expect(await cabezasDe('Lote 1-a · preñadas')).toMatchObject({ cabezas: 85 });
+    expect(await cabezasDe('Lote 1-b · engorde')).toMatchObject({ cabezas: 15 });
     await cuadra();
     f = await ficha(agent, proceso.id);
     expect(f.cronograma.find((i) => i.clave === 'DIAGNOSTICO')).toMatchObject({ avance: 'faltan 150 por ecografiar' });
@@ -172,15 +172,15 @@ describe('el servicio del ejemplo, paso a paso', () => {
 
     // Día 2: 80 preñadas y 20 vacías de las 100 que quedaban: se suman a las de ayer.
     await etapa(agent, proceso.id, 'DIAGNOSTICO', eco('2026-11-21', 80, 20));
-    expect(await cabezasDe('Vacas · preñadas')).toMatchObject({ cabezas: 165 });
-    expect(await cabezasDe('Vacas · engorde')).toMatchObject({ cabezas: 35 });
+    expect(await cabezasDe('Lote 1-a · preñadas')).toMatchObject({ cabezas: 165 });
+    expect(await cabezasDe('Lote 1-b · engorde')).toMatchObject({ cabezas: 35 });
     expect((await cabezasDe('Vacas')).activo).toBe(false);
-    expect(await prisma.lote.count({ where: { nombre: { startsWith: 'Vacas ·' } } })).toBe(2);
+    expect(await prisma.lote.count({ where: { raizId: base.Vacas.id } })).toBe(2);
     await cuadra();
     f = await ficha(agent, proceso.id);
     expect(f.embudo).toMatchObject({ servidas: 250, prenadas: 165, vacias: 35 });
-    expect(f.lotes.find((l) => l.nombre === 'Vacas · preñadas')).toMatchObject({ rol: 'PRENADAS', cabezas: 165 });
-    expect(f.lotes.find((l) => l.nombre === 'Vacas · engorde')).toMatchObject({ rol: 'LIBRES', destino: 'INVERNADA', cabezas: 35 });
+    expect(f.lotes.find((l) => l.nombre === 'Lote 1-a · preñadas')).toMatchObject({ rol: 'PRENADAS', cabezas: 165 });
+    expect(f.lotes.find((l) => l.nombre === 'Lote 1-b · engorde')).toMatchObject({ rol: 'LIBRES', destino: 'INVERNADA', cabezas: 35 });
     // Falta la tanda de P5.
     expect(f.cronograma.find((i) => i.clave === 'DIAGNOSTICO')).toMatchObject({ avance: 'faltan 50 por ecografiar' });
 

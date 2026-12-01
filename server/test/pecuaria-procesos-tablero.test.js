@@ -133,7 +133,7 @@ describe('el tablero en la lista de procesos, paso a paso', () => {
     await etapa(entore.id, 'PARICION', { fecha: '2026-05-10', lineas: [{ loteId: await loteId(entore.id, 'PRENADAS'), madres: 40, terneros: 40 }] });
     expect(await tablero()).toEqual(['cria PARIDAS Entore: 40 +40', 'prenadas PRENADAS Entore: 125']);
 
-    await etapa(entore.id, 'DESTETE', { fecha: '2026-11-10', lineas: [{ loteId: await loteId(entore.id, 'CRIAS', 'Terneros'), destinoPotreroId: p9.potrero.id }] });
+    await etapa(entore.id, 'DESTETE', { fecha: '2026-11-10', lineas: [{ loteId: await loteId(entore.id, 'CRIAS', 'Lote 2 · may-2026'), destinoPotreroId: p9.potrero.id }] });
     expect(await tablero()).toEqual(['prenadas PRENADAS Entore: 125']);
   });
 
@@ -149,7 +149,7 @@ describe('el tablero en la lista de procesos, paso a paso', () => {
 
     // Ecografía de las inseminadas: 100 preñadas se quedan; las 50 vacías, a
     // P9 para el entore: a Entore con el color.
-    const inseminadas = await loteId(iatf.id, 'VIENTRES', 'Vacas · IATF');
+    const inseminadas = await loteId(iatf.id, 'VIENTRES', 'Lote 1-a · IATF');
     await etapa(iatf.id, 'DIAGNOSTICO', {
       fecha: '2025-09-01',
       lineas: [{ loteId: inseminadas, prenadas: { sin: 100 }, vacias: 50 }],

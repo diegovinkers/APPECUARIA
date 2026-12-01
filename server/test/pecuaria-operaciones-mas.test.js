@@ -22,7 +22,7 @@ describe('la lista de potreros con la Manga', () => {
     const { body } = await mover(agent, { loteOrigenId: A.id, cabezas: 30, porManga: true });
     const lista = (await agent.get(`${API}/campos/${campo.id}/potreros?conManga=1`).expect(200)).body;
     expect(lista[0]).toMatchObject({ id: mangaEJ.id, nombre: 'Manga', tipo: 'MANGA', llevaPasto: false });
-    expect(lista[0].stock.lotes).toEqual([expect.objectContaining({ lote: 'Terneros 8.1 · Manga', cabezas: 30, operacionId: body.operacion.id })]);
+    expect(lista[0].stock.lotes).toEqual([expect.objectContaining({ lote: 'Lote 1-a', cabezas: 30, operacionId: body.operacion.id })]);
     // Los potreros comunes traen operacionId null.
     expect(lista.find((p) => p.nombre === '8.1').stock.lotes[0].operacionId).toBeNull();
     // Sin conManga, como siempre.

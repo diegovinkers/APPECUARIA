@@ -121,10 +121,10 @@ describe('entradas', () => {
       loteOrigen: null,
       potreroOrigen: null,
       potreroDestino: { id: P3.id, nombre: 'P3' },
-      loteDestino: { nombre: 'P3 · Terneros' },
+      loteDestino: { nombre: 'Lote 3' },
       categoriaDestino: 'Terneros',
     });
-    expect(await lineas(agent, P3)).toEqual([['P3 · Terneros', 'Terneros', 80, 180]]);
+    expect(await lineas(agent, P3)).toEqual([['Lote 3', 'Terneros', 80, 180]]);
   });
 
   it('una compra se puede sumar a un lote que ya está (promedia el peso)', async () => {
@@ -153,12 +153,12 @@ describe('entradas', () => {
     });
     expect(res.movimientos.map((m) => [m.cabezas, m.categoriaDestino, m.loteDestino.nombre, m.loteMadres?.nombre])).toEqual([
       [40, 'Terneros', 'Terneros al pie', 'Lote B'],
-      [35, 'Terneras', 'P2 · Terneras', 'Lote B'],
+      [35, 'Terneras', 'Lote 4', 'Lote B'],
     ]);
     // En el orden del catálogo de categorías.
     expect(await lineas(agent, P2)).toEqual([
       ['Terneros al pie', 'Terneros', 40, null],
-      ['P2 · Terneras', 'Terneras', 35, null],
+      ['Lote 4', 'Terneras', 35, null],
       ['Lote B', 'Vacas', 100, 400],
     ]);
     // Cada línea es su propio movimiento: se revierte de a uno, el último primero.

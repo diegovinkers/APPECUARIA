@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { useTestDatabase } from './helpers.js';
 import { prepararCampo } from './pecuaria-helpers.js';
+import { hoyISO } from '../src/pecuaria/importaciones.service.js';
 
 useTestDatabase();
 
@@ -102,5 +103,37 @@ describe('historial del potrero con carga y variación', () => {
     const [pesada] = (await historial(agent, P1)).versiones;
     expect(pesada).toMatchObject({ titulo: 'Pesada', cambio: { cabezas: 0, pesoPromedio: 12, kgPvHa: 36, cabHa: 0 } });
     expect(pesada.detalle).toMatch(/de 250 a 262 kg/);
+  });
+});
+
+// Ficha con una sola tabla (01/12), task 1: cuántos días lleva cada lote en el potrero.
+describe('los días de cada lote en el potrero', () => {
+  const hace = (n) => {
+    const d = new Date(`${hoyISO()}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - n);
+    return d.toISOString().slice(0, 10);
+  };
+  const lineas = async (agent, potrero) =>
+    Object.fromEntries((await agent.get(`${API}/potreros/${potrero.id}`).expect(200)).body.stock.lineas.map((l) => [l.lote, l]));
+
+  it('cada lote de hoy dice desde cuándo está en el potrero y cuántos días lleva', async () => {
+    const base = await prepararCampo();
+    const { agent } = base;
+    const { potrero: P1 } = await base.potrero('P1', { hectareas: 100, usoNombre: 'Campo natural', fecha: hace(10), lotes: [['Lote A', 'Terneros', 300, 250]] });
+    const { potrero: P2, lote } = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras', fecha: hace(20), lotes: [['Lote B', 'Vacas', 100, 400]] });
+    const B = lote['Lote B'];
+
+    // A llegó con la planilla; B llega hoy hace 3 días.
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: B.id, cabezas: 100, destinoPotreroId: P1.id, modo: 'ENTERO', fecha: hace(3) }).expect(201);
+    let l = await lineas(agent, P1);
+    expect(l['Lote A']).toMatchObject({ desde: hace(10), dias: 10 });
+    expect(l['Lote B']).toMatchObject({ desde: hace(3), dias: 3 });
+
+    // B se va y vuelve: cuenta desde la última llegada.
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: B.id, cabezas: 100, destinoPotreroId: P2.id, modo: 'ENTERO', fecha: hace(2) }).expect(201);
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: B.id, cabezas: 100, destinoPotreroId: P1.id, modo: 'ENTERO', fecha: hace(1) }).expect(201);
+    l = await lineas(agent, P1);
+    expect(l['Lote B']).toMatchObject({ desde: hace(1), dias: 1 });
+    expect(l['Lote A']).toMatchObject({ desde: hace(10), dias: 10 });
   });
 });

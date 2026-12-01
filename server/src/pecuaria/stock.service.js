@@ -104,6 +104,32 @@ async function buscarPotrero(id) {
   return potrero;
 }
 
+const diasEntre = (desde, hasta) => Math.max(0, Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000));
+
+// Desde cuándo está cada lote en el potrero ('AAAA-MM-DD'): el último
+// movimiento que lo trajo (sin reversiones ni lo revertido); si no hay (llegó
+// con la planilla o una corrección), la primera versión del potrero en la que
+// aparece.
+export async function llegadasDeLotes(potreroId, loteIds) {
+  const llegadas = new Map();
+  if (!loteIds.length) return llegadas;
+  const [movs, lineas] = await Promise.all([
+    prisma.movimiento.findMany({
+      where: { potreroDestinoId: potreroId, loteDestinoId: { in: loteIds }, modo: { not: 'REVERSION' }, revertidoPor: null },
+      select: { loteDestinoId: true, fecha: true },
+      orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
+    }),
+    prisma.versionStockLinea.findMany({
+      where: { loteId: { in: loteIds }, version: { potreroId } },
+      select: { loteId: true, version: { select: { fecha: true } } },
+      orderBy: [{ version: { fecha: 'asc' } }, { id: 'asc' }],
+    }),
+  ]);
+  for (const m of movs) if (!llegadas.has(m.loteDestinoId)) llegadas.set(m.loteDestinoId, fechaISO(m.fecha));
+  for (const l of lineas) if (!llegadas.has(l.loteId)) llegadas.set(l.loteId, fechaISO(l.version.fecha));
+  return llegadas;
+}
+
 export async function detallePotrero(id) {
   const { usos, versionesStock, hectareas, areaUtilizable: area, metrosComedero, ...p } = await buscarPotrero(id);
   const [uso] = usos;
@@ -118,6 +144,12 @@ export async function detallePotrero(id) {
   let stock = null;
   if (version) {
     const lineas = ordenarLineas(version.lineas).map(toLinea);
+    // Desde cuándo está cada lote en este potrero y cuántos días lleva (ficha, 01/12).
+    const llegadas = await llegadasDeLotes(p.id, lineas.map((l) => l.loteId));
+    for (const l of lineas) {
+      l.desde = llegadas.get(l.loteId) ?? null;
+      l.dias = l.desde ? diasEntre(l.desde, hoyISO()) : null;
+    }
     stock = {
       versionId: version.id,
       fecha: fechaISO(version.fecha),

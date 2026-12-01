@@ -22,6 +22,7 @@ import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
 import { listPotrerosTodas } from './lugares.repository.js';
 import { avisosDeMezcla } from './mezcla.js';
+import { mezclaDeProcesoAlLlegar } from './procesos.mezcla.js';
 import { anularPastoDeMovimientos, guardarPastoMovimiento, pastoDelMovimiento, textoPastoMovimiento } from './pasto.service.js';
 import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
 import { stockManga } from './manga.service.js';
@@ -66,6 +67,11 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
   const destino = await db.potrero.findUnique({ where: { id: destinoPotreroId }, select: potreroSelect });
   if (!destino) throw badRequest('El potrero de destino no existe');
   if (esManga(destino) && !manga?.porManga) throw badRequest(MANGA_SIN_OPERACION);
+  // Al salir de la Manga, los estados de un proceso no se mezclan (R1/R4).
+  if (esManga(origen) && !esManga(destino) && destino.id !== origen.id) {
+    const mezcla = await mezclaDeProcesoAlLlegar(db, lote.id, destino.id);
+    if (mezcla) throw badRequest(mezcla);
+  }
   if (entreCampos) {
     if (destino.campoId === origen.campoId) {
       throw badRequest('El destino tiene que ser de otro campo: para moverlos dentro del mismo, usá "Mover entre potreros"');

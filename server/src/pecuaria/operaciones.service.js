@@ -284,7 +284,7 @@ export async function salidaRapida(id, body, usuarioId) {
 
 // Los pasos vigentes (sin lo revertido ni lo anulado), del primero al último:
 // [{ paso, movs, regs }].
-async function pasosVigentes(tx, operacionId) {
+export async function pasosVigentes(tx, operacionId) {
   const [movs, regs] = await Promise.all([
     tx.movimiento.findMany({
       where: { eventoId: operacionId, modo: { not: 'REVERSION' }, revertidoPor: null },
@@ -312,7 +312,9 @@ const ladosDe = (m) =>
 // Se puede deshacer si después nada cambió: en un potrero común, su última
 // versión es la que dejaron estos pasos; en la Manga, ningún lote de estos
 // pasos tuvo después movimientos ni eventos que no sean de estos pasos.
-async function controlarDeshacer(tx, pasos) {
+//   ignorarRegistros: ids de eventos que se anulan junto con los pasos (los
+//   anclas de la carga de un proceso por la Manga, que no cuelgan de la operación).
+export async function controlarDeshacer(tx, pasos, { ignorarRegistros = [] } = {}) {
   const movs = pasos.flatMap((p) => p.movs);
   const regs = pasos.flatMap((p) => p.regs);
   const ultimaPorPotrero = new Map(); // potreroId → { versionId, nombre }
@@ -352,7 +354,7 @@ async function controlarDeshacer(tx, pasos) {
   const otroReg = otroMov
     ? null
     : await tx.eventoRegistro.findFirst({
-        where: { id: { notIn: regs.map((r) => r.id) }, anulado: false, creadoEn: { gt: desde }, loteId: { in: lotes } },
+        where: { id: { notIn: [...regs.map((r) => r.id), ...ignorarRegistros] }, anulado: false, creadoEn: { gt: desde }, loteId: { in: lotes } },
         select: { lote: { select: { nombre: true } } },
       });
   const lote = otroMov?.loteOrigen?.nombre ?? otroReg?.lote?.nombre;
@@ -361,7 +363,7 @@ async function controlarDeshacer(tx, pasos) {
 
 // Deshace los pasos del último al primero: los movimientos (en una
 // reversión) y los eventos (anulados). Devuelve los movimientos de la reversión.
-async function deshacerPasos(tx, pasos, usuarioId, reversionId) {
+export async function deshacerPasos(tx, pasos, usuarioId, reversionId) {
   const hechos = [];
   let n = 1;
   for (const p of [...pasos].reverse()) {
@@ -375,6 +377,22 @@ async function deshacerPasos(tx, pasos, usuarioId, reversionId) {
 }
 
 const PROCESO = (op) => badRequest(`Estos movimientos son parte del proceso "${op.proceso?.nombre ?? ''}": anulalos desde el proceso`);
+
+// Una carga de proceso por la Manga (fase 5) es un paso de una operación MANGA:
+// la llegada a la Manga y la carga llevan el proceso en sus movimientos. Esos
+// pasos se anulan desde el proceso (así también vuelven los roles), nunca desde
+// la operación.
+const pasoDeProceso = (pasos) => pasos.find((p) => p.movs.some((m) => m.procesoId != null));
+function exigirSinProceso(op, pasos, entera) {
+  const p = pasoDeProceso(pasos);
+  if (!p) return;
+  const nombre = op.proceso?.nombre ?? '';
+  throw conflict(
+    entera
+      ? `Esta operación tiene la carga del proceso "${nombre}" (paso ${p.paso}): anulá primero los pasos de después y la carga, desde el proceso`
+      : `El paso ${p.paso} es la carga del proceso "${nombre}": anulala desde el proceso`,
+  );
+}
 
 async function operacionParaDeshacer(tx, id) {
   const op = id && (await tx.eventoMovimiento.findUnique({ where: { id }, include: { revertidoPor: { select: { id: true } }, proceso: { select: { nombre: true } } } }));
@@ -391,6 +409,7 @@ export async function revertirOperacionEn(tx, id, usuarioId) {
   const op = await operacionParaDeshacer(tx, id);
   const pasos = await pasosVigentes(tx, op.id);
   if (!pasos.length) throw conflict('Esta operación ya no tiene pasos para deshacer');
+  exigirSinProceso(op, pasos, true);
   await controlarDeshacer(tx, pasos);
   const reversion = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Reversión', campoDestinoId: op.campoDestinoId });
   await tx.eventoMovimiento.update({ where: { id: reversion.id }, data: { revierteAId: op.id } });
@@ -419,6 +438,7 @@ export async function anularUltimoPaso(id, usuarioId) {
       const pasos = await pasosVigentes(tx, op.id);
       if (!pasos.length) throw conflict('No quedan pasos para anular');
       const ultimo = pasos.at(-1);
+      exigirSinProceso(op, [ultimo], false);
       await controlarDeshacer(tx, [ultimo]);
       let reversionId = null;
       if (ultimo.movs.length) {
@@ -550,6 +570,14 @@ export async function fichaOperacion(id) {
     prisma.eventoRegistro.findMany({ where: { eventoId: op.id }, include: incluirAnular, orderBy: { id: 'asc' } }),
   ]);
   const categorias = new Map((await prisma.categoria.findMany({ select: { id: true, nombre: true } })).map((c) => [c.id, c.nombre]));
+  // La carga de un proceso por la Manga: el paso se llama por su evento
+  // ("Ecografía"), no por los movimientos que la apartaron.
+  const idsRegistro = [...new Set(movs.map((m) => m.registroId).filter((r) => r != null))];
+  const deCarga = new Map(
+    idsRegistro.length
+      ? (await prisma.eventoRegistro.findMany({ where: { id: { in: idsRegistro } }, select: { id: true, tipo: { select: { nombre: true } } } })).map((r) => [r.id, r.tipo.nombre])
+      : [],
+  );
   const porPaso = new Map();
   const de = (n, fecha) => {
     if (!porPaso.has(n)) porPaso.set(n, { paso: n, fecha: fechaISO(fecha), clase: null, texto: null, cabezas: 0, anulado: true, renglones: [] });
@@ -557,6 +585,7 @@ export async function fichaOperacion(id) {
   };
   for (const m of movs) {
     const p = de(m.paso ?? 0, m.fecha);
+    if (deCarga.has(m.registroId) && p.clase !== 'PROCESO') Object.assign(p, { clase: 'PROCESO', texto: deCarga.get(m.registroId) });
     p.clase ??= claseDe(m);
     p.texto ??= m.tipo.nombre;
     p.anulado &&= Boolean(m.revertidoPor);
@@ -599,8 +628,10 @@ export async function fichaOperacion(id) {
     pasos,
     enManga,
     acciones: {
-      puedeRevertir: deshacible && (await sePuede(vigentes)),
-      puedeAnularUltimo: deshacible && op.porManga && (await sePuede(vigentes.slice(-1))),
+      puedeRevertir: deshacible && !pasoDeProceso(vigentes) && (await sePuede(vigentes)),
+      puedeAnularUltimo: deshacible && op.porManga && !pasoDeProceso(vigentes.slice(-1)) && (await sePuede(vigentes.slice(-1))),
+      // La carga de un proceso se anula desde el proceso (fase 5).
+      procesoId: op.procesoId ?? null,
       salidas,
     },
   };

@@ -701,6 +701,10 @@ export const procesoSchema = z
 // etapa se valida en procesos.datos.js).
 export const etapaProcesoSchema = z.looseObject({
   fecha: fechaDato.optional(),
+  // Por la Manga (operaciones, fase 5): los lotes van primero a la Manga y la
+  // carga se hace ahí; operacionId: la operación abierta a la que se suma.
+  porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
+  operacionId: idPositivo('La operación no es válida').optional(),
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
   lineas: z
     .array(z.looseObject({ loteId: idPositivo('El lote no es válido') }), { error: 'Las líneas tienen que ser una lista' })

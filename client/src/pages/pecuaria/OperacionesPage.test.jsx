@@ -220,6 +220,24 @@ describe('la ficha de una operación', () => {
     window.confirm.mockRestore();
   });
 
+  it('la ecografía de un proceso por la Manga: sin deshacer acá, se anula desde el proceso (fase 5)', async () => {
+    api.getOperacion.mockResolvedValue({
+      data: {
+        ...FICHA,
+        titulo: 'Ecografía · IATF EJ',
+        procesoId: 9,
+        pasos: [FICHA.pasos[0], { ...FICHA.pasos[1], clase: 'PROCESO', texto: 'Ecografía' }],
+        acciones: { ...FICHA.acciones, puedeRevertir: false, puedeAnularUltimo: false, procesoId: 9 },
+      },
+    });
+    await montar('/pecuaria/operaciones/45');
+    expect(boton('Anular el último paso')).toBeUndefined();
+    expect(boton('Revertir toda la operación')).toBeUndefined();
+    const nota = contenedor.querySelector('[data-testid="carga-del-proceso"]');
+    expect(nota.textContent).toContain('Ecografía es una carga del proceso: se anula desde el proceso');
+    expect(nota.querySelector('a').getAttribute('href')).toBe('/pecuaria/procesos/9');
+  });
+
   it('sin permiso de registrar ni de anular: solo mira', async () => {
     permisos.lista = ['pecuaria:VER'];
     await montar('/pecuaria/operaciones/45');

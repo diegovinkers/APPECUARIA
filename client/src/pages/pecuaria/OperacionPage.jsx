@@ -193,6 +193,15 @@ export default function OperacionPage() {
           )}
         </section>
       )}
+      {anula && op.procesoId && op.pasos.some((p) => p.clase === 'PROCESO' && !p.anulado) && (
+        <p className="mt-4 text-xs text-suelo-600" data-testid="carga-del-proceso">
+          {op.pasos.find((p) => p.clase === 'PROCESO' && !p.anulado).texto} es una carga del proceso: se anula desde{' '}
+          <Link to={`/pecuaria/procesos/${op.procesoId}`} className="text-campo-700 hover:underline">
+            el proceso
+          </Link>{' '}
+          (antes, anulá acá los pasos de después).
+        </p>
+      )}
     </main>
   );
 }

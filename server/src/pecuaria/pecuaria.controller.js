@@ -523,7 +523,8 @@ export async function postVistaPreviaEtapa(req, res) {
 }
 
 export async function postEtapa(req, res) {
-  const { auditoria, ...resultado } = await procesos.registrarEtapa(req.params.id, req.params.etapa, req.body, req.user.id);
+  const { auditoria, operacionAuditoria, ...resultado } = await procesos.registrarEtapa(req.params.id, req.params.etapa, req.body, req.user.id);
+  await auditarOperacion(req, operacionAuditoria);
   await registrar(req, { accion: ACCION.PROCESO_ETAPA, entidad: 'proceso', entidadId: resultado.ficha.proceso.id, detalle: auditoria });
   res.status(201).json(resultado);
 }

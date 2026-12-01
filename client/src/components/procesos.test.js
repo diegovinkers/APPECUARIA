@@ -195,6 +195,20 @@ describe('la ecografía con las reglas del campo (R1/R4)', () => {
     expect(faltaEcografia(lote, { prenadas: { sin: '30' }, vacias: '10' }, { potreroVacias: '9' })).toBe('Elegí a qué potrero van las preñadas');
   });
 
+  it('en la Manga (operaciones, fase 5): no pide potreros; sí el destino de las vacías de una IATF', () => {
+    expect(faltaEcografia(lote, d, {}, { enManga: true })).toBeNull();
+    expect(faltaEcografia(lote, { prenadas: { sin: '30' }, vacias: '10' }, {}, { enManga: true })).toBeNull();
+    expect(faltaEcografia(lote, d, {}, { iatf: true, enManga: true })).toMatch(/entore con toros o engorde/);
+    expect(faltaEcografia(lote, {}, {}, { enManga: true })).toBe('Escribí las preñadas y las vacías');
+    // El cuerpo: sin potreros; porManga solo si los lotes van a la Manga ahora.
+    const c = cuerpoDiagnostico({ fecha: '2026-11-18', metodo: 'ECOGRAFIA', lotes: [lote], datos: { [lote.loteId]: d }, elecciones: { [lote.loteId]: { potreroVacias: '9' } }, porManga: true });
+    expect(c.porManga).toBe(true);
+    expect(c.decision[0].grupos.every((g) => g.destino.potreroId === undefined)).toBe(true);
+    const ya = cuerpoDiagnostico({ fecha: '2026-11-18', metodo: 'ECOGRAFIA', lotes: [lote], datos: { [lote.loteId]: d }, enManga: true });
+    expect(ya.porManga).toBeUndefined();
+    expect(ya.decision[0].grupos.every((g) => g.destino.potreroId === undefined)).toBe(true);
+  });
+
   it('los grupos para la API: engorde con la categoría de invernar; las que se quedan, en el potrero del lote', () => {
     expect(gruposEcografia(lote, d, { potreroVacias: '9' })).toEqual([
       { clave: 'sin', destino: { potreroId: 8 } },

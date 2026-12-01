@@ -257,10 +257,13 @@ function potrerosEcografia(lote, d, e = {}) {
 const mayuscula = (t) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
 
 // Lo que falta (o está mal) para seguir, en palabras; null si está todo.
-export function faltaEcografia(lote, d = {}, e = {}, { iatf = false } = {}) {
+//   enManga: la ecografía se hace en la Manga (operaciones, fase 5): cada
+//   grupo queda ahí en su lote, sin potrero; se controla al sacarlas.
+export function faltaEcografia(lote, d = {}, e = {}, { iatf = false, enManga = false } = {}) {
   const o = opcionesEcografia(lote, d);
   if (!o.prenadas.length && !o.vacias) return 'Escribí las preñadas y las vacías';
   if (o.vacias && iatf && !e.vaciasA) return 'Elegí qué pasa con las vacías: entore con toros o engorde';
+  if (enManga) return null;
   const van = quienesSeVan(lote, d, e);
   const p = potrerosEcografia(lote, d, e);
   const aca = lote.potrero?.id ?? null;
@@ -302,14 +305,23 @@ export function gruposEcografia(lote, d = {}, e = {}, { iatf = false } = {}) {
 
 // El cuerpo del diagnóstico: lo cargado de cada lote y la decisión de cada grupo.
 //   datos: { [loteId]: { prenadas, vacias } } · elecciones: { [loteId]: e } · iatf: el proceso es una IATF
-export function cuerpoDiagnostico({ fecha, metodo, lotes, datos = {}, elecciones = {}, nota, iatf = false }) {
+//   enManga: se aparta en la Manga (los grupos van sin potrero).
+//   porManga: además, los lotes van primero a la Manga (no están ahí todavía).
+export function cuerpoDiagnostico({ fecha, metodo, lotes, datos = {}, elecciones = {}, nota, iatf = false, enManga = false, porManga = false }) {
   const lineas = lotes.map((l) => {
     const d = datos[l.loteId] ?? {};
     const prenadas = Object.fromEntries(Object.entries(d.prenadas ?? {}).filter(([, t]) => numero(t) > 0).map(([mes, t]) => [mes, numero(t)]));
     return { loteId: l.loteId, prenadas, vacias: numero(d.vacias) };
   });
-  const decision = lotes.map((l) => ({ loteId: l.loteId, grupos: gruposEcografia(l, datos[l.loteId], elecciones[l.loteId], { iatf }) }));
-  return sinIndefinidos({ fecha, metodo, nota: texto(nota), lineas, decision });
+  const sinPotrero = ({ destino, ...g }) => {
+    const { potreroId, ...resto } = destino;
+    return { ...g, destino: resto };
+  };
+  const decision = lotes.map((l) => {
+    const grupos = gruposEcografia(l, datos[l.loteId], elecciones[l.loteId], { iatf });
+    return { loteId: l.loteId, grupos: enManga || porManga ? grupos.map(sinPotrero) : grupos };
+  });
+  return sinIndefinidos({ fecha, metodo, nota: texto(nota), lineas, decision, ...(porManga && { porManga: true }) });
 }
 
 // --- IATF: inseminar una parte (R1/R2) ---

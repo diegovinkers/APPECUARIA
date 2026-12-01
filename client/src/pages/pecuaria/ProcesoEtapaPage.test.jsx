@@ -33,6 +33,7 @@ function Donde() {
 let contenedor;
 let root;
 beforeEach(() => {
+  window.localStorage.clear(); // "por la Manga" se recuerda: cada test arranca derecho
   contenedor = document.createElement('div');
   document.body.appendChild(contenedor);
   root = createRoot(contenedor);
@@ -186,6 +187,63 @@ describe('el diagnóstico (reglas del campo)', () => {
     await elegir(select('Lote V · Preñadas: a dónde'), '13');
     expect(contenedor.querySelector('[data-testid="falta"]')).toBeNull();
     expect(boton('Revisar').disabled).toBe(false);
+  });
+});
+
+describe('la ecografía por la Manga (operaciones, fase 5)', () => {
+  async function hastaDestino(lote = LOTE_V, modalidad = 'TOROS') {
+    api.getProceso.mockResolvedValue({ data: ficha([{ ...lote, rol: 'VIENTRES' }], modalidad) });
+    await montar('DIAGNOSTICO');
+    await click(boton('Seguir'));
+    await escribir(input('Lote V: preñadas sin mes'), '40');
+    await escribir(input('Lote V: vacías'), '10');
+    await click(boton('Seguir'));
+  }
+
+  it('por la Manga: sin potreros; manda porManga y, al confirmar, va a la operación', async () => {
+    api.registrarEtapa.mockResolvedValue({ data: { oracion: 'Anotaste el diagnóstico de 50 cabezas, en la Manga', operacion: { id: 45, estado: 'ABIERTA' } } });
+    await hastaDestino();
+    // Arranca derecho (pide el potrero de las vacías).
+    expect(boton('Derecho').getAttribute('aria-pressed')).toBe('true');
+    expect(boton('Revisar').disabled).toBe(true);
+    await click(boton('Por la Manga'));
+    expect(contenedor.querySelector('[data-testid="ecografia-en-manga"]').textContent).toContain('Vacías · 10: quedan en la Manga, en otro lote.');
+    expect(select('Lote V · Vacías: a dónde')).toBeNull();
+    expect(boton('Revisar').disabled).toBe(false);
+    await click(boton('Revisar'));
+    expect(api.vistaPreviaEtapa).toHaveBeenCalledWith('7', 'DIAGNOSTICO', {
+      fecha: expect.any(String),
+      metodo: 'ECOGRAFIA',
+      porManga: true,
+      lineas: [{ loteId: 1, prenadas: { sin: 40 }, vacias: 10 }],
+      decision: [{ loteId: 1, grupos: [{ clave: 'sin', destino: {} }, { clave: 'vacias', destino: { invernada: true }, categoriaId: 5 }] }],
+    });
+    await click(boton('Confirmar'));
+    expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/operaciones/45');
+    // Se recuerda para la próxima.
+    expect(window.localStorage.getItem('por-manga')).toBe('manga');
+  });
+
+  it('IATF por la Manga: las vacías eligen entore o engorde', async () => {
+    await hastaDestino(LOTE_V, 'IATF');
+    await click(boton('Por la Manga'));
+    expect(boton('Revisar').disabled).toBe(true);
+    await click(opcion('Entore con toros'));
+    await click(boton('Revisar'));
+    expect(api.vistaPreviaEtapa).toHaveBeenCalledWith('7', 'DIAGNOSTICO', expect.objectContaining({
+      porManga: true,
+      decision: [{ loteId: 1, grupos: [{ clave: 'sin', destino: {} }, { clave: 'vacias', destino: { reentore: true } }] }],
+    }));
+  });
+
+  it('si el lote ya está en la Manga, no pregunta y no manda porManga', async () => {
+    await hastaDestino({ ...LOTE_V, potrero: { id: 99, nombre: 'Manga', tipo: 'MANGA' } });
+    expect(contenedor.querySelector('[data-testid="elegir-manga"]')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="ya-en-manga"]')).not.toBeNull();
+    await click(boton('Revisar'));
+    const cuerpo = api.vistaPreviaEtapa.mock.calls[0][2];
+    expect(cuerpo.porManga).toBeUndefined();
+    expect(cuerpo.decision[0].grupos[1].destino).toEqual({ invernada: true });
   });
 });
 

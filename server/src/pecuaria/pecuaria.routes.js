@@ -7,6 +7,7 @@ import {
   createPotrero,
   descartarImportacion,
   getHistorial,
+  getHistorialExcel,
   getImportacion,
   getLote,
   getMovimientos,
@@ -216,6 +217,8 @@ router.post('/campos/:campoId/potreros', registrar, alcance('campo', 'campoId'),
 router.get('/potreros/:id', ver, alcance('potrero'), getPotrero);
 router.patch('/potreros/:id', configurar, alcance('potrero'), validateBody(editarPotreroSchema), updatePotrero);
 router.get('/potreros/:id/historial', ver, alcance('potrero'), getHistorial);
+// Descargar Excel de la ficha (01/12).
+router.get('/potreros/:id/historial.xlsx', ver, alcance('potrero'), getHistorialExcel);
 router.put('/potreros/:id/stock', registrar, alcance('potrero'), validateBody(stockSchema), putStock);
 router.put('/potreros/:id/uso', registrar, alcance('potrero'), validateBody(usoSchema), putUso);
 // Pasto (docs/superpowers/plans/2026-11-26-pasto.md): una recorrida sin mover

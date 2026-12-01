@@ -1,9 +1,23 @@
 // Funciones comunes de lotes. Reciben `db`: el cliente de Prisma o una
 // transacción, así se pueden usar dentro de una.
 import { badRequest } from '../errors.js';
+import { prisma } from '../db.js';
+
+// Dentro de una transacción, los potreros se bloquean antes de leer su foto:
+// quien lee para después guardar una versión nueva espera a que termine el
+// otro. Si no, dos que escriben a la vez (dos operaciones que llevan animales
+// a la misma Manga) leen la misma foto y el segundo pisa al primero
+// (revisión de la fase 6). En orden de id, para que no se traben entre sí.
+export async function bloquearPotreros(db, ids) {
+  if (db === prisma) return; // lectura suelta (fuera de una transacción)
+  const lista = [...new Set(ids.filter((id) => Number.isInteger(id)))].sort((a, b) => a - b);
+  for (const id of lista) await db.$queryRaw`SELECT id FROM potrero WHERE id = ${id} FOR UPDATE`;
+}
 
 // La foto actual de un potrero: su última versión de stock, con cada lote.
+// En una transacción, bloquea el potrero (ver bloquearPotreros).
 export async function fotoActual(db, potreroId) {
+  await bloquearPotreros(db, [potreroId]);
   const version = await db.versionStock.findFirst({
     where: { potreroId },
     orderBy: [{ fecha: 'desc' }, { id: 'desc' }],

@@ -159,3 +159,62 @@ describe('anular el último paso', () => {
     expect(body.errors[0]).toBe('Esta operación es de un solo paso: revertila entera');
   });
 });
+
+// Revisión de la fase 6: entre dos pasos de una operación por la Manga, otro
+// movimiento cambió un potrero común que la operación también toca.
+describe('cambios de afuera entre los pasos (revisión de la fase 6)', () => {
+  it('revertir la operación entera no pisa lo que entró al potrero entre medio', async () => {
+    const ctx = await prepararOperaciones();
+    const { agent, A, P81, mangaEJ } = ctx;
+    const { lote } = await ctx.potrero('9', { hectareas: 20, usoNombre: 'Campo natural', lotes: [['Terneros 9', 'Terneros', 30, 170]] });
+    const N = lote['Terneros 9'];
+    // Paso 1: los 120 de 8.1 a la Manga.
+    const { body } = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 120, porManga: true }).expect(201);
+    const id = body.operacion.id;
+    // Afuera de la operación: 30 de 9 a 8.1.
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: N.id, cabezas: 30, destinoPotreroId: P81.id, modo: 'ENTERO' }).expect(201);
+    // Paso 2: los 120 vuelven a 8.1.
+    await agent.post(`${API}/operaciones/${id}/sacar`).send({ partes: [{ loteId: A.id, cabezas: 120, destinoPotreroId: P81.id }] }).expect(201);
+    expect(await stock(P81.id)).toEqual([['Terneros 8.1', 'Terneros', 120], ['Terneros 9', 'Terneros', 30]]);
+
+    // Revertir entera borraría los 30 de 9 (el paso 1 volvería a la foto de 8.1 de antes): no se deja.
+    const { body: r } = await revertir(agent, id, 409);
+    expect(r.errors[0]).toMatch(/hubo otros cambios en 8\.1/);
+    const ficha = (await agent.get(`${API}/operaciones/${id}`).expect(200)).body;
+    expect(ficha.acciones.puedeRevertir).toBe(false);
+    expect(await stock(P81.id)).toEqual([['Terneros 8.1', 'Terneros', 120], ['Terneros 9', 'Terneros', 30]]);
+    // El último paso sí se anula (vuelve a la foto de 8.1 justo antes de él, con los 30).
+    await anularUltimo(agent, id);
+    expect(await stock(P81.id)).toEqual([['Terneros 9', 'Terneros', 30]]);
+    expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 120]]);
+  });
+});
+
+describe('anular el último paso dos veces (revisión de la fase 6)', () => {
+  it('con el paso que se ve: el segundo toque no anula el anterior', async () => {
+    const ctx = await prepararOperaciones();
+    const { agent, A, P12, mangaEJ } = ctx;
+    const { body } = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 120, porManga: true }).expect(201);
+    const id = body.operacion.id;
+    await agent.post(`${API}/operaciones/${id}/sacar`).send({ partes: [{ loteId: A.id, cabezas: 120, destinoPotreroId: P12.id }] }).expect(201);
+    await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ paso: 2 }).expect(201);
+    const { body: r } = await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ paso: 2 }).expect(409);
+    expect(r.errors[0]).toMatch(/El paso 2 ya no es el último/);
+    expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 120]]);
+  });
+});
+
+describe('dos operaciones llegan a la Manga a la vez (revisión de la fase 6)', () => {
+  it('ninguna pisa a la otra: la Manga queda con los dos lotes', async () => {
+    const ctx = await prepararOperaciones();
+    const { agent, A, mangaEJ } = ctx;
+    const { lote } = await ctx.potrero('9', { hectareas: 20, usoNombre: 'Campo natural', lotes: [['Terneros 9', 'Terneros', 30, 170]] });
+    const N = lote['Terneros 9'];
+    const [uno, dos] = await Promise.all([
+      agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 120, porManga: true }),
+      agent.post(`${API}/movimientos`).send({ loteOrigenId: N.id, cabezas: 30, porManga: true }),
+    ]);
+    expect([uno.status, dos.status]).toEqual([201, 201]);
+    expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 120], ['Terneros 9', 'Terneros', 30]]);
+  });
+});

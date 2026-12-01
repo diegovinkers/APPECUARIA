@@ -127,13 +127,14 @@ import {
   alcanceProceso,
   alcanceEntradaSalida,
   alcanceRegistroEvento,
-  alcanceEntreCampos,
   alcanceEvento,
   alcanceMultiple,
-  alcanceOrigenQuery,
   alcanceImportacion,
   alcanceMovimiento,
   alcanceOperacion,
+  alcanceEnLaManga,
+  alcanceDeshacerOperacion,
+  soloTodasEntreCampos,
   alcanceSubirPlanilla,
   soloTodas,
   alcanceRecorridaPasto,
@@ -238,17 +239,18 @@ router.post('/movimientos', registrar, validateBody(movimientoSchema), alcanceMo
 // Operaciones (diseño 2026-11-30-operaciones §6.10).
 router.get('/operaciones', ver, getOperaciones);
 router.get('/operaciones/:id', ver, alcanceOperacion, getOperacion);
-router.post('/operaciones/:id/sacar', registrar, alcanceOperacion, validateBody(sacarSchema), postSacarDeLaManga);
-router.post('/operaciones/:id/salidas-rapidas', registrar, alcanceOperacion, validateBody(salidaRapidaSchema), postSalidaRapida);
-router.post('/operaciones/:id/revertir', revertir, alcanceOperacion, postRevertirOperacion);
-router.post('/operaciones/:id/anular-ultimo', revertir, alcanceOperacion, postAnularUltimoPaso);
+router.post('/operaciones/:id/sacar', registrar, alcanceOperacion, validateBody(sacarSchema), alcanceEnLaManga, postSacarDeLaManga);
+router.post('/operaciones/:id/salidas-rapidas', registrar, alcanceOperacion, validateBody(salidaRapidaSchema), alcanceEnLaManga, postSalidaRapida);
+router.post('/operaciones/:id/revertir', revertir, alcanceOperacion, alcanceDeshacerOperacion, postRevertirOperacion);
+router.post('/operaciones/:id/anular-ultimo', revertir, alcanceOperacion, alcanceDeshacerOperacion, postAnularUltimoPaso);
 router.post('/movimientos/:id/revertir', revertir, alcance('movimiento'), postRevertirMovimiento);
 // Paso 5 del rediseño: mover entre campos (el destino puede ser una estancia
 // que el usuario no tiene) y movimiento múltiple. Los dos quedan como un
 // evento con sus pasos, que se revierte entero.
-router.get('/movimientos/entre-campos/destinos', registrar, alcanceOrigenQuery, getDestinosEntreCampos);
-router.post('/movimientos/entre-campos/vista-previa', registrar, validateBody(entreCamposSchema), alcanceEntreCampos, postVistaPreviaEntreCampos);
-router.post('/movimientos/entre-campos', registrar, validateBody(entreCamposSchema), alcanceEntreCampos, postEntreCampos);
+// Entre estancias: solo quien ve todas (Diego, 01/12).
+router.get('/movimientos/entre-campos/destinos', registrar, soloTodasEntreCampos, getDestinosEntreCampos);
+router.post('/movimientos/entre-campos/vista-previa', registrar, soloTodasEntreCampos, validateBody(entreCamposSchema), postVistaPreviaEntreCampos);
+router.post('/movimientos/entre-campos', registrar, soloTodasEntreCampos, validateBody(entreCamposSchema), postEntreCampos);
 router.post('/movimientos/multiple/vista-previa', registrar, validateBody(multipleSchema), alcanceMultiple, postVistaPreviaMultiple);
 router.post('/movimientos/multiple', registrar, validateBody(multipleSchema), alcanceMultiple, postMultiple);
 router.post('/eventos/:id/revertir', revertir, alcanceEvento, postRevertirEvento);

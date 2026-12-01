@@ -3,6 +3,8 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { anularUltimoPaso, getCausas, getOperacion, getTiposMovimiento, revertirOperacion, salidaRapida } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import usePuede from '../../hooks/usePuede';
+import { useAuth } from '../../context/AuthContext';
+import { veTodas } from '../../navegacion/menu';
 import { ErrorList, Notice, inputClass } from '../../components/ui';
 import { formatFecha, formatNumero } from '../../components/pecuaria';
 import { EsqueletoFicha } from '../../components/Esqueleto';
@@ -15,14 +17,16 @@ const NOMBRE_TIPO = { SIMPLE: 'Derecho', MANGA: 'Por la Manga', MULTIPLE: 'Movim
 // Las acciones de un lote que está en la Manga: cada una lleva a la pantalla
 // de siempre, con el lote ya elegido (el paso va solo a esta operación, por
 // el lote). Diseño 2026-11-30-operaciones §7.2.
-export function accionesDelLote({ mangaId, campoId, loteId }) {
-  return [
+//   viaje: el viaje a otra estancia, solo para quien ve todas (Diego, 01/12).
+export function accionesDelLote({ mangaId, campoId, loteId, viaje = true }) {
+  const acciones = [
     { clave: 'sacar', texto: 'Sacar a un potrero', ruta: `/pecuaria/mover?potrero=${mangaId}&lote=${loteId}` },
     { clave: 'evento', texto: 'Anotar evento', ruta: `/pecuaria/eventos/nuevo?potrero=${mangaId}&lote=${loteId}` },
     { clave: 'categoria', texto: 'Cambiar categoría', ruta: `/pecuaria/mover?potrero=${mangaId}&lote=${loteId}&cambio=categoria` },
     { clave: 'salida', texto: 'Venta o muerte', ruta: `/pecuaria/registrar?efecto=SALE&potrero=${mangaId}&lote=${loteId}` },
     { clave: 'viaje', texto: 'Viaje a otra estancia', ruta: `/pecuaria/mover-entre-campos?campo=${campoId}&potrero=${mangaId}&lote=${loteId}` },
   ];
+  return viaje ? acciones : acciones.filter((a) => a.clave !== 'viaje');
 }
 
 // La ficha de una operación (/pecuaria/operaciones/:id): sus pasos, lo que
@@ -33,6 +37,10 @@ export default function OperacionPage() {
   const { id } = useParams();
   const location = useLocation();
   const puedo = usePuede();
+  const { user } = useAuth();
+  const todas = veTodas(user);
+  // Cada uno actúa en su estancia (Diego, 01/12); quien ve todas, en todas.
+  const actuaEn = (campoId) => todas || (user?.campoIds ?? []).includes(campoId);
   const [op, setOp] = useState(null);
   const [errors, setErrors] = useState([]);
   const [aviso, setAviso] = useState(location.state?.aviso ?? null);
@@ -75,7 +83,9 @@ export default function OperacionPage() {
 
   const abierta = op.estado === 'ABIERTA';
   const registra = puedo('pecuaria:CREAR') && !op.revertida;
-  const anula = puedo('pecuaria:ANULAR');
+  // Deshacer una operación que tocó más de una estancia: solo quien ve todas.
+  const variasEstancias = Boolean(op.campoDestino) || (op.camposDestino?.length ?? 0) > 0;
+  const anula = puedo('pecuaria:ANULAR') && (todas || !variasEstancias);
   const volverA = new Map((op.acciones?.salidas ?? []).map((s) => [s.loteId, s.volverA]));
   const estado = op.revertida ? 'revertida' : abierta ? 'abierta' : 'cerrada';
   const colorEstado = op.revertida ? 'bg-red-500/15 text-red-800' : abierta ? 'bg-trigo-100 text-trigo-600' : 'bg-suelo-200 text-suelo-700';
@@ -92,7 +102,8 @@ export default function OperacionPage() {
           </p>
           <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{op.titulo ?? 'Operación'}</h1>
           <p className="text-sm text-suelo-600">
-            {[op.campo?.nombre, op.campoDestino?.nombre].filter(Boolean).join(' → ')} · desde el {formatFecha(op.fecha)}
+            {[op.campo?.nombre, op.camposDestino?.length ? op.camposDestino.map((c) => c.nombre).join(', ') : op.campoDestino?.nombre].filter(Boolean).join(' → ')} · desde el{' '}
+            {formatFecha(op.fecha)}
           </p>
         </div>
         <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${colorEstado}`} data-testid="estado-operacion">
@@ -126,7 +137,8 @@ export default function OperacionPage() {
                     lote={l}
                     manga={g}
                     volverA={volverA.get(l.loteId) ?? null}
-                    registra={registra}
+                    registra={registra && actuaEn(g.campo?.id)}
+                    viaje={todas}
                     ocupado={ocupado}
                     onSalida={(datos, texto) => hacer(() => salidaRapida(op.id, { loteId: l.loteId, ...datos }), texto)}
                   />
@@ -171,7 +183,7 @@ export default function OperacionPage() {
               disabled={ocupado}
               onClick={() =>
                 window.confirm('¿Anular el último paso? Lo que hizo vuelve a como estaba. Queda registrado.') &&
-                hacer(() => anularUltimoPaso(op.id), 'Se anuló el último paso.')
+                hacer(() => anularUltimoPaso(op.id, op.pasos.filter((p) => !p.anulado).at(-1)?.paso), 'Se anuló el último paso.')
               }
               className="font-medium text-tierra-600 hover:underline"
             >
@@ -207,7 +219,7 @@ export default function OperacionPage() {
 }
 
 // Un lote en la Manga: sus acciones y las tres salidas rápidas.
-function LoteEnManga({ lote: l, manga, volverA, registra, ocupado, onSalida }) {
+function LoteEnManga({ lote: l, manga, volverA, registra, viaje, ocupado, onSalida }) {
   const [abierto, setAbierto] = useState(null); // null | 'NO_ESTA' | 'MURIO'
   const [cabezas, setCabezas] = useState('');
   const [motivo, setMotivo] = useState('');
@@ -249,7 +261,7 @@ function LoteEnManga({ lote: l, manga, volverA, registra, ocupado, onSalida }) {
       {registra && (
         <>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {accionesDelLote({ mangaId: manga.mangaId, campoId: manga.campo?.id, loteId: l.loteId }).map((a) => (
+            {accionesDelLote({ mangaId: manga.mangaId, campoId: manga.campo?.id, loteId: l.loteId, viaje }).map((a) => (
               <Link key={a.clave} to={a.ruta} className={chico}>
                 {a.texto}
               </Link>

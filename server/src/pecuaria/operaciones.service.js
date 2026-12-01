@@ -9,14 +9,14 @@ import { fotoActual } from './lotes.js';
 import { esManga } from './manga.js';
 import { stockManga } from './manga.service.js';
 import { aItems, aplicar, auditoriaPaso, datosOperacion, deshacer, incluir } from './movimientos.service.js';
-import { EN_LA_MANGA, tituloDe } from './operaciones.js';
+import { EN_LA_MANGA, estanciasDe, tituloDe } from './operaciones.js';
 import { aplicarEntradaSalida } from './entradas-salidas.service.js';
 import { anularVarios, guardarEvento, incluirAnular, planificar as planificarEvento } from './eventos.service.js';
 import { tipoPorClave } from './tipos.repository.js';
 
 export async function abrirOperacion(
   tx,
-  { tipo, campoId, fecha, usuarioId, porManga = false, estado = 'CERRADA', titulo = null, nota = null, campoDestinoId = null },
+  { tipo, campoId, fecha, usuarioId, porManga = false, estado = 'CERRADA', titulo = null, nota = null, campoDestinoId = null, camposDestino = null },
 ) {
   return tx.eventoMovimiento.create({
     data: {
@@ -29,6 +29,7 @@ export async function abrirOperacion(
       titulo,
       nota,
       campoDestinoId,
+      camposDestino: camposDestino ?? (campoDestinoId != null ? [campoDestinoId] : []),
       ...(estado === 'CERRADA' && { cerradaEn: new Date(), cerradaPorId: usuarioId }),
     },
   });
@@ -103,7 +104,7 @@ export async function enOperacion(
   const deLote = loteEnManga?.operacionId ?? null;
   if (operacionId || deLote) {
     operacion = await bloquearOperacion(tx, operacionId ?? deLote);
-    if (operacion.campoId !== campoId && operacion.campoDestinoId !== campoId) {
+    if (!estanciasDe(operacion).includes(campoId)) {
       throw badRequest(`La operación #${operacion.id} es de otra estancia`);
     }
   } else if (porManga) {
@@ -318,10 +319,13 @@ export async function controlarDeshacer(tx, pasos, { ignorarRegistros = [] } = {
   const movs = pasos.flatMap((p) => p.movs);
   const regs = pasos.flatMap((p) => p.regs);
   const ultimaPorPotrero = new Map(); // potreroId → { versionId, nombre }
+  const propias = new Map(); // potreroId → versiones que dejaron estos pasos
   const lotesManga = new Set();
   const marcar = (potrero, versionId) => {
     const ya = ultimaPorPotrero.get(potrero.id);
     if (!ya || versionId > ya.versionId) ultimaPorPotrero.set(potrero.id, { versionId, nombre: potrero.nombre });
+    if (!propias.has(potrero.id)) propias.set(potrero.id, new Set());
+    propias.get(potrero.id).add(versionId);
   };
   for (const m of movs) {
     for (const [potrero, versionId, loteId] of ladosDe(m)) {
@@ -336,6 +340,12 @@ export async function controlarDeshacer(tx, pasos, { ignorarRegistros = [] } = {
   for (const [potreroId, { versionId, nombre }] of ultimaPorPotrero) {
     const ultima = await tx.versionStock.findFirst({ where: { potreroId }, orderBy: [{ fecha: 'desc' }, { id: 'desc' }], select: { id: true } });
     if (ultima?.id !== versionId) throw conflict(`Después de esta operación hubo otros cambios en ${nombre}: no se puede deshacer. Corregilo con un movimiento nuevo.`);
+    // Una operación por la Manga dura días: entre sus pasos pudo entrar otra
+    // cosa al potrero. Cada paso vuelve a la foto de antes de él, así que
+    // deshacer el primero pisaría eso (revisión de la fase 6): no se deja.
+    const suyas = [...propias.get(potreroId)];
+    const ajena = await tx.versionStock.findFirst({ where: { potreroId, id: { gt: Math.min(...suyas), notIn: suyas } }, select: { id: true } });
+    if (ajena) throw conflict(`Después de esta operación hubo otros cambios en ${nombre}: no se puede deshacer. Corregilo con un movimiento nuevo.`);
   }
   lotesManga.delete(null);
   if (!lotesManga.size) return;
@@ -411,7 +421,7 @@ export async function revertirOperacionEn(tx, id, usuarioId) {
   if (!pasos.length) throw conflict('Esta operación ya no tiene pasos para deshacer');
   exigirSinProceso(op, pasos, true);
   await controlarDeshacer(tx, pasos);
-  const reversion = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Reversión', campoDestinoId: op.campoDestinoId });
+  const reversion = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Reversión', campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino });
   await tx.eventoMovimiento.update({ where: { id: reversion.id }, data: { revierteAId: op.id } });
   const movimientos = await deshacerPasos(tx, pasos, usuarioId, reversion.id);
   const estado = await actualizarEstado(tx, op.id, usuarioId);
@@ -430,7 +440,9 @@ export async function revertirOperacion(id, usuarioId) {
 
 // Anula solo el último paso. En una operación abierta, o en una cerrada por la
 // Manga (la cerró ese paso): si la Manga vuelve a tener animales, se reabre.
-export async function anularUltimoPaso(id, usuarioId) {
+//   paso: si viene, tiene que ser el último que queda; si no, alguien (o un
+//   doble toque) ya lo anuló y no se anula el anterior por error.
+export async function anularUltimoPaso(id, usuarioId, { paso = null } = {}) {
   const r = await prisma.$transaction(
     async (tx) => {
       const op = await operacionParaDeshacer(tx, parseId(id));
@@ -438,12 +450,13 @@ export async function anularUltimoPaso(id, usuarioId) {
       const pasos = await pasosVigentes(tx, op.id);
       if (!pasos.length) throw conflict('No quedan pasos para anular');
       const ultimo = pasos.at(-1);
+      if (paso != null && paso !== ultimo.paso) throw conflict(`El paso ${paso} ya no es el último (¿ya se anuló?): actualizá la ficha`);
       exigirSinProceso(op, [ultimo], false);
       await controlarDeshacer(tx, [ultimo]);
       let reversionId = null;
       if (ultimo.movs.length) {
         const nota = `Anulación del paso ${ultimo.paso} de la operación #${op.id}`;
-        const rev = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Anulación de un paso', nota, campoDestinoId: op.campoDestinoId });
+        const rev = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Anulación de un paso', nota, campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino });
         reversionId = rev.id;
       }
       const movimientos = await deshacerPasos(tx, [ultimo], usuarioId, reversionId);
@@ -496,6 +509,10 @@ async function aItem(db, op) {
     fecha: fechaISO(op.fecha),
     campo: op.campo,
     campoDestino: op.campoDestino ?? null,
+    // Todas las estancias de destino (si repartió a varias).
+    camposDestino: op.camposDestino?.length
+      ? await db.campo.findMany({ where: { id: { in: op.camposDestino } }, select: { id: true, sigla: true, nombre: true }, orderBy: { orden: 'asc' } })
+      : [],
     pasos: (await siguientePaso(db, op.id)) - 1,
     ...(await enLaManga(db, op.id)),
     usuario: op.usuario?.nombre ?? null,
@@ -507,8 +524,10 @@ async function aItem(db, op) {
 // estancias, de origen o de destino.
 export async function listarOperaciones(filtroCampos, { campoId, estado, desde, hasta, pagina = 1 } = {}) {
   const y = [];
-  if (filtroCampos) y.push({ OR: [{ campo: filtroCampos }, { campoDestino: filtroCampos }] });
-  if (campoId) y.push({ OR: [{ campoId }, { campoDestinoId: campoId }] });
+  // Se ve desde la estancia de origen o desde cualquiera de las de destino.
+  const ids = filtroCampos?.id?.in;
+  if (filtroCampos) y.push({ OR: [{ campo: filtroCampos }, { campoDestino: filtroCampos }, ...(ids ? [{ camposDestino: { hasSome: ids } }] : [])] });
+  if (campoId) y.push({ OR: [{ campoId }, { campoDestinoId: campoId }, { camposDestino: { has: campoId } }] });
   if (desde) y.push({ fecha: { gte: aFecha(desde) } });
   if (hasta) y.push({ fecha: { lte: aFecha(hasta) } });
   const abiertasWhere = { AND: [...y, { estado: 'ABIERTA' }] };
@@ -610,7 +629,7 @@ export async function fichaOperacion(id) {
   const pasos = [...porPaso.values()].sort((a, b) => a.paso - b.paso);
 
   const enManga = [];
-  for (const campoId of [op.campoId, op.campoDestinoId].filter((c) => c != null)) {
+  for (const campoId of estanciasDe(op)) {
     if (!(await prisma.potrero.findFirst({ where: { campoId, tipo: 'MANGA' }, select: { id: true } }))) continue;
     const m = await stockManga(campoId);
     for (const g of m.operaciones) if (g.operacion?.id === op.id) enManga.push({ campo: m.campo, mangaId: m.mangaId, desde: g.desde, cabezas: g.cabezas, lotes: g.lotes });

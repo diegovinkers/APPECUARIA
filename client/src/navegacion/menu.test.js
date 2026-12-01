@@ -3,7 +3,7 @@ import { EVENTOS, PANEL, PRINCIPAL, REGISTRAR, inicioPara, menuPara, puede, ruta
 
 const PECUARIA_TODO = ['pecuaria:ANULAR', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria:VER'];
 const superadmin = { nombre: 'Superadmin', esSuperadmin: true, roles: [], permisos: [] };
-const encargado = { nombre: 'Encargado', esSuperadmin: false, permisos: PECUARIA_TODO };
+const encargado = { nombre: 'Encargado', esSuperadmin: false, permisos: PECUARIA_TODO, todasLasEstancias: true };
 const capataz = { nombre: 'Capataz', esSuperadmin: false, permisos: ['pecuaria:CREAR', 'pecuaria:VER'] };
 const direccion = { nombre: 'Dirección', esSuperadmin: false, permisos: ['auditoria:VER', 'pecuaria:VER'] };
 const admin = { nombre: 'Admin', esSuperadmin: false, permisos: ['roles:VER', 'usuarios:CREAR', 'usuarios:EDITAR', 'usuarios:VER'] };
@@ -31,7 +31,8 @@ describe('menuPara', () => {
   it('el capataz: ve y registra, pero no importa ni configura', () => {
     expect(panel(capataz)).toEqual({ Campo: ['pecuaria', 'parcelas'] });
     expect(claves(menuPara(capataz).principal)).toEqual(['resumen', 'potreros', 'registro', 'operaciones']);
-    expect(menuPara(capataz).registrar).toHaveLength(REGISTRAR.length);
+    // Mover entre campos, solo quien ve todas las estancias (Diego, 01/12).
+    expect(claves(menuPara(capataz).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'entreCampos'));
   });
 
   it('la pestaña Procesos del "+": IATF, Entore y Transferencia, solo para quien registra', () => {

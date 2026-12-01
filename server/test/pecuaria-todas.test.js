@@ -80,7 +80,9 @@ describe('GET /api/pecuaria/movimientos (todas las estancias)', () => {
     expect(entre.potreroOrigen).toMatchObject({ nombre: 'Manga', campo: { sigla: 'EJ' } });
     expect(entre.potreroDestino).toMatchObject({ nombre: 'Manga', campo: { sigla: 'OT' } });
     expect(body.movimientos[1].potreroDestino).toMatchObject({ nombre: 'O1', campo: { sigla: 'OT' } });
-    expect(body.resumen).toMatchObject({ movimientos: 4, cabezas: 330 });
+    // Cabezas movidas (fase 4): la entrada a la Manga no cuenta y, de un entre
+    // campos, solo el viaje: 30 + 100.
+    expect(body.resumen).toMatchObject({ movimientos: 4, cabezas: 130 });
   });
 
   it('cada uno ve solo lo que toca sus estancias', async () => {

@@ -111,19 +111,17 @@ describe('mover entre campos', () => {
     expect(o1.stock.lotes.map((l) => [l.categoria, l.cabezas])).toEqual([['Terneros', 100]]);
   });
 
-  it('el encargado de origen lo registra sin tener la estancia de destino (pero no desde una ajena)', async () => {
-    const { campo, otra, A, O1 } = await preparar();
-    const ajeno = await prisma.lote.create({ data: { campoId: otra.id, potreroId: O1.id, categoriaId: A.categoriaId, nombre: 'Ajeno' } });
+  // Antes (DECISIONES §11) lo registraba el encargado de la estancia de origen.
+  // Desde el 01/12 (Diego) es solo de quien ve todas las estancias.
+  it('quien ve solo la estancia de origen no lo registra (es de quien ve todas)', async () => {
+    const { campo, A, O1 } = await preparar();
     await usuarioCon(ENCARGADO, { permisos: PECUARIA_TODO, campoIds: [campo.id] });
-    const encargado = await loggedAgent(ENCARGADO);
-
-    const destinos = (await encargado.get(`/api/pecuaria/movimientos/entre-campos/destinos?origen=${campo.id}`).expect(200)).body;
-    expect(destinos.map((c) => [c.sigla, c.potreros.map((p) => p.nombre)])).toEqual([['OT', ['O1']]]);
-    expect(Object.keys(destinos[0].potreros[0]).sort()).toEqual(['id', 'nombre']);
-    await encargado.get(`/api/pecuaria/movimientos/entre-campos/destinos?origen=${otra.id}`).expect(404);
-
-    await encargado.post('/api/pecuaria/movimientos/entre-campos').send({ loteOrigenId: A.id, cabezas: 100, destinoPotreroId: O1.id, modo: 'ENTERO' }).expect(201);
-    await encargado.post('/api/pecuaria/movimientos/entre-campos').send({ loteOrigenId: ajeno.id, cabezas: 1, destinoPotreroId: O1.id, modo: 'ENTERO' }).expect(404);
+    const deUna = await loggedAgent(ENCARGADO);
+    const motivo = 'Mover animales a otra estancia lo hace un encargado de todas las estancias';
+    expect((await deUna.get(`/api/pecuaria/movimientos/entre-campos/destinos?origen=${campo.id}`).expect(403)).body.errors[0]).toBe(motivo);
+    const cuerpo = { loteOrigenId: A.id, cabezas: 100, destinoPotreroId: O1.id, modo: 'ENTERO' };
+    await deUna.post('/api/pecuaria/movimientos/entre-campos/vista-previa').send(cuerpo).expect(403);
+    expect((await deUna.post('/api/pecuaria/movimientos/entre-campos').send(cuerpo).expect(403)).body.errors[0]).toBe(motivo);
   });
 });
 

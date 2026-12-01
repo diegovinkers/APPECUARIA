@@ -16,7 +16,7 @@ import { prisma } from '../db.js';
 import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { crearLote, crearVersion, fotoActual, nombreLibre, nombreOcupado } from './lotes.js';
+import { bloquearPotreros, crearLote, crearVersion, fotoActual, nombreLibre, nombreOcupado } from './lotes.js';
 import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
@@ -27,7 +27,7 @@ import { anularPastoDeMovimientos, guardarPastoMovimiento, pastoDelMovimiento, t
 import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
 import { stockManga } from './manga.service.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, lotesEnManga, revertirOperacionEn, siguientePaso } from './operaciones.service.js';
-import { EN_LA_MANGA, nombreViaje, textoAvisoManga } from './operaciones.js';
+import { EN_LA_MANGA, conDestino, nombreViaje, textoAvisoManga } from './operaciones.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const potreroSelect = { id: true, nombre: true, campoId: true, tipo: true, hectareas: true, hectareasAConfirmar: true, areaUtilizable: true };
@@ -55,6 +55,8 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
   if (!lote) throw badRequest('El lote de origen no existe');
   if (!lote.activo) throw badRequest(`El lote ${lote.nombre} está cerrado: no tiene animales`);
   const origen = lote.potrero;
+  // Los dos potreros juntos y en orden (un A→B y un B→A a la vez no se traban).
+  await bloquearPotreros(db, [origen.id, destinoPotreroId]);
   if (aplicando && esManga(origen) && lote.operacionId != null && lote.operacionId !== (manga?.operacionId ?? null)) {
     throw badRequest(fueraDeSuOperacion(lote.operacionId));
   }
@@ -650,7 +652,13 @@ async function cadenaEntreCampos(tx, body, usuarioId) {
   await nombreDelQueLlega(tx, planes.at(-1), { lote, final, conLoteNuevo, nombreElegido: body.nuevoLote?.nombre?.trim() });
 
   const titulo = operacion.titulo && operacion.titulo !== EN_LA_MANGA ? operacion.titulo : nombreViaje(lote.campo.sigla, campoDestino.sigla);
-  await tx.eventoMovimiento.update({ where: { id: operacion.id }, data: { titulo, campoDestinoId: campoDestino.id } });
+  // Repartir a varias estancias desde la Manga (Diego, 01/12): la primera
+  // queda como destino ("EG → ER") y la lista suma cada una; así cada estancia
+  // ve la operación y saca lo suyo.
+  await tx.eventoMovimiento.update({
+    where: { id: operacion.id },
+    data: { titulo, campoDestinoId: operacion.campoDestinoId ?? campoDestino.id, camposDestino: conDestino(operacion, campoDestino.id) },
+  });
   const estado = await actualizarEstado(tx, operacion.id, usuarioId);
   return {
     operacion: {

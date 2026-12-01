@@ -34,7 +34,8 @@ describe('catálogo inicial (seed)', () => {
     const { agent } = await agente();
     const t = await porClave(agent);
 
-    expect(Object.keys(t)).toHaveLength(29);
+    // 30 desde la transferencia de embriones (26/11).
+    expect(Object.keys(t)).toHaveLength(30);
     const cigam = Object.fromEntries(Object.values(t).filter((x) => x.idTipoEventoCigam).map((x) => [x.nombre, x.idTipoEventoCigam]));
     expect(cigam).toEqual({
       'Caravaneo o señalada': '1',
@@ -124,7 +125,7 @@ describe('catálogo inicial (seed)', () => {
       data: { clave: 'SUMAR_LOTE', nombre: 'Sumar a otro lote', efecto: 'MUEVE', niveles: ['LOTE'] },
     });
     await seedPecuaria(prisma, quiet);
-    expect(await prisma.tipoMovimiento.count()).toBe(29);
+    expect(await prisma.tipoMovimiento.count()).toBe(30);
     // El que ya estaba no se toca.
     expect((await prisma.tipoMovimiento.findUnique({ where: { clave: 'SUMAR_LOTE' } })).niveles).toEqual(['LOTE']);
   });

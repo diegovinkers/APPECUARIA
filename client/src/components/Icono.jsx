@@ -69,7 +69,7 @@ const TRAZOS = {
 
 export default function Icono({ nombre, className = 'h-5 w-5' }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" data-icono={nombre}>
       <path d={TRAZOS[nombre]} />
     </svg>
   );

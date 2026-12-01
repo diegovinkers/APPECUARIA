@@ -19,6 +19,8 @@ import * as procesosConfig from './procesos.configuracion.js';
 import * as toros from './toros.service.js';
 import * as pasto from './pasto.service.js';
 import * as lluvia from './lluvia.service.js';
+import { libroFichaPotrero, nombreArchivo } from './excel.js';
+import { hoyISO } from './importaciones.service.js';
 
 // Las claves que vinieron en el body: son las que se comparan para auditar.
 const clavesEnviadas = (body) => Object.keys(body).filter((k) => body[k] !== undefined);
@@ -255,6 +257,17 @@ export async function getPotrero(req, res) {
 
 export async function getHistorial(req, res) {
   res.json(await stock.historialPotrero(req.params.id));
+}
+
+// "Descargar Excel" de la ficha del potrero (01/12): Historial (con el filtro) y Lotes hoy.
+export async function getHistorialExcel(req, res) {
+  const [potrero, historial] = await Promise.all([stock.detallePotrero(req.params.id), stock.historialPotrero(req.params.id)]);
+  const buffer = await libroFichaPotrero({ potrero, historial, ver: req.query.ver });
+  res.set({
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="${nombreArchivo(potrero.nombre, hoyISO())}"`,
+  });
+  res.send(buffer);
 }
 
 export async function putStock(req, res) {

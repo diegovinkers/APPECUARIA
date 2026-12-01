@@ -104,6 +104,81 @@ async function buscarPotrero(id) {
   return potrero;
 }
 
+const diasEntre = (desde, hasta) => Math.max(0, Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000));
+
+// Desde cuándo está cada lote en el potrero ('AAAA-MM-DD'): el comienzo de
+// la última racha de versiones del potrero en las que el lote está, sin
+// cortes. Lo que no lo saca del potrero (un cambio de categoría, sumarle
+// animales, una pesada) no corta la racha. Ir a la Manga y volver en la
+// misma operación tampoco (como en descanso(), pasto.js). Salir y volver por
+// otro camino sí: cuenta desde que volvió (revisión de la ficha, 01/12).
+export async function llegadasDeLotes(potreroId, loteIds) {
+  const llegadas = new Map();
+  if (!loteIds.length) return llegadas;
+  const [versiones, porManga] = await Promise.all([
+    prisma.versionStock.findMany({
+      where: { potreroId },
+      orderBy: [{ fecha: 'asc' }, { id: 'asc' }],
+      select: { id: true, fecha: true, lineas: { where: { cabezas: { gt: 0 } }, select: { loteId: true } } },
+    }),
+    // Las idas a la Manga y las vueltas de ella, con su operación.
+    prisma.movimiento.findMany({
+      where: {
+        eventoId: { not: null },
+        modo: { not: 'REVERSION' },
+        revertidoPor: null,
+        OR: [
+          { potreroOrigenId: potreroId, potreroDestino: { tipo: 'MANGA' } },
+          { potreroDestinoId: potreroId, potreroOrigen: { tipo: 'MANGA' } },
+        ],
+      },
+      select: { eventoId: true, potreroOrigenId: true, versionOrigenId: true, versionDestinoId: true },
+    }),
+  ]);
+  const salioALaManga = new Map(); // versión del potrero → operaciones
+  const volvioDeLaManga = new Map();
+  const anotar = (mapa, version, op) => mapa.set(version, new Set([...(mapa.get(version) ?? []), op]));
+  for (const m of porManga) {
+    if (m.potreroOrigenId === potreroId) anotar(salioALaManga, m.versionOrigenId, m.eventoId);
+    else anotar(volvioDeLaManga, m.versionDestinoId, m.eventoId);
+  }
+  const lotesDe = versiones.map((v) => new Set(v.lineas.map((l) => l.loteId)));
+  // La familia de cada lote (la raíz y sus partes): de la Manga puede volver
+  // una parte, que es un lote nuevo de la misma familia.
+  const propios = await prisma.lote.findMany({ where: { id: { in: loteIds } }, select: { id: true, raizId: true } });
+  const raizDe = new Map(propios.map((l) => [l.id, l.raizId ?? l.id]));
+  const parientes = await prisma.lote.findMany({ where: { OR: [{ id: { in: [...raizDe.values()] } }, { raizId: { in: [...raizDe.values()] } }] }, select: { id: true, raizId: true } });
+  for (const loteId of loteIds) {
+    const familia = new Set(parientes.filter((p) => (p.raizId ?? p.id) === raizDe.get(loteId)).map((p) => p.id));
+    familia.add(loteId);
+    let conFamilia = false; // después de saltar un ida y vuelta a la Manga, cuenta la familia
+    const tiene = (i) => (conFamilia ? [...familia].some((id) => lotesDe[i].has(id)) : lotesDe[i].has(loteId));
+    const tieneFamilia = (i) => [...familia].some((id) => lotesDe[i].has(id));
+    let ultima = versiones.length - 1;
+    while (ultima >= 0 && !tiene(ultima)) ultima--;
+    if (ultima < 0) continue;
+    let inicio = ultima;
+    for (let j = ultima - 1; j >= 0; ) {
+      if (tiene(j)) {
+        inicio = j--;
+        continue;
+      }
+      // Un hueco (versiones sin el lote): solo se salta si fue a la Manga y volvió en la misma operación.
+      let g = j;
+      while (g >= 0 && !tieneFamilia(g)) g--;
+      if (g < 0) break;
+      const salio = salioALaManga.get(versiones[g + 1].id);
+      const volvio = volvioDeLaManga.get(versiones[inicio].id);
+      if (!salio || !volvio || ![...salio].some((op) => volvio.has(op))) break;
+      conFamilia = true;
+      inicio = g;
+      j = g - 1;
+    }
+    llegadas.set(loteId, fechaISO(versiones[inicio].fecha));
+  }
+  return llegadas;
+}
+
 export async function detallePotrero(id) {
   const { usos, versionesStock, hectareas, areaUtilizable: area, metrosComedero, ...p } = await buscarPotrero(id);
   const [uso] = usos;
@@ -118,6 +193,12 @@ export async function detallePotrero(id) {
   let stock = null;
   if (version) {
     const lineas = ordenarLineas(version.lineas).map(toLinea);
+    // Desde cuándo está cada lote en este potrero y cuántos días lleva (ficha, 01/12).
+    const llegadas = await llegadasDeLotes(p.id, lineas.map((l) => l.loteId));
+    for (const l of lineas) {
+      l.desde = llegadas.get(l.loteId) ?? null;
+      l.dias = l.desde ? diasEntre(l.desde, hoyISO()) : null;
+    }
     stock = {
       versionId: version.id,
       fecha: fechaISO(version.fecha),
@@ -384,8 +465,17 @@ export async function historialPotrero(id) {
     eventos.push(...deManga);
     eventos.sort((a, b) => (a.fecha === b.fecha ? b.id - a.id : a.fecha < b.fecha ? 1 : -1));
   }
+  const conCambio = filas.map((v, i) => ({ ...v, cambio: variacion(v.carga, filas[i + 1]?.carga) }));
   return {
-    versiones: filas.map((v, i) => ({ ...v, cambio: variacion(v.carga, filas[i + 1]?.carga) })),
+    versiones: conCambio,
+    // Una sola tabla (ficha, 01/12): las versiones y los eventos juntos, del
+    // más nuevo al más viejo (el mismo día, por la hora en que se cargaron).
+    // Un evento que dejó su versión acá (pesada, recuento) ya es la fila de su
+    // versión; los de la Manga no dejaron versión acá, así que van como evento.
+    filas: [
+      ...conCambio.map((v) => ({ clase: 'VERSION', ...v })),
+      ...eventos.filter((e) => !e.cambiaStock || e.enLaManga).map((e) => ({ clase: 'EVENTO', ...e })),
+    ].sort((a, b) => (a.fecha !== b.fecha ? (a.fecha < b.fecha ? 1 : -1) : new Date(b.creadoEn) - new Date(a.creadoEn))),
     usos: usos.map((u) => ({
       uso: u.usoSuelo,
       desde: fechaISO(u.desde),

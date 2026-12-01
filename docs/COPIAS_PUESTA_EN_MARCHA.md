@@ -64,4 +64,6 @@ En **copias → Variables**:
 
 ## Paso 9: la prueba de recuperar (con Claude)
 
-- [ ] Bajar la primera copia de Cloudflare (**Download**) y, con Claude, abrirla y restaurarla en la base de tests (`docs/COPIAS.md`, "Cómo recuperar una copia"). Cuando la base quede igual, tachar "Copia de seguridad automática" en `docs/PENDIENTES.md`.
+- [x] **Hecha el 01/12/2026** con la copia del 30/11 21:24 (había 3 en el bucket; las corridas del 30/11 y del 01/12 en verde, la del 01/12 sin cambios). Se abrió con la clave y se restauró en la base de tests sin errores: 12.837 cabezas en 7 campos, 34 categorías, parámetros y valor del ganado completos. El `.dump` sin cifrar se borró y la base de tests se vació después. Repetir una vez por mes (`docs/COPIAS.md`).
+- [ ] (Menor) Renombrar el servicio `divine-vitality` a `copias` en Railway → Settings → Name.
+- [x] ~~Bajar la primera copia de Cloudflare (**Download**) y, con Claude, abrirla y restaurarla en la base de tests (`docs/COPIAS.md`, "Cómo recuperar una copia"). Cuando la base quede igual, tachar "Copia de seguridad automática" en `docs/PENDIENTES.md`.

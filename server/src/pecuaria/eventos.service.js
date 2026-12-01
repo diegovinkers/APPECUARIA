@@ -519,8 +519,10 @@ async function aItems(db, rows) {
 // todas), del más nuevo al más viejo. Filtros: desde / hasta, potreroId,
 // loteId, categoriaId, tipoId y grupoId. soloCabezas: solo los que cambiaron
 // las cabezas (ver cambiaCabezas).
-export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, tipoId, grupoId, soloCabezas = false } = {}) {
+//   ids: solo esos eventos (los de la Manga que van en la ficha de un potrero).
+export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, tipoId, grupoId, soloCabezas = false, ids } = {}) {
   const y = [];
+  if (ids) y.push({ id: { in: ids } });
   if (soloCabezas) y.push({ versionId: { not: null } }, { tipo: { clave: { not: 'PESADA' } } });
   // La decisión de un proceso (qué se hizo con las vacías) no es un evento:
   // se ve en el proceso y en sus movimientos.

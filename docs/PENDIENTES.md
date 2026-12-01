@@ -3,13 +3,13 @@
 > Lista armada el 27/11/2026 a partir de `CLAUDE.md` (todas las sesiones). Se tacha lo que se hace (`~~así~~`) y se suma lo nuevo. Orden: lo más urgente arriba.
 
 > **Cómo encararlo todo (Diego, 30/11):**
-> 1. Operaciones, fases 2 a 6, **de corrido**: un commit por fase y se para una sola vez al final.
-> 2. Lluvia: pruebas y publicar.
+> 1. ~~Operaciones, fases 2 a 6, **de corrido**~~ (hechas y publicadas el 01/12).
+> 2. ~~Lluvia: pruebas y publicar.~~ (01/12, con la fase 6.)
 > 3. Lo que no depende de nadie: Excel, el "+" con Todas, pasto 2 y 3.
 >
 > **Publicar** por bloques probados, con un "dale" de Diego antes de cada push.
 >
-> **Suite completa del servidor:** una noche, con la PC sola (Diego avisa).
+> **Suite completa del servidor:** ~~una noche, con la PC sola~~: corrió el 01/12 (872 en verde, 24 min). Se puede correr de día si la PC no está cargada.
 >
 > **En paralelo:**
 > - Un solo documento con todas las preguntas para el jefe (feedlot, tandas de parición, movimientos y bastón), con opciones para marcar.
@@ -21,7 +21,7 @@
 
 ## 1. Urgente: seguridad y datos
 
-- [ ] **Copia de seguridad automática de la base de Railway**, cifrada, a Cloudflare R2 (gratis), solo las noches con cambios. En el plan Hobby Railway no hace copias; hoy la única es la manual del 26/11 (`C:\backups-sapsa\`). **El programa está hecho y publicado (27/11); faltan los pasos de Diego en Railway y Cloudflare: `docs/COPIAS_PUESTA_EN_MARCHA.md`.** Cómo funciona: `docs/COPIAS.md`.
+- [x] ~~**Copia de seguridad automática de la base de Railway**~~ **Andando y probada (01/12):** corre cada noche, y la copia del 30/11 se abrió y se restauró completa. Probar de nuevo una vez por mes (`docs/COPIAS.md`). Queda renombrar el servicio a `copias` (menor). Lo de abajo es la historia:, cifrada, a Cloudflare R2 (gratis), solo las noches con cambios. En el plan Hobby Railway no hace copias; hoy la única es la manual del 26/11 (`C:\backups-sapsa\`). **El programa está hecho y publicado (27/11); faltan los pasos de Diego en Railway y Cloudflare: `docs/COPIAS_PUESTA_EN_MARCHA.md`.** Cómo funciona: `docs/COPIAS.md`.
 - [ ] **Cambiar las contraseñas que se vieron en el chat:** la de la base local (`sapsa_app`), la de `sapsa-db` de Render y la del Postgres de Railway (usuario `postgres`, se vio en una captura el 28/11 al cargar las variables de las copias). — *Diego (Claude lo guía).*
 - [ ] **Verificación en dos pasos** en Railway y en GitHub. — *Diego.*
 
@@ -45,7 +45,7 @@
 
 ## 3b. Pruebas que faltan (30/11)
 
-- [ ] **Lluvia:** correr la suite completa del servidor (la del 30/11 se trabó con la PC cargada y se cortó; el front pasó 521/521 y `vite build` anda), la revisión en el navegador a 375 y 1280 px (scripts en `.superpowers/sdd/2026-11-30-lluvia/`) y la revisión final del código. **Diego pidió esperar:** se hace después del cambio del área común (abajo), porque ese cambio va a modificar muchos tests de movimientos y eventos.
+- [x] ~~**Lluvia:** suite completa, revisión en el navegador y revisión del código~~ (01/12, fase 6 de operaciones).
 
 ## 4. Revisar en el celular (publicado, falta el OK de Diego)
 
@@ -55,11 +55,13 @@
 - [ ] Ficha del potrero rehecha (movimientos con la variación de cada número).
 - [ ] Pasto de los potreros (al mover y en una recorrida; Pasto y Descanso en la tabla).
 - [ ] Tabla de Corrales del feedlot (nunca se miró en el navegador).
+- [ ] **Operaciones y la Manga** (01/12): el "+" con "¿Por la Manga o derecho?", la página Operaciones, la ecografía por la Manga, un capataz de una sola estancia (sin "Mover entre campos"; saca de su Manga) y repartir a dos estancias.
+- [ ] **Lluvia** (publicada el 01/12): anotar para toda la estancia, corregir un potrero y el cuadrito de la ficha.
 
 ## 5. Funcionalidades que siguen
 
 - [ ] **Asistente (bot que entiende lo que le pedís):** ~~fase 1, solo preguntas~~ (27/11) y ~~fase 2, acciones con Confirmar~~ (publicada el 28/11, `7b2e339`; Diego confirmó que anda). Fase 3: procesos, foto del bastón, WhatsApp. Después: probar las mismas preguntas con Sonnet 5.5 para comparar (`docs/superpowers/specs/2026-11-27-asistente-design.md`).
-- [ ] **La Manga: área común de cada estancia (pedido de Diego, 30/11; sin diseñar). Nombre decidido por Diego: "Manga"** (en la app, "corral" es el feedlot). Es un lugar de cada estancia, fuera de los potreros numerados, por donde pasan los animales. Ahí llegan cuando entran al campo (o vienen de otro campo), y ahí se juntan los del campo antes de un movimiento, un evento o un proceso: primero se los lleva al área y después se hace la tarea. Va a cambiar muchos tests de movimientos y eventos (por eso se postergaron las pruebas de la lluvia). **Se amplió a "Operaciones"** (todo es una operación; una Manga por estancia; aviso sin bloquear; el botón Procesos pasa a "Operaciones"). Encargo completo con las preguntas abiertas: `docs/superpowers/prompts/2026-11-30-operaciones-y-manga.md`. **Diseño aprobado** (`docs/superpowers/specs/2026-11-30-operaciones-design.md`). **Fase 1 (la Manga y el modelo) hecha y publicada el 30/11. Fase 2 (operaciones en el servidor) hecha el 30/11, fase 3 (el "+"), fase 4 (la página Operaciones) y fase 5 (la ecografía por la Manga) el 01/12**, commiteadas sin publicar, esperando el OK; sigue la fase 6 (pruebas completas y revisión).
+- [x] ~~**La Manga y las operaciones**~~: las 6 fases hechas y publicadas el 01/12 (`docs/superpowers/specs/2026-11-30-operaciones-design.md`). Queda para después, si hace falta: la parición y el destete por la Manga.
 - [x] ~~**Operaciones entre campos, dos casos para decidir**~~ (decidido por Diego el 01/12 y hecho en la fase 6: cada uno actúa en su estancia; el entre campos es de quien ve todas; se puede repartir a varias estancias).
 - [ ] **Tandas de parición** (cabeza / cuerpo / cola), cuando Diego conteste las preguntas.
 - [ ] **Pasto, pasos 2 y 3:** rendimiento por potrero y datos de afuera (`docs/superpowers/plans/2026-11-26-pasto.md`). La lluvia anotada a mano ya está (30/11, `docs/superpowers/plans/2026-11-30-lluvia.md`); faltan el estimado del clima (solo para comparar), el CONEAT y lo satelital.

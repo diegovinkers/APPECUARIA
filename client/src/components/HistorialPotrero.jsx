@@ -131,6 +131,12 @@ function Detalle({ v }) {
     <tr data-testid="detalle-historial">
       <td colSpan={6} className="border-b border-suelo-200 bg-campo-50 px-3 py-2 text-sm">
         {(v.movimiento || v.evento) && <p className="text-suelo-800">{v.movimiento ?? v.evento}</p>}
+        {v.enLaManga?.length > 0 && (
+          // Lo que se les hizo en la Manga al ir o al volver (Diego, 01/12).
+          <p className="mt-1 text-suelo-800" data-testid="en-la-manga-historial">
+            <span className="font-medium">En la Manga:</span> {v.enLaManga.join(', ')}
+          </p>
+        )}
         {v.importacion && (
           <p className="text-suelo-700">
             Planilla {v.importacion.archivo} ({v.importacion.hoja})

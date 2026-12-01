@@ -153,6 +153,27 @@ describe('los días de cada lote en el potrero', () => {
     await agent.post(`${API}/operaciones/${body.operacion.id}/sacar`).send({ fecha: hace(1), partes: [{ loteId: A.id, cabezas: 305, destinoPotreroId: P1.id }] }).expect(201);
     expect((await lineas(agent, P1))['Lote A']).toMatchObject({ desde: hace(10), dias: 10 });
   });
+
+  // Recorrida en el navegador (01/12): de la Manga vuelve una parte (lote nuevo
+  // de la misma familia); sus días siguen contando desde antes de la Manga.
+  it('una parte que vuelve de la Manga en la misma operación sigue contando desde antes', async () => {
+    const base = await prepararCampo();
+    const { agent } = base;
+    const { potrero: P1, lote } = await base.potrero('P1', { hectareas: 100, usoNombre: 'Campo natural', fecha: hace(10), lotes: [['Lote A', 'Terneros', 120, 250]] });
+    const { potrero: P2 } = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras', fecha: hace(20) });
+    await asegurarMangas(prisma, () => {});
+    const A = lote['Lote A'];
+    const { body } = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 120, porManga: true, fecha: hace(2) }).expect(201);
+    await agent
+      .post(`${API}/operaciones/${body.operacion.id}/sacar`)
+      .send({ fecha: hace(1), partes: [{ loteId: A.id, cabezas: 100, destinoPotreroId: P1.id }, { loteId: A.id, cabezas: 20, destinoPotreroId: P2.id }] })
+      .expect(201);
+    const l = Object.values(await lineas(agent, P1));
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ cabezas: 100, desde: hace(10), dias: 10 });
+    // A P2 llegaron 20: para ese potrero son nuevos.
+    expect(Object.values(await lineas(agent, P2))[0]).toMatchObject({ cabezas: 20, desde: hace(1), dias: 1 });
+  });
 });
 
 // Ficha con una sola tabla (01/12), task 2: las filas juntan versiones y eventos.

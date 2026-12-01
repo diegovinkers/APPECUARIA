@@ -143,8 +143,17 @@ export async function llegadasDeLotes(potreroId, loteIds) {
     else anotar(volvioDeLaManga, m.versionDestinoId, m.eventoId);
   }
   const lotesDe = versiones.map((v) => new Set(v.lineas.map((l) => l.loteId)));
+  // La familia de cada lote (la raíz y sus partes): de la Manga puede volver
+  // una parte, que es un lote nuevo de la misma familia.
+  const propios = await prisma.lote.findMany({ where: { id: { in: loteIds } }, select: { id: true, raizId: true } });
+  const raizDe = new Map(propios.map((l) => [l.id, l.raizId ?? l.id]));
+  const parientes = await prisma.lote.findMany({ where: { OR: [{ id: { in: [...raizDe.values()] } }, { raizId: { in: [...raizDe.values()] } }] }, select: { id: true, raizId: true } });
   for (const loteId of loteIds) {
-    const tiene = (i) => lotesDe[i].has(loteId);
+    const familia = new Set(parientes.filter((p) => (p.raizId ?? p.id) === raizDe.get(loteId)).map((p) => p.id));
+    familia.add(loteId);
+    let conFamilia = false; // después de saltar un ida y vuelta a la Manga, cuenta la familia
+    const tiene = (i) => (conFamilia ? [...familia].some((id) => lotesDe[i].has(id)) : lotesDe[i].has(loteId));
+    const tieneFamilia = (i) => [...familia].some((id) => lotesDe[i].has(id));
     let ultima = versiones.length - 1;
     while (ultima >= 0 && !tiene(ultima)) ultima--;
     if (ultima < 0) continue;
@@ -156,11 +165,12 @@ export async function llegadasDeLotes(potreroId, loteIds) {
       }
       // Un hueco (versiones sin el lote): solo se salta si fue a la Manga y volvió en la misma operación.
       let g = j;
-      while (g >= 0 && !tiene(g)) g--;
+      while (g >= 0 && !tieneFamilia(g)) g--;
       if (g < 0) break;
       const salio = salioALaManga.get(versiones[g + 1].id);
       const volvio = volvioDeLaManga.get(versiones[inicio].id);
       if (!salio || !volvio || ![...salio].some((op) => volvio.has(op))) break;
+      conFamilia = true;
       inicio = g;
       j = g - 1;
     }

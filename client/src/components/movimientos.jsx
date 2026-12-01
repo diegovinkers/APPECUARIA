@@ -134,6 +134,20 @@ export function EventoItem({ e, conPotrero = false }) {
         <span className="font-semibold">{formatFecha(e.fecha)}</span>
         <span className={`rounded bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-800 ${e.anulado ? 'line-through' : ''}`}>{e.tipo.nombre}</span>
         {e.anulado && <span className="rounded bg-red-500/15 px-2 py-0.5 text-xs text-red-700">anulado</span>}
+        {/* Hecho en la Manga a animales de este potrero (Diego, 01/12): se anula desde la operación. */}
+        {e.enLaManga && (
+          <span className="rounded bg-trigo-100 px-2 py-0.5 text-xs font-medium text-trigo-600" data-testid="evento-en-la-manga">
+            en la Manga
+            {e.operacionId && (
+              <>
+                {' · '}
+                <Link to={`/pecuaria/operaciones/${e.operacionId}`} className="underline">
+                  Operación #{e.operacionId}
+                </Link>
+              </>
+            )}
+          </span>
+        )}
         {e.usuario && <span className="text-xs text-suelo-500">{e.usuario}</span>}
       </div>
       <p className={`mt-1 ${e.anulado ? 'line-through' : ''}`}>

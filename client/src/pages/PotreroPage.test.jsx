@@ -157,6 +157,25 @@ describe('la ficha del potrero', () => {
     expect(contenedor.querySelector('[data-testid="detalle-historial"]')).toBeNull();
   });
 
+  it('lo que se les hizo en la Manga: en la fila (al desplegarla) y en Eventos, con su operación (Diego, 01/12)', async () => {
+    api.getHistorial.mockResolvedValue({
+      data: {
+        ...historial,
+        versiones: historial.versiones.map((v) => (v.id === 2 ? { ...v, enLaManga: ['Vacuna aftosa', 'Pesada'] } : v)),
+        eventos: [
+          { id: 9, fecha: '2026-11-19', tipo: { nombre: 'Vacuna aftosa' }, cabezas: 5, categoria: 'Terneros chicos', lote: { id: 7, nombre: 'Lote A' }, enLaManga: true, operacionId: 45 },
+        ],
+      },
+    });
+    await montar();
+    const fila = [...contenedor.querySelectorAll('[data-testid="fila-historial"]')][1];
+    await act(async () => fila.click());
+    expect(contenedor.querySelector('[data-testid="en-la-manga-historial"]').textContent).toBe('En la Manga: Vacuna aftosa, Pesada');
+    const marca = contenedor.querySelector('[data-testid="evento-en-la-manga"]');
+    expect(marca.textContent).toBe('en la Manga · Operación #45');
+    expect(marca.querySelector('a').getAttribute('href')).toBe('/pecuaria/operaciones/45');
+  });
+
   it('las correcciones están en el menú "⋯" y abren su formulario', async () => {
     api.getCategorias.mockResolvedValue({ data: [] });
     await montar();

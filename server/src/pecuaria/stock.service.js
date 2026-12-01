@@ -9,6 +9,7 @@ import { listarEventos, textosDeVersiones } from './eventos.service.js';
 import { pastoDeMovimientos, pastoDePotrero } from './pasto.service.js';
 import { llevaPasto } from './pasto.js';
 import { esManga } from './manga.js';
+import { eventosEnLaManga } from './manga.historial.js';
 import { lecturasLluviaDePotrero, resumenLluvia } from './lluvia.service.js';
 
 export const fechaUY = (iso) => iso.split('-').reverse().join('/');
@@ -293,8 +294,8 @@ export async function historialPotrero(id) {
       include: {
         loteOrigen: { select: { nombre: true } },
         loteDestino: { select: { nombre: true } },
-        potreroOrigen: { select: { nombre: true, campoId: true, campo: { select: { sigla: true } } } },
-        potreroDestino: { select: { nombre: true, campoId: true, campo: { select: { sigla: true } } } },
+        potreroOrigen: { select: { nombre: true, campoId: true, tipo: true, campo: { select: { sigla: true } } } },
+        potreroDestino: { select: { nombre: true, campoId: true, tipo: true, campo: { select: { sigla: true } } } },
         campoOtro: { select: { nombre: true } },
         tipo: { select: { clave: true, nombre: true } },
       },
@@ -322,6 +323,18 @@ export async function historialPotrero(id) {
   // dos versiones se van juntas. En Historial (la lista completa) sigue todo.
   const revertidos = new Set(movimientos.map((m) => m.revierteAId).filter((id) => id != null));
   const ocultas = new Map(); // versión → ¿todos sus movimientos se ocultan?
+  // Lo que se les hizo en la Manga a los que salieron de acá o llegaron acá (Diego, 01/12).
+  const manga = await eventosEnLaManga(
+    potrero.id,
+    movimientos.filter((m) => m.modo !== 'REVERSION' && !revertidos.has(m.id)),
+  );
+  const enLaMangaVersion = new Map(); // versión → ['Vacuna aftosa', ...]
+  for (const m of movimientos) {
+    if (manga.porMovimiento.has(m.id)) {
+      const vid = m.potreroOrigenId === potrero.id ? m.versionOrigenId : m.versionDestinoId;
+      enLaMangaVersion.set(vid, [...new Set([...(enLaMangaVersion.get(vid) ?? []), ...manga.porMovimiento.get(m.id)])]);
+    }
+  }
   for (const m of movimientos) {
     m.categoriaOrigen = nombres.get(m.categoriaOrigenId);
     m.categoriaDestino = nombres.get(m.categoriaDestinoId);
@@ -358,8 +371,19 @@ export async function historialPotrero(id) {
       cabezas: lineas.reduce((s, l) => s + l.cabezas, 0),
       carga: cargaDeVersion(potrero, lineas, kg),
       pasto: pastoVersion.get(v.id) ?? null,
+      // Al ir a la Manga o volver de ella: qué se les hizo ahí.
+      enLaManga: enLaMangaVersion.get(v.id) ?? null,
     };
   });
+  // La sección Eventos suma los de la Manga, marcados con su operación.
+  if (manga.eventoIds.length) {
+    const ya = new Set(eventos.map((e) => e.id));
+    const deManga = (await listarEventos(undefined, { ids: manga.eventoIds }))
+      .filter((e) => !ya.has(e.id))
+      .map((e) => ({ ...e, enLaManga: true, operacionId: manga.operacionDe.get(e.id) ?? null }));
+    eventos.push(...deManga);
+    eventos.sort((a, b) => (a.fecha === b.fecha ? b.id - a.id : a.fecha < b.fecha ? 1 : -1));
+  }
   return {
     versiones: filas.map((v, i) => ({ ...v, cambio: variacion(v.carga, filas[i + 1]?.carga) })),
     usos: usos.map((u) => ({

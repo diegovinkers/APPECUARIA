@@ -539,7 +539,13 @@ model Lote {
   /// Dónde está ahora (o dónde estuvo por última vez, si está cerrado).
   potreroId     Int       @map("potrero_id")
   categoriaId   Int       @map("categoria_id")
+  /// "Lote 12", "Lote 12-a", o un apodo puesto a mano (diseño 2026-12-01).
   nombre        String    @db.VarChar(80)
+  /// El número del lote: fijo y global (no cambia al moverse, al cambiar de
+  /// categoría ni entre estancias). Las partes de una familia llevan el de la raíz.
+  numero        Int       @default(autoincrement())
+  /// El nombre que tenía antes de pasar a "Lote N" (migración del 01/12).
+  nombreAnterior String?  @map("nombre_anterior") @db.VarChar(80)
   activo        Boolean   @default(true)
   idLoteCigam   String?   @map("id_lote_cigam") @db.VarChar(30)
   /// Familia de lotes (docs/LOGISTICA_MOVIMIENTOS.md §2): si este lote es una

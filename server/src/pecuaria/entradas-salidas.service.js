@@ -201,20 +201,18 @@ async function planEntrada(db, tipo, body, manga) {
     } else if (l.nuevoLote?.categoriaId) {
       const c = await categoriaActiva(db, l.nuevoLote.categoriaId);
       controlarSexo(tipo, c);
-      let nombre = l.nuevoLote.nombre?.trim();
-      if (nombre) {
-        if (!(await libre(nombre))) throw badRequest(`Ya existe un lote "${nombre}" en este campo`);
-      } else {
-        const raiz = `${potrero.nombre} · ${c.nombre}`.slice(0, 74);
-        for (let k = 1; ; k++) {
-          nombre = k === 1 ? raiz : `${raiz} (${k})`;
-          if (await libre(nombre)) break;
-        }
+      // Sin nombre, "Lote N" (+ agregado, el mes de una parición): el número se
+      // asigna al registrar, así la vista previa no gasta números (01/12).
+      const elegido = l.nuevoLote.nombre?.trim() || null;
+      if (elegido) {
+        if (!(await libre(elegido))) throw badRequest(`Ya existe un lote "${elegido}" en este campo`);
+        usados.add(elegido.toLowerCase());
       }
-      usados.add(nombre.toLowerCase());
+      const nombre = elegido ?? 'Lote nuevo';
+      const agregado = l.nuevoLote.agregado ?? null;
       // `nuevo` marca la línea hasta que el lote exista (al registrar).
       actuales.push({ loteId: null, nuevo: i, lote: nombre, categoriaId: c.id, categoria: c.nombre, orden: c.orden, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg ?? null });
-      lote = { id: null, nuevo: i, nombre };
+      lote = { id: null, nuevo: i, nombre, elegido, agregado };
       categoria = { id: c.id, nombre: c.nombre };
     } else {
       throw badRequest('Elegí a qué lote van los animales: uno que ya está en el potrero o uno nuevo');
@@ -305,9 +303,10 @@ export async function aplicarEntradaSalida(
   const creados = new Map(); // línea `nuevo` → id del lote creado
   for (const paso of plan.pasos) {
     if (paso.lote.id == null) {
-      const nuevo = await crearLote(tx, { campoId: plan.campoId, potrero: plan.potrero, categoria: paso.categoria, nombre: paso.lote.nombre });
+      const nuevo = await crearLote(tx, { campoId: plan.campoId, potrero: plan.potrero, categoria: paso.categoria, nombre: paso.lote.elegido ?? undefined, agregado: paso.lote.agregado });
       creados.set(paso.lote.nuevo, nuevo.id);
       paso.lote.id = nuevo.id;
+      paso.lote.nombre = nuevo.nombre;
     }
     const lineas = paso.lineas.map((l) => ({ ...l, loteId: l.loteId ?? creados.get(l.nuevo) }));
     const v = await crearVersion(tx, { ...version, potreroId: plan.potrero.id, lineas });

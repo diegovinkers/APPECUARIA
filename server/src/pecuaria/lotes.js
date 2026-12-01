@@ -67,16 +67,56 @@ export async function nombreLibre(db, campoId, base) {
   }
 }
 
-// Crea un lote. Con nombre: tiene que estar libre en el campo. Sin nombre:
-// "<potrero> · <categoría>". raizId: si es una parte de otro lote (familia).
-export async function crearLote(db, { campoId, potrero, categoria, nombre, raizId = null }) {
-  let elegido = nombre?.trim();
-  if (elegido) {
-    if (await nombreOcupado(db, campoId, elegido)) throw badRequest(`Ya existe un lote "${elegido}" en este campo`);
-  } else {
-    elegido = await nombreLibre(db, campoId, `${potrero.nombre} · ${categoria.nombre}`);
+// --- Nombres automáticos (diseño 2026-12-01-nombres-de-lote-y-ficha) ---
+// "Lote 12": un número fijo y global, sin el potrero ni la categoría (que se
+// muestran aparte, tomados del dato). Las partes de una familia: "Lote 12-a".
+// Un agregado que no es un lugar se suma: "Lote 12-a · vacías", "Lote 15 · sep-2027".
+
+// 1 → a … 26 → z, 27 → aa, 28 → ab…
+export function letraDeParte(n) {
+  let texto = '';
+  for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) texto = String.fromCharCode(97 + ((x - 1) % 26)) + texto;
+  return texto;
+}
+
+const conAgregado = (base, agregado) => (agregado ? `${base} · ${agregado}` : base).slice(0, 80);
+export const nombreAuto = (numero, agregado = null) => conAgregado(`Lote ${numero}`, agregado);
+
+// El nombre de una parte nueva de la familia de `raiz` ({ id, numero, campoId }):
+// la primera letra que ninguna parte de la familia usa y que está libre en la estancia.
+export async function nombreDeParte(db, raiz, agregado = null, campoId = raiz.campoId) {
+  const partes = await db.lote.findMany({ where: { raizId: raiz.id }, select: { nombre: true } });
+  const usada = (base) => partes.some((p) => p.nombre === base || p.nombre.startsWith(`${base} ·`));
+  for (let i = 1; ; i++) {
+    const base = `Lote ${raiz.numero}-${letraDeParte(i)}`;
+    if (usada(base)) continue;
+    const nombre = conAgregado(base, agregado);
+    if (!(await nombreOcupado(db, campoId, nombre))) return nombre;
   }
-  return db.lote.create({ data: { campoId, potreroId: potrero.id, categoriaId: categoria.id, nombre: elegido, raizId } });
+}
+
+// El número que sigue (sin crear el lote): para armar su nombre antes.
+async function siguienteNumero(db) {
+  const [{ n }] = await db.$queryRaw`SELECT nextval(pg_get_serial_sequence('"lote"', 'numero'))::int AS n`;
+  return n;
+}
+
+// Crea un lote. Con nombre: tiene que estar libre en el campo (un apodo, o el
+// de una parte ya armado). Sin nombre: "Lote N" (+ agregado). raizId: si es
+// una parte de otro lote (familia): lleva el número de la raíz.
+export async function crearLote(db, { campoId, potrero, categoria, nombre, raizId = null, agregado = null }) {
+  let elegido = nombre?.trim();
+  let numero;
+  if (raizId) {
+    const raiz = await db.lote.findUnique({ where: { id: raizId }, select: { id: true, numero: true, campoId: true } });
+    numero = raiz.numero;
+    if (!elegido) elegido = await nombreDeParte(db, raiz, agregado, campoId);
+  } else if (!elegido) {
+    numero = await siguienteNumero(db);
+    elegido = await nombreLibre(db, campoId, nombreAuto(numero, agregado));
+  }
+  if (nombre?.trim() && (await nombreOcupado(db, campoId, elegido))) throw badRequest(`Ya existe un lote "${elegido}" en este campo`);
+  return db.lote.create({ data: { campoId, potreroId: potrero.id, categoriaId: categoria.id, nombre: elegido, raizId, ...(numero != null && { numero }) } });
 }
 
 // Guarda una foto nueva del potrero con estas líneas (las de 0 cabezas no van).

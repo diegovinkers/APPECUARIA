@@ -17,7 +17,7 @@ import { prisma } from '../db.js';
 import { Prisma } from '../generated/prisma/client.ts';
 import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { fotoActual, nombreLibre } from './lotes.js';
+import { fotoActual } from './lotes.js';
 import { fechaUY } from './stock.service.js';
 import { tipoPorClave } from './tipos.repository.js';
 import {
@@ -1296,7 +1296,8 @@ const categoriaWagyu = async (tx) => {
 };
 
 // "Terneros set-2027": el lote de las crías de un mes.
-const nombreCrias = (palabra, mes) => `${palabra} ${nombreMes(mes)}-${mes.slice(0, 4)}`;
+// El mes de los terneros, como agregado del nombre: "Lote 15 · sep-2027" (01/12: sin la categoría).
+const mesCrias = (mes) => `${nombreMes(mes)}-${mes.slice(0, 4)}`;
 
 // Avisa si la parición es antes de inicio + 260 días.
 async function avisoTemprano(ctx) {
@@ -1401,24 +1402,24 @@ async function cargaParicion(ctx, body) {
         const categoria = await categoriaWagyu(tx);
         const ya = await loteDelMes(ctx, { rol: 'CRIAS', mes, potreroId: destinoId, categoriaId: categoria.id });
         if (ya) crias.push({ cabezas: n, loteId: ya.loteId });
-        else crias.push({ cabezas: n, nuevoLote: { nombre: await nombreLibre(tx, lote.campoId, nombreCrias(CATEGORIA_WAGYU, mes)), categoriaId: categoria.id } });
+        else crias.push({ cabezas: n, nuevoLote: { agregado: mesCrias(mes), categoriaId: categoria.id } });
       }
     }
     // Sin el sexo (24/11): todos al lote "Terneros/as <mes>" (categoría Terneros/as).
     if (terneros && !embriones) {
       const ya = await loteDelMes(ctx, { rol: 'CRIAS', mes, potreroId: destinoId, sexo: 'SIN' });
       if (ya) crias.push({ cabezas: terneros, loteId: ya.loteId });
-      else crias.push({ cabezas: terneros, nuevoLote: { nombre: await nombreLibre(tx, lote.campoId, nombreCrias(CATEGORIA_SIN_SEXO, mes)), categoriaId: (await categoriaSinSexo(tx)).id } });
+      else crias.push({ cabezas: terneros, nuevoLote: { agregado: mesCrias(mes), categoriaId: (await categoriaSinSexo(tx)).id } });
     }
     // Las de antes, con el sexo: un lote de terneros y otro de terneras.
-    for (const [sexo, n, paso, palabra] of [
-      ['MACHO', machos, 'CRIA_MACHO', 'terneros'],
-      ['HEMBRA', hembras, 'CRIA_HEMBRA', 'terneras'],
+    for (const [sexo, n, paso] of [
+      ['MACHO', machos, 'CRIA_MACHO'],
+      ['HEMBRA', hembras, 'CRIA_HEMBRA'],
     ]) {
       if (!n || embriones) continue;
       const ya = await loteDelMes(ctx, { rol: 'CRIAS', mes, potreroId: destinoId, sexo });
       if (ya) crias.push({ cabezas: n, loteId: ya.loteId });
-      else crias.push({ cabezas: n, nuevoLote: { nombre: await nombreLibre(tx, lote.campoId, nombreCrias(palabra.replace(/^t/, 'T'), mes)), categoriaId: sugerida(paso).id } });
+      else crias.push({ cabezas: n, nuevoLote: { agregado: mesCrias(mes), categoriaId: sugerida(paso).id } });
     }
     if (crias.length) {
       const { plan } = await aplicarEntradaSalida(

@@ -84,14 +84,15 @@ export const nombreAuto = (numero, agregado = null) => conAgregado(`Lote ${numer
 
 // El nombre de una parte nueva de la familia de `raiz` ({ id, numero, campoId }):
 // la primera letra que ninguna parte de la familia usa y que está libre en la estancia.
-export async function nombreDeParte(db, raiz, agregado = null, campoId = raiz.campoId) {
-  const partes = await db.lote.findMany({ where: { raizId: raiz.id }, select: { nombre: true } });
+// exceptoId: una parte que ya existe y busca su nombre (no cuenta como ocupada).
+export async function nombreDeParte(db, raiz, agregado = null, campoId = raiz.campoId, exceptoId = null) {
+  const partes = await db.lote.findMany({ where: { raizId: raiz.id, ...(exceptoId && { NOT: { id: exceptoId } }) }, select: { nombre: true } });
   const usada = (base) => partes.some((p) => p.nombre === base || p.nombre.startsWith(`${base} ·`));
   for (let i = 1; ; i++) {
     const base = `Lote ${raiz.numero}-${letraDeParte(i)}`;
     if (usada(base)) continue;
     const nombre = conAgregado(base, agregado);
-    if (!(await nombreOcupado(db, campoId, nombre))) return nombre;
+    if (!(await nombreOcupado(db, campoId, nombre, exceptoId))) return nombre;
   }
 }
 

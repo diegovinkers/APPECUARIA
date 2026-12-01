@@ -1355,6 +1355,8 @@ export async function historialLote(id, { puede = () => true } = {}) {
     lote: {
       id: lote.id,
       nombre: lote.nombre,
+      // El número fijo ("Lote 12"); con apodo se muestra al lado (01/12).
+      numero: lote.numero,
       activo: lote.activo,
       categoria: lote.categoria.nombre,
       potrero: lote.potrero,

@@ -126,3 +126,25 @@ describe('la migración de los nombres', () => {
     expect(nuevo.numero).toBe(3);
   });
 });
+
+describe('el apodo y volver al nombre automático', () => {
+  it('el apodo reemplaza al nombre y vacío vuelve al automático; el número viene en la ficha', async () => {
+    const { agent, A } = await preparar();
+    await agent.patch(`${API}/lotes/${A.id}`).send({ nombre: 'Vacas del bajo' }).expect(200);
+    expect(await nombreDe(A.id)).toBe('Vacas del bajo');
+    const { body } = await agent.get(`${API}/lotes/${A.id}`).expect(200);
+    expect(body.lote).toMatchObject({ nombre: 'Vacas del bajo', numero: 1 });
+    await agent.patch(`${API}/lotes/${A.id}`).send({ nombre: '  ' }).expect(200);
+    expect(await nombreDe(A.id)).toBe('Lote 1');
+  });
+
+  it('una parte vuelve a su letra', async () => {
+    const { agent, P2, A } = await preparar();
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true }).expect(201);
+    const parte = await ultimo();
+    expect(parte.nombre).toBe('Lote 1-a');
+    await agent.patch(`${API}/lotes/${parte.id}`).send({ nombre: 'Del bajo' }).expect(200);
+    await agent.patch(`${API}/lotes/${parte.id}`).send({ nombre: '' }).expect(200);
+    expect(await nombreDe(parte.id)).toBe('Lote 1-a');
+  });
+});

@@ -221,10 +221,10 @@ function FilaEvento({ e, par, hoy, abierta, onTocar }) {
   return (
     <tr onClick={onTocar} aria-expanded={abierta} className={`cursor-pointer hover:[&>td]:bg-campo-50 ${e.anulado ? 'opacity-60' : ''}`} data-testid="fila-historial">
       <td className={`${celda} ${fondo} align-middle`}>
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
           <Fecha fecha={e.fecha} hoy={hoy} />
           <Icono nombre={iconoDe(e.tipo?.clave)} className="h-4 w-4 shrink-0 text-sky-700" />
-          <span className={`truncate font-semibold text-sky-800 ${e.anulado ? 'line-through' : ''}`} data-testid="titulo-historial">
+          <span className={`break-words font-semibold text-sky-800 ${e.anulado ? 'line-through' : ''}`} data-testid="titulo-historial">
             {e.tipo?.nombre ?? 'Evento'}
           </span>
           {e.anulado && <span className="shrink-0 rounded bg-red-500/15 px-1.5 text-xs text-red-700">anulado</span>}

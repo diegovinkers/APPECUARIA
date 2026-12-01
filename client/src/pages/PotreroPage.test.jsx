@@ -125,6 +125,25 @@ describe('la ficha del potrero', () => {
     for (const t of ['272 cab', '250 kg', '3,18 cab/ha', 'USD 279.480']) expect(numeros).toContain(t);
   });
 
+  // Ficha más prolija (01/12, plan nombres-de-lote-y-ficha, task 5).
+  it('los números de hoy en un renglón; sin precio, sin "valor"', async () => {
+    await montar();
+    expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('grid-cols-4');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    api.getPotrero.mockResolvedValue({ data: { ...potrero, stock: { ...potrero.stock, valorUsd: 0 } } });
+    await montar();
+    expect(contenedor.querySelector('[data-testid="valor-potrero"]')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('grid-cols-3');
+  });
+
+  it('ya no dice "con ganado hace" (lo dicen los días de los lotes)', async () => {
+    api.getPotrero.mockResolvedValue({ data: { ...potrero, llevaPasto: true, pasto: { altura: 'ALTO', fecha: '2026-11-20', momento: 'SALIDA' }, descanso: { conGanado: true, dias: 18 } } });
+    await montar();
+    expect(texto()).not.toMatch(/con ganado hace/);
+    expect(contenedor.querySelector('[data-testid="pasto-potrero"]')).not.toBeNull();
+  });
+
   it('los lotes de hoy en tabla con sus días', async () => {
     await montar();
     const tabla = contenedor.querySelector('[data-testid="lotes-hoy"] table');
@@ -271,9 +290,10 @@ describe('el pasto en la ficha del potrero (26/11)', () => {
     await act(async () => {});
   };
 
-  it('arriba, el último pasto y cuánto hace que tiene ganado', async () => {
+  // "Con ganado hace N días" se fue (01/12): lo dicen los Días de los lotes.
+  it('arriba, el último pasto (sin "con ganado hace")', async () => {
     await montar();
-    expect(contenedor.querySelector('[data-testid="pasto-potrero"]').textContent).toBe('PastoMediohoy (al entrar)·con ganado hace 5 días');
+    expect(contenedor.querySelector('[data-testid="pasto-potrero"]').textContent).toBe('PastoMediohoy (al entrar)');
   });
 
   it('sin pasto anotado ni versiones, no muestra el renglón; un corral tampoco', async () => {
@@ -606,6 +626,11 @@ describe('un solo historial en la ficha del potrero', () => {
     await montar(conFilas(filasDe()));
     expect(contenedor.querySelector('[data-testid="lotes-hoy"] table').parentElement.className).toContain('mr-7');
     expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('mr-7');
+  });
+
+  it('el nombre del evento no se corta', async () => {
+    await montar(conFilas(filasDe()));
+    expect(filas()[1].querySelector('[data-testid="titulo-historial"]').className).not.toContain('truncate');
   });
 
   it('sin historial dice que no hay movimientos ni eventos', async () => {

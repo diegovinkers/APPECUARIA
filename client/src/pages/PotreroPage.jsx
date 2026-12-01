@@ -152,8 +152,9 @@ export default function PotreroPage() {
         )}
       </div>
       {stock && <NumerosHoy stock={stock} />}
-      {potrero.llevaPasto && (potrero.pasto || potrero.descanso) && (
-        // El último pasto anotado y cuánto hace que descansa (o que tiene ganado).
+      {potrero.llevaPasto && (potrero.pasto || potrero.descanso?.conGanado === false) && (
+        // El último pasto anotado y, si está vacío, cuánto hace que descansa. "Con
+        // ganado hace N días" ya no va: lo dicen los Días de los lotes (01/12).
         <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-suelo-600" data-testid="pasto-potrero">
           {potrero.pasto && (
             <>
@@ -164,8 +165,8 @@ export default function PotreroPage() {
               </span>
             </>
           )}
-          {potrero.pasto && potrero.descanso && <span aria-hidden="true">·</span>}
-          {potrero.descanso && <span className={potrero.descanso.conGanado ? '' : 'font-medium text-campo-700'}>{textoDescanso(potrero.descanso)}</span>}
+          {potrero.pasto && potrero.descanso?.conGanado === false && <span aria-hidden="true">·</span>}
+          {potrero.descanso?.conGanado === false && <span className="font-medium text-campo-700">{textoDescanso(potrero.descanso)}</span>}
         </p>
       )}
       {potrero.lluvia && <CuadroLluvia lluvia={potrero.lluvia} estancia={potrero.campo.nombre} potreroId={potrero.id} puedeAnotar={puedo('pecuaria:CREAR')} />}
@@ -724,33 +725,35 @@ function Historial({ potreroId, historial, kilosEstimados, puedeAnular, onAnular
 // promedio, cab/ha y valor. Los que salen de pesos estimados llevan "≈".
 function NumerosHoy({ stock }) {
   const peso = stock.cabezas && stock.kilosCompletos && stock.kilos != null ? stock.kilos / stock.cabezas : null;
-  const celda = 'flex flex-col items-center rounded-md bg-superficie px-2 py-1.5';
+  const celda = 'flex min-w-0 flex-col items-center rounded-md bg-superficie px-1 py-1';
   return (
-    <div className="mr-7 mt-2 grid grid-cols-2 gap-1.5 text-center sm:grid-cols-4 md:mr-0" data-testid="numeros-hoy">
+    <div className={`mr-7 mt-2 grid ${stock.valorUsd > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 text-center md:mr-0`} data-testid="numeros-hoy">
       <div className={celda}>
-        <strong className="text-lg tabular-nums">{formatNumero(stock.cabezas)}</strong>{' '}
+        <strong className="truncate text-base tabular-nums leading-tight">{formatNumero(stock.cabezas)}</strong>{' '}
         <span className="text-xs text-suelo-500">cab</span>
       </div>
       <div className={celda}>
-        <strong className="text-lg tabular-nums">{peso ? aprox(stock.kilosEstimados, formatNumero(peso)) : '—'}</strong>{' '}
+        <strong className="truncate text-base tabular-nums leading-tight">{peso ? aprox(stock.kilosEstimados, formatNumero(peso)) : '—'}</strong>{' '}
         <span className="text-xs text-suelo-500">kg</span>
       </div>
       <div className={celda}>
-        <strong className="text-lg tabular-nums">{stock.cabHa != null ? formatNumero(stock.cabHa, 2) : '—'}</strong>{' '}
+        <strong className="truncate text-base tabular-nums leading-tight">{stock.cabHa != null ? formatNumero(stock.cabHa, 2) : '—'}</strong>{' '}
         <span className="text-xs text-suelo-500">cab/ha</span>
       </div>
-      <div className={celda} data-testid="valor-potrero">
-        <strong className="text-lg tabular-nums">
-          {stock.valorUsd > 0 ? aprox(stock.kilosEstimados, formatUsd(stock.valorUsd)) : '—'}
-          {stock.valorUsd > 0 && !stock.valorCompleto && (
-            <span className="text-amber-800" title="Hay categorías sin precio">
-              {' '}
-              *
-            </span>
-          )}
-        </strong>
-        <span className="text-xs text-suelo-500">valor</span>
-      </div>
+      {stock.valorUsd > 0 && (
+        <div className={celda} data-testid="valor-potrero">
+          <strong className="truncate text-base tabular-nums leading-tight">
+            {stock.valorUsd > 0 ? aprox(stock.kilosEstimados, formatUsd(stock.valorUsd)) : '—'}
+            {stock.valorUsd > 0 && !stock.valorCompleto && (
+              <span className="text-amber-800" title="Hay categorías sin precio">
+                {' '}
+                *
+              </span>
+            )}
+          </strong>
+          <span className="text-xs text-suelo-500">valor</span>
+        </div>
+      )}
     </div>
   );
 }

@@ -233,7 +233,7 @@ export default function LotePage() {
       <h1 className="mt-2 text-3xl font-bold">
         {lote.nombre}
         {/* Con apodo, el número se ve al lado. */}
-        {lote.numero != null && !/^Lote \d/.test(lote.nombre) && <span className="ml-2 align-middle text-base font-normal text-suelo-500">· Lote {lote.numero}</span>}
+        {lote.numero != null && !/^Lote \d/.test(lote.nombre) && <span className="ml-2 align-middle text-base font-normal text-suelo-500">· {lote.automatico ?? `Lote ${lote.numero}`}</span>}
         {!lote.activo && <span className="ml-2 align-middle text-sm font-medium text-suelo-600">cerrado</span>}
       </h1>
       <p className="text-suelo-600">

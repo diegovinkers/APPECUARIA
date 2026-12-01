@@ -625,7 +625,7 @@ const loteEditable = (l) => ({
 });
 
 // El nombre automático de un lote que ya existe (para volver de un apodo).
-async function nombreAutomaticoDe(lote) {
+export async function nombreAutomaticoDe(lote) {
   if (lote.raizId) {
     const raiz = await prisma.lote.findUnique({ where: { id: lote.raizId }, select: { id: true, numero: true, campoId: true } });
     // Su propio nombre no cuenta como ocupado (sigue siendo él).
@@ -644,9 +644,13 @@ export async function editarLote(id, { nombre, fechaEntrada, pesoEntradaKg }) {
   if (!lote) throw notFound('Lote no encontrado');
   // Vacío: el nombre automático (01/12). La raíz, "Lote N"; una parte, la primera letra libre de su familia.
   if (nombre === '') nombre = await nombreAutomaticoDe(lote);
-  // Un apodo como "Lote 9" confundiría con el lote 9 de verdad (solo vale el suyo).
-  else if (nombre !== undefined && pareceAutomatico(nombre) && nombre.toLowerCase() !== (await nombreAutomaticoDe(lote)).toLowerCase()) {
-    throw badRequest(`"${nombre}" parece el nombre de otro lote: elegí otro apodo (o dejalo vacío para volver a "Lote ${lote.numero}")`);
+  // Un apodo como "Lote 9" confundiría con el lote 9 de verdad (solo vale el
+  // suyo, o el nombre que ya tiene: "Lote 1-a · vacías").
+  else if (nombre !== undefined && pareceAutomatico(nombre) && nombre.toLowerCase() !== lote.nombre.toLowerCase()) {
+    const automatico = await nombreAutomaticoDe(lote);
+    if (nombre.toLowerCase() !== automatico.toLowerCase()) {
+      throw badRequest(`"${nombre}" parece el nombre de otro lote: elegí otro apodo (o dejalo vacío para volver a "${automatico}")`);
+    }
   }
   if (nombre !== undefined && (await nombreOcupado(prisma, lote.campoId, nombre, lote.id))) {
     throw conflict(`Ya existe un lote "${nombre}" en este campo`);

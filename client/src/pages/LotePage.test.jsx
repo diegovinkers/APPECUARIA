@@ -97,6 +97,12 @@ describe('la ficha del lote', () => {
     expect(contenedor.querySelector('h1').textContent).toContain('Lote 12');
   });
 
+  it('una parte con apodo muestra su nombre automático con la letra', async () => {
+    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: 'Del bajo', numero: 1, automatico: 'Lote 1-a' } } });
+    await montar();
+    expect(contenedor.querySelector('h1').textContent).toContain('· Lote 1-a');
+  });
+
   it('con el nombre automático, el número no se repite', async () => {
     api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: 'Lote 12', numero: 12 } } });
     await montar();

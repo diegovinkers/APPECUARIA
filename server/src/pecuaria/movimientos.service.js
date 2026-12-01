@@ -17,7 +17,7 @@ import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { bloquearPotreros, crearLote, crearVersion, fotoActual, nombreDeParte, nombreLibre, nombreOcupado, simular } from './lotes.js';
-import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
+import { detallePotrero, fechaUY, nombreAutomaticoDe, parametrosCarga } from './stock.service.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
 import { listPotrerosTodas } from './lugares.repository.js';
@@ -1361,6 +1361,8 @@ export async function historialLote(id, { puede = () => true } = {}) {
       nombre: lote.nombre,
       // El número fijo ("Lote 12"); con apodo se muestra al lado (01/12).
       numero: lote.numero,
+      // Con apodo: el nombre automático ("Lote 1-a" en una parte), para verlo al lado.
+      automatico: /^lote \d/i.test(lote.nombre) ? null : await nombreAutomaticoDe(lote),
       activo: lote.activo,
       categoria: lote.categoria.nombre,
       potrero: lote.potrero,

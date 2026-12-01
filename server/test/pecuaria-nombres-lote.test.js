@@ -191,4 +191,22 @@ describe('el apodo y volver al nombre automático', () => {
     await agent.patch(`${API}/lotes/${parte.id}`).send({ nombre: '' }).expect(200);
     expect(await nombreDe(parte.id)).toBe('Lote 1-a');
   });
+
+  it('una parte con apodo: la ficha trae su nombre automático ("Lote 1-a") y el error lo nombra', async () => {
+    const { agent, P2, A } = await preparar();
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true }).expect(201);
+    const parte = await ultimo();
+    await agent.patch(`${API}/lotes/${parte.id}`).send({ nombre: 'Del bajo' }).expect(200);
+    const { body } = await agent.get(`${API}/lotes/${parte.id}`).expect(200);
+    expect(body.lote).toMatchObject({ nombre: 'Del bajo', automatico: 'Lote 1-a' });
+    const res = await agent.patch(`${API}/lotes/${parte.id}`).send({ nombre: 'Lote 7' }).expect(400);
+    expect(res.body.errors[0]).toContain('"Lote 1-a"');
+  });
+
+  it('una parte con agregado puede volver a guardar su nombre de hoy', async () => {
+    const { agent, campo, cat, P2, A } = await preparar();
+    const vacias = await prisma.lote.create({ data: { campoId: campo.id, potreroId: P2.id, categoriaId: cat.Terneros, raizId: A.id, numero: 1, nombre: 'Lote 1-a · vacías' } });
+    await agent.patch(`${API}/lotes/${vacias.id}`).send({ nombre: 'Lote 1-a · vacías' }).expect(200);
+    expect(await nombreDe(vacias.id)).toBe('Lote 1-a · vacías');
+  });
 });

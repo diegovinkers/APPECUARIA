@@ -4,7 +4,7 @@ import { prisma } from '../db.js';
 import { badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, kilosLinea, problemaArea } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { crearLote, crearVersion, nombreAuto, nombreDeParte, nombreLibre, nombreOcupado } from './lotes.js';
+import { crearLote, crearVersion, nombreAuto, nombreDeParte, nombreLibre, nombreOcupado, pareceAutomatico } from './lotes.js';
 import { listarEventos, textosDeVersiones } from './eventos.service.js';
 import { pastoDeMovimientos, pastoDePotrero } from './pasto.service.js';
 import { llevaPasto } from './pasto.js';
@@ -644,6 +644,10 @@ export async function editarLote(id, { nombre, fechaEntrada, pesoEntradaKg }) {
   if (!lote) throw notFound('Lote no encontrado');
   // Vacío: el nombre automático (01/12). La raíz, "Lote N"; una parte, la primera letra libre de su familia.
   if (nombre === '') nombre = await nombreAutomaticoDe(lote);
+  // Un apodo como "Lote 9" confundiría con el lote 9 de verdad (solo vale el suyo).
+  else if (nombre !== undefined && pareceAutomatico(nombre) && nombre.toLowerCase() !== (await nombreAutomaticoDe(lote)).toLowerCase()) {
+    throw badRequest(`"${nombre}" parece el nombre de otro lote: elegí otro apodo (o dejalo vacío para volver a "Lote ${lote.numero}")`);
+  }
   if (nombre !== undefined && (await nombreOcupado(prisma, lote.campoId, nombre, lote.id))) {
     throw conflict(`Ya existe un lote "${nombre}" en este campo`);
   }

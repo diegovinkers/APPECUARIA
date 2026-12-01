@@ -1,5 +1,6 @@
 // Funciones comunes de lotes. Reciben `db`: el cliente de Prisma o una
 // transacción, así se pueden usar dentro de una.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { badRequest } from '../errors.js';
 import { prisma } from '../db.js';
 
@@ -96,6 +97,15 @@ export async function nombreDeParte(db, raiz, agregado = null, campoId = raiz.ca
   }
 }
 
+// ¿Tiene forma de nombre automático? ("Lote 12", "lote 3-b · vacías")
+export const pareceAutomatico = (nombre) => /^lote \d+(-[a-z]+)?(\s|·|$)/i.test(nombre.trim());
+
+// Las vistas previas que hacen la carga de verdad y la deshacen (Simulacion)
+// corren dentro de simular(): ahí un lote nuevo no gasta un número (la
+// secuencia no vuelve atrás con la transacción) y se llama "Lote nuevo".
+const simulacion = new AsyncLocalStorage();
+export const simular = (fn) => simulacion.run(true, fn);
+
 // El número que sigue (sin crear el lote): para armar su nombre antes.
 async function siguienteNumero(db) {
   const [{ n }] = await db.$queryRaw`SELECT nextval(pg_get_serial_sequence('"lote"', 'numero'))::int AS n`;
@@ -112,6 +122,9 @@ export async function crearLote(db, { campoId, potrero, categoria, nombre, raizI
     const raiz = await db.lote.findUnique({ where: { id: raizId }, select: { id: true, numero: true, campoId: true } });
     numero = raiz.numero;
     if (!elegido) elegido = await nombreDeParte(db, raiz, agregado, campoId);
+  } else if (!elegido && simulacion.getStore()) {
+    numero = 0;
+    elegido = await nombreLibre(db, campoId, conAgregado('Lote nuevo', agregado));
   } else if (!elegido) {
     numero = await siguienteNumero(db);
     elegido = await nombreLibre(db, campoId, nombreAuto(numero, agregado));

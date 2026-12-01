@@ -83,6 +83,20 @@ describe('los nombres automáticos', () => {
     expect(nuevo.nombre).toMatch(/^Lote 3/);
   });
 
+  it('las vistas previas que simulan (entre campos, múltiple) dicen "Lote nuevo" y no gastan números', async () => {
+    const { agent, cat, P2, P3, A } = await preparar();
+    const otro = await prisma.campo.create({ data: { sigla: 'OT', nombre: 'Estancia Otra' } });
+    const P4 = await prisma.potrero.create({ data: { campoId: otro.id, nombre: 'P4', hectareas: 60 } });
+    const viaje = { loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P4.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } };
+    const { body } = await agent.post(`${API}/movimientos/entre-campos/vista-previa`).send(viaje).expect(200);
+    expect(body.destino.lote).toBe('Lote nuevo');
+    const cadena = { pasos: [{ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } }, { loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } }] };
+    const multiple = await agent.post(`${API}/movimientos/multiple/vista-previa`).send(cadena).expect(200);
+    expect(JSON.stringify(multiple.body)).toContain('Lote nuevo');
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } }).expect(201);
+    expect((await ultimo()).nombre).toBe('Lote 2');
+  });
+
   it('la vista previa dice "Lote nuevo" y no gasta números', async () => {
     const { agent, cat, P2, A } = await preparar();
     const cuerpo = { loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } };
@@ -127,7 +141,37 @@ describe('la migración de los nombres', () => {
   });
 });
 
+describe('la migración con un "Lote N" puesto a mano', () => {
+  it('no choca aunque el nombre final de otro lote sea el que tenía uno a mano', async () => {
+    const { cat, campo, P1, A } = await preparar();
+    await prisma.lote.update({ where: { id: A.id }, data: { nombre: 'P1 · Terneros' } });
+    // Un lote que se llamaba "Lote 1" a mano: A (el número 1) pasa a "Lote 1" y este, a "Lote 2".
+    const X = await prisma.lote.create({ data: { campoId: campo.id, potreroId: P1.id, categoriaId: cat.Terneros, nombre: 'Lote 1' } });
+    await correrMigracion();
+    expect(await nombreDe(A.id)).toBe('Lote 1');
+    expect((await prisma.lote.findUnique({ where: { id: X.id } })).nombre).toBe('Lote 2');
+  });
+});
+
 describe('el apodo y volver al nombre automático', () => {
+  it('un apodo con forma de nombre automático no se acepta (salvo el suyo)', async () => {
+    const { agent, A } = await preparar();
+    await agent.patch(`${API}/lotes/${A.id}`).send({ nombre: 'Lote 9' }).expect(400);
+    await agent.patch(`${API}/lotes/${A.id}`).send({ nombre: 'lote 3-b · vacías' }).expect(400);
+    await agent.patch(`${API}/lotes/${A.id}`).send({ nombre: 'Lote 1' }).expect(200);
+    await agent.patch(`${API}/lotes/${A.id}`).send({ nombre: 'Lote del bajo' }).expect(200);
+  });
+
+  it('un lote entero que va a otra estancia donde ya hay uno con su nombre no da error', async () => {
+    const { agent, cat, A } = await preparar();
+    const otro = await prisma.campo.create({ data: { sigla: 'OT', nombre: 'Estancia Otra' } });
+    const P4 = await prisma.potrero.create({ data: { campoId: otro.id, nombre: 'P4', hectareas: 60 } });
+    await prisma.lote.create({ data: { campoId: otro.id, potreroId: P4.id, categoriaId: cat.Terneros, nombre: 'Del bajo', activo: false } });
+    await agent.patch(`${API}/lotes/${A.id}`).send({ nombre: 'Del bajo' }).expect(200);
+    await agent.post(`${API}/movimientos/entre-campos`).send({ loteOrigenId: A.id, cabezas: 100, destinoPotreroId: P4.id, modo: 'ENTERO' }).expect(201);
+    expect(await nombreDe(A.id)).toBe('Del bajo (2)');
+  });
+
   it('el apodo reemplaza al nombre y vacío vuelve al automático; el número viene en la ficha', async () => {
     const { agent, A } = await preparar();
     await agent.patch(`${API}/lotes/${A.id}`).send({ nombre: 'Vacas del bajo' }).expect(200);

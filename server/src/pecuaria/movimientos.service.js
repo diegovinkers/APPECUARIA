@@ -16,7 +16,7 @@ import { prisma } from '../db.js';
 import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { bloquearPotreros, crearLote, crearVersion, fotoActual, nombreDeParte, nombreOcupado } from './lotes.js';
+import { bloquearPotreros, crearLote, crearVersion, fotoActual, nombreDeParte, nombreLibre, nombreOcupado, simular } from './lotes.js';
 import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
@@ -353,8 +353,12 @@ export async function aplicar(
   }
   await entradaAlCorral(tx, plan, { entreCampos });
   if (plan.modo === 'ENTERO' || plan.modo === 'CATEGORIA') {
-    // Entre campos, el lote entero pasa a la otra estancia.
-    await tx.lote.update({ where: { id: lote.id }, data: { potreroId: destino.id, campoId: destino.campoId, categoriaId: plan.categoriaDestino.id } });
+    // Entre campos, el lote entero pasa a la otra estancia. Con un apodo que
+    // allá ya usa otro lote, se le suma "(2)" (el nombre es único por estancia).
+    const cambia = destino.campoId !== lote.campoId;
+    const nombre = cambia && (await nombreOcupado(tx, destino.campoId, lote.nombre, lote.id)) ? await nombreLibre(tx, destino.campoId, lote.nombre) : undefined;
+    await tx.lote.update({ where: { id: lote.id }, data: { potreroId: destino.id, campoId: destino.campoId, categoriaId: plan.categoriaDestino.id, ...(nombre && { nombre }) } });
+    if (nombre && plan.loteDestino?.id === lote.id) plan.loteDestino.nombre = nombre;
   } else if (!plan.lineasOrigen.some((l) => l.loteId === lote.id)) {
     // Se movió todo: el lote de origen queda cerrado.
     await tx.lote.update({ where: { id: lote.id }, data: { activo: false } });
@@ -699,7 +703,7 @@ export async function vistaPreviaEntreCampos(body) {
     if (aviso) avisos.push(aviso);
   }
   try {
-    await prisma.$transaction(
+    await simular(() => prisma.$transaction(
       async (tx) => {
         const r = await cadenaEntreCampos(tx, body, null);
         const [primero] = r.planes;
@@ -728,7 +732,7 @@ export async function vistaPreviaEntreCampos(body) {
         });
       },
       { timeout: 60_000, maxWait: 10_000 },
-    );
+    ));
   } catch (error) {
     if (error instanceof Simulacion) return error.resultado;
     throw error;
@@ -837,13 +841,13 @@ const resumenPaso = (plan, i) => ({
 export async function vistaPreviaMultiple(body, usuarioId) {
   const kg = await parametrosCarga();
   try {
-    await prisma.$transaction(
+    await simular(() => prisma.$transaction(
       async (tx) => {
         const r = await aplicarMultiple(tx, body, usuarioId, null, kg);
         throw new Simulacion({ fecha: body.fecha ?? hoyISO(), pasos: r.planes.map(resumenPaso), potreros: r.potreros });
       },
       { timeout: 60_000, maxWait: 10_000 },
-    );
+    ));
   } catch (error) {
     if (error instanceof Simulacion) return error.resultado;
     throw error;

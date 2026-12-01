@@ -17,7 +17,7 @@ import { prisma } from '../db.js';
 import { Prisma } from '../generated/prisma/client.ts';
 import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { fotoActual } from './lotes.js';
+import { fotoActual, simular } from './lotes.js';
 import { fechaUY } from './stock.service.js';
 import { tipoPorClave } from './tipos.repository.js';
 import {
@@ -267,7 +267,7 @@ const oracionCrear = (plan) => {
 // valida los repartos y muestra los movimientos que se harían.
 export async function vistaPreviaCrear(body) {
   try {
-    await prisma.$transaction(async (tx) => {
+    await simular(() => prisma.$transaction(async (tx) => {
       const { plan, ctx } = await crearEn(tx, body, null);
       if (ctx) ctx.avisos = sinRepetir([...ctx.avisos, ...(await avisosDeLaCarga(tx, ctx))]);
       throw new Simulacion({
@@ -279,7 +279,7 @@ export async function vistaPreviaCrear(body) {
         pasos: ctx?.pasos ?? [],
         avisos: ctx?.avisos ?? [],
       });
-    }, TX);
+    }, TX));
   } catch (error) {
     if (error instanceof Simulacion) return error.resultado;
     throw error;
@@ -2016,13 +2016,13 @@ const sinRepetir = (lista) => [...new Set(lista)];
 
 export async function vistaPreviaEtapa(id, etapa, body) {
   try {
-    await prisma.$transaction(async (tx) => {
+    await simular(() => prisma.$transaction(async (tx) => {
       const proceso = await procesoParaCargar(tx, id);
       const ctx = await cargar(tx, proceso, etapa, body, null);
       ctx.avisos = sinRepetir([...ctx.avisos, ...(await avisosDeLaCarga(tx, ctx))]);
       const { grupoId, dia, ...resumen } = resumenCarga(ctx);
       throw new Simulacion(resumen);
-    }, TX);
+    }, TX));
   } catch (error) {
     if (error instanceof Simulacion) return error.resultado;
     if (esP2002(error)) throw conflict('Esa etapa ya está cargada para ese lote (la acaban de cargar). Actualizá la ficha.');

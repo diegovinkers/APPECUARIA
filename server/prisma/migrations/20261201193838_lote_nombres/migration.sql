@@ -14,15 +14,21 @@ UPDATE "lote" AS p SET "numero" = raiz."numero"
 FROM "lote" AS raiz
 WHERE p."raiz_id" = raiz."id" AND p."nombre_anterior" IS NULL;
 
--- 3. Los nombres (y el de antes guardado). Las partes: la letra por orden de creación.
+-- 3. Los nombres, en dos pasadas: el nombre es único por estancia y se
+-- controla fila por fila, así que si uno ya se llamaba "Lote 5" a mano, el
+-- que pasa a "Lote 5" chocaría con él antes de que lo renombren. Primero
+-- todos a un nombre provisorio (y el de antes guardado), después el final.
+UPDATE "lote" SET "nombre_anterior" = "nombre", "nombre" = '¤' || "id"
+WHERE "nombre_anterior" IS NULL;
+
+-- Las partes: la letra por orden de creación.
 UPDATE "lote" AS l SET
-  "nombre_anterior" = l."nombre",
   "nombre" = CASE
     WHEN l."raiz_id" IS NULL THEN 'Lote ' || l."numero"
     ELSE 'Lote ' || l."numero" || '-' || (CASE WHEN x.n <= 26 THEN chr(96 + x.n::int) ELSE chr(96 + ((x.n - 1) / 26)::int) || chr(97 + ((x.n - 1) % 26)::int) END)
   END
 FROM (SELECT "id", ROW_NUMBER() OVER (PARTITION BY "raiz_id" ORDER BY "id") AS n FROM "lote") AS x
-WHERE l."id" = x."id" AND l."nombre_anterior" IS NULL;
+WHERE l."id" = x."id" AND l."nombre" = '¤' || l."id";
 
 -- 4. Los lotes nuevos siguen después del número más alto.
 SELECT setval(pg_get_serial_sequence('"lote"', 'numero'), GREATEST((SELECT COALESCE(MAX("numero"), 0) FROM "lote"), 1), (SELECT COUNT(*) > 0 FROM "lote"));

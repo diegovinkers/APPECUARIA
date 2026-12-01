@@ -12,7 +12,6 @@ import {
   anularLluvia,
   anularCargaLluvia,
   registrarMovimiento,
-  renombrarLote,
 } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
@@ -233,13 +232,7 @@ export default function PotreroPage() {
               </thead>
               <tbody className="divide-y divide-suelo-200">
                 {stock.lineas.map((l) => (
-                  <LoteFila
-                    key={l.loteId}
-                    linea={l}
-                    esCorral={esCorral}
-                    puedeRegistrar={puedo('pecuaria:CREAR')}
-                    onRenombrar={(nombre) => guardar(() => renombrarLote(l.loteId, nombre).then(() => null), 'Lote renombrado.')}
-                  />
+                  <LoteFila key={l.loteId} linea={l} esCorral={esCorral} />
                 ))}
               </tbody>
             </table>
@@ -758,46 +751,14 @@ function NumerosHoy({ stock }) {
   );
 }
 
-function LoteFila({ linea: l, esCorral, puedeRegistrar, onRenombrar }) {
-  const [editando, setEditando] = useState(false);
-  const [nombre, setNombre] = useState(l.lote);
-  if (editando) {
-    return (
-      <tr>
-        <td colSpan={5} className="px-3 py-2">
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              onRenombrar(nombre.trim());
-              setEditando(false);
-            }}
-          >
-            <input value={nombre} onChange={(e) => setNombre(e.target.value)} aria-label="Nombre del lote" className={`${inputClass} py-1`} />
-            <button type="submit" disabled={!nombre.trim()} className="text-sm text-campo-600">
-              Guardar
-            </button>
-            <button type="button" onClick={() => setEditando(false)} className="text-sm text-suelo-600">
-              Cancelar
-            </button>
-          </form>
-        </td>
-      </tr>
-    );
-  }
+// Un lote de hoy (el nombre lleva a su ficha; el nombre se cambia allá, 01/12).
+function LoteFila({ linea: l, esCorral }) {
   return (
     <tr className="align-top">
       <td className="px-3 py-2">
-        <div className="flex min-w-0 items-baseline gap-1">
-          <Link to={`/pecuaria/lotes/${l.loteId}`} className="font-semibold text-campo-700 hover:underline" title="Ver el historial del lote">
-            {l.lote}
-          </Link>
-          {puedeRegistrar && (
-            <button type="button" onClick={() => setEditando(true)} aria-label={`Cambiar el nombre de ${l.lote}`} className="shrink-0 px-1 text-xs text-suelo-400 hover:text-suelo-700">
-              ✎
-            </button>
-          )}
-        </div>
+        <Link to={`/pecuaria/lotes/${l.loteId}`} className="font-semibold text-campo-700 hover:underline" title="Ver el historial del lote">
+          {l.lote}
+        </Link>
         {/* En el celular, la categoría va debajo (si el nombre no la dice ya). */}
         {!l.lote.includes(l.categoria) && <p className="text-xs text-suelo-600 md:hidden">{l.categoria}</p>}
         {esCorral && (

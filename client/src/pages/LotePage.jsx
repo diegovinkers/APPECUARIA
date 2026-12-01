@@ -111,6 +111,34 @@ function Familia({ familia, loteId }) {
 }
 
 // Historial de un lote: dónde está, qué tiene y por dónde pasó.
+// El nombre del lote: un apodo, o vacío para volver al automático.
+function CambiarNombre({ nombre, numero, onGuardar, onCancelar }) {
+  const [valor, setValor] = useState(nombre);
+  return (
+    <form
+      className="mt-3 space-y-2 rounded-lg border border-suelo-200 bg-superficie p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onGuardar(valor);
+      }}
+    >
+      <label className="block text-sm text-suelo-600">
+        Nombre del lote
+        <input value={valor} onChange={(e) => setValor(e.target.value)} maxLength={80} aria-label="Nombre del lote" className={`${inputClass} mt-1`} />
+      </label>
+      <p className="text-xs text-suelo-500">Vacío: vuelve al nombre automático{numero != null ? ` (Lote ${numero}…)` : ''}. No hace falta poner el potrero ni la categoría: se ven al lado.</p>
+      <div className="flex gap-2">
+        <button type="submit" className="rounded-md bg-boton px-3 py-1.5 text-sm font-medium text-white hover:bg-boton-hover">
+          Guardar
+        </button>
+        <button type="button" onClick={onCancelar} className="rounded-md px-3 py-1.5 text-sm text-suelo-600 hover:bg-suelo-100">
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function LotePage() {
   const { id } = useParams();
   const puedo = usePuede();
@@ -119,6 +147,9 @@ export default function LotePage() {
   const [errors, setErrors] = useState([]);
   // Lo que se acaba de anotar (un evento abierto desde acá).
   const [aviso, setAviso] = useState(location.state?.aviso ?? null);
+  // Menú ⋯ y el formulario del nombre (01/12: el nombre se cambia acá, no en la tabla del potrero).
+  const [menu, setMenu] = useState(false);
+  const [cambiandoNombre, setCambiandoNombre] = useState(false);
 
   const cargar = useCallback(
     () =>
@@ -130,6 +161,20 @@ export default function LotePage() {
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  // Vacío: vuelve al nombre automático ("Lote 12", o su letra si es una parte).
+  async function guardarNombre(nombre) {
+    try {
+      await editarLote(id, { nombre: nombre.trim() });
+      setErrors([]);
+      setAviso('Nombre guardado.');
+      setCambiandoNombre(false);
+      await cargar();
+    } catch (error) {
+      setAviso(null);
+      setErrors(getErrorMessages(error, 'No se pudo guardar el nombre'));
+    }
+  }
 
   // Devuelve true si se guardó.
   async function guardarEntrada(cambio) {
@@ -159,11 +204,36 @@ export default function LotePage() {
   const conEntrada = lote.potrero.tipo === 'CORRAL' || lote.fechaEntrada || lote.pesoEntradaKg != null;
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
-      <Link to="/pecuaria/historial" className="text-sm text-campo-600 hover:underline">
-        ← Historial
-      </Link>
+      <div className="flex items-center justify-between gap-2">
+        <Link to="/pecuaria/historial" className="text-sm text-campo-600 hover:underline">
+          ← Historial
+        </Link>
+        {puedo('pecuaria:CREAR') && (
+          <div className="relative">
+            <button type="button" aria-label="Más opciones" aria-expanded={menu} onClick={() => setMenu(!menu)} className="rounded-md border border-suelo-300 px-3 py-1 text-lg leading-none text-suelo-700 hover:bg-suelo-100">
+              ⋯
+            </button>
+            {menu && (
+              <div className="absolute right-0 z-20 mt-1 w-48 rounded-md border border-suelo-200 bg-superficie py-1 shadow-lg">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(false);
+                    setCambiandoNombre(true);
+                  }}
+                  className="block w-full px-3 py-2 text-left text-sm hover:bg-suelo-100"
+                >
+                  Cambiar el nombre
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
       <h1 className="mt-2 text-3xl font-bold">
         {lote.nombre}
+        {/* Con apodo, el número se ve al lado. */}
+        {lote.numero != null && !/^Lote d/.test(lote.nombre) && <span className="ml-2 align-middle text-base font-normal text-suelo-500">· Lote {lote.numero}</span>}
         {!lote.activo && <span className="ml-2 align-middle text-sm font-medium text-suelo-600">cerrado</span>}
       </h1>
       <p className="text-suelo-600">
@@ -173,6 +243,7 @@ export default function LotePage() {
         </Link>
       </p>
       <EnProceso procesos={procesos} />
+      {cambiandoNombre && <CambiarNombre nombre={lote.nombre} numero={lote.numero} onGuardar={guardarNombre} onCancelar={() => setCambiandoNombre(false)} />}
 
       {actual ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-suelo-200 bg-superficie px-4 py-3">

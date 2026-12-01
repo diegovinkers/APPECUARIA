@@ -64,6 +64,39 @@ describe('la ficha del lote', () => {
     expect(cuadro.textContent).toMatch(/Y 1 parte en otra estancia/);
   });
 
+  // Nombres de lote (01/12): se cambia desde acá, no desde la tabla del potrero.
+  const botonTexto = (t) => [...contenedor.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
+  const escribir = async (el, valor) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, valor);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  it('⋯ → Cambiar el nombre: guarda el apodo; vacío vuelve al automático', async () => {
+    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: 'Lote 12', numero: 12 } } });
+    api.editarLote.mockResolvedValue({ data: {} });
+    await montar();
+    await act(async () => contenedor.querySelector('[aria-label="Más opciones"]').click());
+    await act(async () => botonTexto('Cambiar el nombre').click());
+    const campo = contenedor.querySelector('input[aria-label="Nombre del lote"]');
+    expect(campo.value).toBe('Lote 12');
+    await escribir(campo, 'Vacas del bajo');
+    await act(async () => botonTexto('Guardar').click());
+    expect(api.editarLote).toHaveBeenCalledWith('5', { nombre: 'Vacas del bajo' });
+    await act(async () => contenedor.querySelector('[aria-label="Más opciones"]').click());
+    await act(async () => botonTexto('Cambiar el nombre').click());
+    await escribir(contenedor.querySelector('input[aria-label="Nombre del lote"]'), '');
+    await act(async () => botonTexto('Guardar').click());
+    expect(api.editarLote).toHaveBeenLastCalledWith('5', { nombre: '' });
+  });
+
+  it('con apodo, el número se ve al lado', async () => {
+    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: 'Vacas del bajo', numero: 12 } } });
+    await montar();
+    expect(contenedor.querySelector('h1').textContent).toContain('Vacas del bajo');
+    expect(contenedor.querySelector('h1').textContent).toContain('Lote 12');
+  });
+
   it('sin familia no muestra el cuadro', async () => {
     api.getLote.mockResolvedValue({ data: datos(null) });
     await montar();

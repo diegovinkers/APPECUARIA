@@ -151,7 +151,8 @@ describe('la ficha del potrero', () => {
     const fila = tabla.querySelector('tbody tr');
     expect(fila.querySelector('[data-testid="dias-lote"]').textContent).toBe('18');
     expect(fila.querySelector('a[href="/pecuaria/lotes/7"]')).not.toBeNull();
-    expect(fila.querySelector('button[aria-label="Cambiar el nombre de 8.1 · Terneros chicos"]')).not.toBeNull();
+    // El nombre se cambia desde la ficha del lote (01/12): acá no hay ✎.
+    expect(fila.querySelector('button[aria-label="Cambiar el nombre de 8.1 · Terneros chicos"]')).toBeNull();
   });
 
   it('la tabla de movimientos: qué pasó, el valor después y cuánto cambió', async () => {

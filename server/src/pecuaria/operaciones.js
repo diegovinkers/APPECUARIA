@@ -10,6 +10,18 @@
 //   PROCESO   una carga de un proceso
 
 export const EN_LA_MANGA = 'En la Manga';
+
+// Las estancias de una operación: la de origen y todas las de destino (una
+// operación puede repartir desde la Manga a varias; Diego, 01/12). Sin repetir.
+export function estanciasDe(op) {
+  return [...new Set([op.campoId, op.campoDestinoId, ...(op.camposDestino ?? [])].filter((c) => c != null))];
+}
+
+// La lista de destinos con uno más (sin repetir; el de origen no cuenta).
+export function conDestino(op, campoId) {
+  const lista = op.camposDestino ?? [];
+  return campoId == null || campoId === op.campoId || lista.includes(campoId) ? lista : [...lista, campoId];
+}
 const DE_PASO = new Set(['A_MANGA', 'DE_MANGA']);
 
 // El título de la operación: lo primero que no sea entrar o salir de la Manga

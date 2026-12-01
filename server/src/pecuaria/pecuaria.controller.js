@@ -310,7 +310,9 @@ export async function postRevertirOperacion(req, res) {
 }
 
 export async function postAnularUltimoPaso(req, res) {
-  const { auditoria, ...resultado } = await operaciones.anularUltimoPaso(req.params.id, req.user.id);
+  // paso: el que la pantalla cree que es el último (un doble toque no anula dos).
+  const paso = Number.isInteger(req.body?.paso) ? req.body.paso : null;
+  const { auditoria, ...resultado } = await operaciones.anularUltimoPaso(req.params.id, req.user.id, { paso });
   await registrar(req, { accion: ACCION.OPERACION_PASO_ANULADO, entidad: 'evento_movimiento', entidadId: auditoria.operacionId, detalle: auditoria });
   res.status(201).json(resultado);
 }

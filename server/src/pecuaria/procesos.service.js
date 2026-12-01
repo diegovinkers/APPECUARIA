@@ -42,7 +42,7 @@ import { avisosDeMezcla } from './mezcla.js';
 import { aplicar, revertirEventoEn } from './movimientos.service.js';
 import { esManga, mangaDe } from './manga.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, controlarDeshacer, deshacerPasos, pasosVigentes, siguientePaso } from './operaciones.service.js';
-import { EN_LA_MANGA } from './operaciones.js';
+import { EN_LA_MANGA, estanciasDe } from './operaciones.js';
 import { aplicarEntradaSalida } from './entradas-salidas.service.js';
 import { ETAPAS_UNICAS, PLANTILLAS, TIPOS_REPRODUCCION, etapaDe, etapaDePlantilla } from './procesos.plantillas.js';
 import { textoDatos } from './eventos.datos.js';
@@ -1679,7 +1679,11 @@ export async function anularCarga(id, grupoId, usuarioId) {
     // operación (la llegada a la Manga y la carga), solo si después no hubo
     // otros (si ya salieron de la Manga, primero se anulan esos pasos).
     const manga = anclas.find((a) => a.datos?.manga)?.datos.manga;
-    if (manga && !anclas.every((a) => a.anulado)) {
+    // Sin pasos con movimientos (la carga no movió nada y los lotes ya estaban
+    // en la Manga), no hay nada que deshacer en la operación.
+    if (manga && manga.pasos.length && !anclas.every((a) => a.anulado)) {
+      // Bloqueada mientras se lee y se deshace (un "sacar" a la vez no se cuela).
+      await tx.$queryRaw`SELECT id FROM evento_movimiento WHERE id = ${manga.operacionId} FOR UPDATE`;
       const todos = await pasosVigentes(tx, manga.operacionId);
       const ultimo = Math.max(...manga.pasos);
       if (todos.some((p) => p.paso > ultimo)) {
@@ -1691,9 +1695,9 @@ export async function anularCarga(id, grupoId, usuarioId) {
         const nuevos = deLaCarga.flatMap((p) => p.movs).filter((m) => m.modo === 'NUEVO').map((m) => m.loteDestinoId).filter(Boolean);
         let reversionId = null;
         if (deLaCarga.some((p) => p.movs.length)) {
-          const op = await tx.eventoMovimiento.findUnique({ where: { id: manga.operacionId }, select: { campoId: true, campoDestinoId: true } });
+          const op = await tx.eventoMovimiento.findUnique({ where: { id: manga.operacionId }, select: { campoId: true, campoDestinoId: true, camposDestino: true } });
           const nota = `Anulación de una carga del proceso ${proceso.nombre} (operación #${manga.operacionId})`;
-          reversionId = (await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Anulación de una carga', nota, campoDestinoId: op.campoDestinoId })).id;
+          reversionId = (await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Anulación de una carga', nota, campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino })).id;
         }
         movimientos = (await deshacerPasos(tx, deLaCarga, usuarioId, reversionId)).length;
         if (nuevos.length) await tx.procesoLote.deleteMany({ where: { loteId: { in: nuevos }, procesoId: { not: proceso.id } } });
@@ -1826,7 +1830,7 @@ async function prepararManga(ctx, body) {
   let op;
   if (opId) {
     op = await bloquearOperacion(ctx.tx, opId);
-    if (op.campoId !== ctx.proceso.campoId && op.campoDestinoId !== ctx.proceso.campoId) throw badRequest(`La operación #${op.id} es de otra estancia`);
+    if (!estanciasDe(op).includes(ctx.proceso.campoId)) throw badRequest(`La operación #${op.id} es de otra estancia`);
   } else {
     op = await ctx.tx.eventoMovimiento.create({
       data: {
@@ -1921,11 +1925,15 @@ async function cargar(tx, proceso, etapa, body, usuarioId) {
     await tx.eventoRegistro.update({ where: { id: ctx.primerAncla }, data: { rolesAntes: [...ctx.rolesAntes].map(([loteId, antes]) => ({ loteId, antes })) } });
   }
   // Por la Manga: de qué operación y qué pasos son de esta carga (para anularla).
+  // Solo los pasos que tuvieron movimientos: un número reservado sin usar lo
+  // toma el paso siguiente (sacar), que no es de la carga (revisión de la fase 6).
   if (ctx.primerAncla && ctx.manga) {
+    const usados = await tx.movimiento.findMany({ where: { eventoId: ctx.manga.op.id, paso: { in: ctx.manga.pasos } }, select: { paso: true }, distinct: ['paso'] });
+    const pasos = ctx.manga.pasos.filter((p) => usados.some((u) => u.paso === p));
     const ancla = await tx.eventoRegistro.findUnique({ where: { id: ctx.primerAncla }, select: { datos: true } });
     await tx.eventoRegistro.update({
       where: { id: ctx.primerAncla },
-      data: { datos: { ...(ancla.datos ?? {}), manga: { operacionId: ctx.manga.op.id, pasos: ctx.manga.pasos, abrio: Boolean(ctx.mangaAbrio) } } },
+      data: { datos: { ...(ancla.datos ?? {}), manga: { operacionId: ctx.manga.op.id, pasos, abrio: Boolean(ctx.mangaAbrio) } } },
     });
   }
   await revisarCierre(tx, proceso.id);

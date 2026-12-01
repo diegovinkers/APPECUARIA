@@ -4,7 +4,9 @@ import { getCategorias, getDestinosEntreCampos, registrarEntreCampos, vistaPrevi
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
 import usePotreros, { ordenNatural } from '../../hooks/usePotreros';
-import { ErrorList, buttonClass, inputClass } from '../../components/ui';
+import { ErrorList, Notice, buttonClass, inputClass } from '../../components/ui';
+import { useAuth } from '../../context/AuthContext';
+import { veTodas } from '../../navegacion/menu';
 import { formatNumero, opcionPotrero } from '../../components/pecuaria';
 import { EsqueletoFicha } from '../../components/Esqueleto';
 import { esManga, llevaManga, rutaDespues } from '../../components/manga';
@@ -150,6 +152,16 @@ export default function MoverEntreCamposPage() {
       setErrors(getErrorMessages(error, 'No se pudo registrar'));
       setOcupado(false);
     }
+  }
+
+  // Mover entre estancias: solo quien ve todas (Diego, 01/12). La API también lo controla.
+  const { user } = useAuth();
+  if (!veTodas(user)) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-6">
+        <Notice>Mover animales a otra estancia lo hace un encargado de todas las estancias.</Notice>
+      </main>
+    );
   }
 
   if (!campos)

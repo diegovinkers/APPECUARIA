@@ -607,7 +607,11 @@ model EventoMovimiento {
   /// Lo que se ve: "Vacunación", "Llegada (compra)", "Entre campos · EG → ER".
   titulo         String?         @db.VarChar(80)
   /// Entre campos: la estancia de destino (la operación se ve en las dos).
+  /// La primera, si fueron varias (se ve "EG → ER").
   campoDestinoId Int?            @map("campo_destino_id")
+  /// Entre campos: todas las estancias de destino (Diego, 01/12: desde la
+  /// Manga se puede repartir a varias; cada una ve la operación y saca lo suyo).
+  camposDestino  Int[]           @default([]) @map("campos_destino")
   porManga       Boolean         @default(false) @map("por_manga")
   cerradaEn      DateTime?       @map("cerrada_en") @db.Timestamptz(3)
   cerradaPorId   Int?            @map("cerrada_por_id")

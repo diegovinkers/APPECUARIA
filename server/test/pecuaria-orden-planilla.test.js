@@ -29,7 +29,9 @@ async function importarEJ() {
   return { agent, campo };
 }
 
-const ordenados = async (campoId) => (await prisma.potrero.findMany({ where: { campoId }, orderBy: { orden: 'asc' } })).map((p) => p.nombre);
+// Sin la Manga: se crea sola al importar una estancia nueva (operaciones, fase 1)
+// y no va en la lista de potreros.
+const ordenados = async (campoId) => (await prisma.potrero.findMany({ where: { campoId, tipo: { not: 'MANGA' } }, orderBy: { orden: 'asc' } })).map((p) => p.nombre);
 
 describe('orden de la planilla', () => {
   it('al importar, cada potrero queda en el orden de su fila (los pivots abajo), y la lista de la API lo sigue', async () => {

@@ -32,8 +32,11 @@ const api = vi.hoisted(() => ({
   getTiposMovimiento: vi.fn(),
 }));
 vi.mock('../../api/pecuaria', () => api);
-const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR'] }));
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
+// Por defecto, un encargado de todas las estancias; capataz = solo la estancia 1.
+const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR'], todas: true, campoIds: [] }));
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista, todasLasEstancias: permisos.todas, campoIds: permisos.campoIds } }),
+}));
 // Procesos se prueba aparte (ProcesosPage.test.jsx): acá, que aparezca con las pestañas.
 vi.mock('./ProcesosPage', () => ({ default: ({ pie }) => <div data-testid="procesos">{pie}</div> }));
 
@@ -78,6 +81,8 @@ beforeEach(() => {
   estancia.todas = false;
   estancia.grupo = 'estancias';
   permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR'];
+  permisos.todas = true;
+  permisos.campoIds = [];
   for (const f of Object.values(api)) f.mockReset();
   api.getOperaciones.mockResolvedValue({ data: { abiertas: [ABIERTA], cerradas: [CERRADA], pagina: 1, paginas: 1, total: 1 } });
   api.getManga.mockResolvedValue({ data: MANGA });
@@ -214,7 +219,8 @@ describe('la ficha de una operación', () => {
     api.revertirOperacion.mockResolvedValue({ data: {} });
     await montar('/pecuaria/operaciones/45');
     await click(boton('Anular el último paso'));
-    expect(api.anularUltimoPaso).toHaveBeenCalledWith(45);
+    // Manda cuál es el último paso que se ve (un doble toque no anula dos).
+    expect(api.anularUltimoPaso).toHaveBeenCalledWith(45, 2);
     await click(boton('Revertir toda la operación'));
     expect(api.revertirOperacion).toHaveBeenCalledWith(45);
     window.confirm.mockRestore();
@@ -236,6 +242,33 @@ describe('la ficha de una operación', () => {
     const nota = contenedor.querySelector('[data-testid="carga-del-proceso"]');
     expect(nota.textContent).toContain('Ecografía es una carga del proceso: se anula desde el proceso');
     expect(nota.querySelector('a').getAttribute('href')).toBe('/pecuaria/procesos/9');
+  });
+
+  it('el capataz actúa en su estancia, sin viaje a otra; en una operación entre estancias no deshace (Diego, 01/12)', async () => {
+    permisos.todas = false;
+    permisos.campoIds = [1];
+    await montar('/pecuaria/operaciones/45');
+    // Su Manga (estancia 1): actúa, pero sin "Viaje a otra estancia".
+    expect(boton('Sacar a un potrero')).toBeDefined();
+    expect(boton('Viaje a otra estancia')).toBeUndefined();
+    expect(boton('Anular el último paso')).toBeDefined();
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+
+    // Una operación entre estancias que espera en la Manga de la estancia 2: mira, no toca ni deshace.
+    api.getOperacion.mockResolvedValue({
+      data: {
+        ...FICHA,
+        tipo: 'ENTRE_CAMPOS',
+        campoDestino: { id: 2, sigla: 'OT', nombre: 'Estancia Otra' },
+        enManga: [{ ...FICHA.enManga[0], campo: { id: 2, sigla: 'OT', nombre: 'Estancia Otra' }, mangaId: 98 }],
+      },
+    });
+    await montar('/pecuaria/operaciones/45');
+    expect(contenedor.querySelector('[data-testid="lote-manga"]')).not.toBeNull();
+    expect(boton('Sacar a un potrero')).toBeUndefined();
+    expect(boton('Anular el último paso')).toBeUndefined();
+    expect(boton('Revertir toda la operación')).toBeUndefined();
   });
 
   it('sin permiso de registrar ni de anular: solo mira', async () => {

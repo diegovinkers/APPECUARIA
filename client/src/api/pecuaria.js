@@ -84,7 +84,8 @@ export const getOperacion = (id) => api.get(`/pecuaria/operaciones/${id}`);
 // Lo que queda en la Manga: { loteId, como: 'VOLVER' | 'NO_ESTA' | 'MURIO', cabezas, causaId?, motivo? }.
 export const salidaRapida = (id, datos) => api.post(`/pecuaria/operaciones/${id}/salidas-rapidas`, datos);
 export const revertirOperacion = (id) => api.post(`/pecuaria/operaciones/${id}/revertir`);
-export const anularUltimoPaso = (id) => api.post(`/pecuaria/operaciones/${id}/anular-ultimo`);
+// paso: el último que se ve; si ya no lo es (doble toque), el servidor no anula otro.
+export const anularUltimoPaso = (id, paso) => api.post(`/pecuaria/operaciones/${id}/anular-ultimo`, paso != null ? { paso } : {});
 
 // Eventos (pesada, recuento, vacuna...): no mueven animales. Se anotan lote por
 // lote (con atajos: la estancia, un potrero, una categoría). En la lista de

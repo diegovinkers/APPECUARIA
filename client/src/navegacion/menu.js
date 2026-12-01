@@ -117,6 +117,9 @@ export const REGISTRAR = [
     icono: 'traslado',
     destino: () => '/pecuaria/mover-entre-campos',
     requiere: 'pecuaria:CREAR',
+    // Solo los encargados de todas las estancias (Diego, 01/12): un capataz
+    // ve su estancia y saca de su Manga lo que le llega, pero no manda.
+    soloTodas: true,
   },
   {
     clave: 'multiple',
@@ -186,8 +189,11 @@ export function puede(user, requiere) {
   return (user.permisos ?? []).includes(requiere);
 }
 
+// ¿Ve todas las estancias? (la marca "Todas las estancias" de Usuarios).
+export const veTodas = (user) => Boolean(user?.esSuperadmin || user?.todasLasEstancias);
+
 export function menuPara(user) {
-  const visible = (item) => item.pronto || puede(user, item.requiere);
+  const visible = (item) => item.pronto || (puede(user, item.requiere) && (!item.soloTodas || veTodas(user)));
   return {
     principal: PRINCIPAL.filter(visible),
     panel: PANEL.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.some((i) => !i.pronto)),

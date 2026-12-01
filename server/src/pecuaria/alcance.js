@@ -8,7 +8,8 @@
 // Los middlewares averiguan la estancia de lo que llega (un campo, un potrero,
 // un lote, un movimiento, una importación, o los ids del cuerpo) y la comparan.
 import { prisma } from '../db.js';
-import { notFound, parseId } from '../errors.js';
+import { forbidden, notFound, parseId } from '../errors.js';
+import { estanciasDe } from './operaciones.js';
 import { campoDeEvento } from './movimientos.service.js';
 import { campoDeGrupo, campoDeRegistro } from './eventos.service.js';
 import { campoDeProceso } from './procesos.service.js';
@@ -86,19 +87,6 @@ export async function alcanceMovimiento(req, res, next) {
   next();
 }
 
-// Mover entre campos: solo el lote de origen. El destino puede ser cualquier
-// estancia (lo registra quien manda los animales; DECISIONES §11).
-export async function alcanceEntreCampos(req, res, next) {
-  if (!veTodas(req.user)) await controlar(req.user, 'lote', req.body.loteOrigenId);
-  next();
-}
-
-// Los destinos posibles: desde un campo de origen que sea del usuario.
-export async function alcanceOrigenQuery(req, res, next) {
-  if (!veTodas(req.user)) await controlar(req.user, 'campo', req.query.origen);
-  next();
-}
-
 // Movimiento múltiple: todos los lotes y potreros de todos los pasos.
 export async function alcanceMultiple(req, res, next) {
   if (!veTodas(req.user)) {
@@ -116,8 +104,48 @@ export async function alcanceMultiple(req, res, next) {
 // (el controlador contesta 404).
 export async function alcanceOperacion(req, res, next) {
   const id = parseId(req.params.id);
-  const op = id && (await prisma.eventoMovimiento.findUnique({ where: { id }, select: { campoId: true, campoDestinoId: true } }));
-  if (op && !puedeCampo(req.user, op.campoId) && !(op.campoDestinoId != null && puedeCampo(req.user, op.campoDestinoId))) throw notFound(NO_ENCONTRADO);
+  const op = id && (await prisma.eventoMovimiento.findUnique({ where: { id }, select: { campoId: true, campoDestinoId: true, camposDestino: true } }));
+  if (op && !estanciasDe(op).some((c) => puedeCampo(req.user, c))) throw notFound(NO_ENCONTRADO);
+  next();
+}
+
+// --- Entre estancias (Diego, 01/12) ---
+// Los encargados de todas las estancias hacen todo. El capataz ve su estancia
+// y actúa en ella (también en su Manga, con lo que le llega de otra), pero no
+// manda animales a otra estancia ni deshace una operación entre estancias.
+
+const SOLO_TODAS_VIAJE = 'Mover animales a otra estancia lo hace un encargado de todas las estancias';
+const SOLO_TODAS_DESHACER = 'Deshacer una operación entre estancias lo hace un encargado de todas las estancias';
+
+// Mover entre campos (destinos, vista previa y registrar): solo quien ve todas.
+export function soloTodasEntreCampos(req, res, next) {
+  if (!veTodas(req.user)) throw forbidden(SOLO_TODAS_VIAJE);
+  next();
+}
+
+// Sacar de la Manga y las salidas rápidas: hay que ver la estancia donde están
+// los animales (y la del potrero adonde van).
+export async function alcanceEnLaManga(req, res, next) {
+  if (!veTodas(req.user)) {
+    const b = req.body;
+    for (const parte of b.partes ?? []) {
+      await controlar(req.user, 'lote', parte.loteId);
+      await controlar(req.user, 'potrero', parte.destinoPotreroId);
+      await controlar(req.user, 'lote', parte.loteDestinoId);
+    }
+    await controlar(req.user, 'lote', b.loteId);
+  }
+  next();
+}
+
+// Revertir o anular un paso de una operación que tocó más de una estancia:
+// solo quien ve todas. Va después de alcanceOperacion (que ya controló que la ve).
+export async function alcanceDeshacerOperacion(req, res, next) {
+  if (!veTodas(req.user)) {
+    const id = parseId(req.params.id);
+    const op = id && (await prisma.eventoMovimiento.findUnique({ where: { id }, select: { campoId: true, campoDestinoId: true, camposDestino: true } }));
+    if (op && estanciasDe(op).length > 1) throw forbidden(SOLO_TODAS_DESHACER);
+  }
   next();
 }
 
@@ -126,6 +154,10 @@ export async function alcanceEvento(req, res, next) {
   if (!veTodas(req.user)) {
     const campoId = await campoDeEvento(req.params.id);
     if (campoId != null && !puedeCampo(req.user, campoId)) throw notFound(NO_ENCONTRADO);
+    // Un viaje entre estancias se deshace solo con todas (Diego, 01/12).
+    const id = parseId(req.params.id);
+    const op = id && (await prisma.eventoMovimiento.findUnique({ where: { id }, select: { campoId: true, campoDestinoId: true, camposDestino: true } }));
+    if (op && estanciasDe(op).length > 1) throw forbidden(SOLO_TODAS_DESHACER);
   }
   next();
 }

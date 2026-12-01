@@ -205,7 +205,7 @@ describe('confirmar la importación', () => {
     await agent.post(`/api/pecuaria/importaciones/${a.id}/confirmar`).send({}).expect(200);
 
     const lotes = await prisma.lote.findMany({ include: { potrero: true }, orderBy: { id: 'asc' } });
-    expect(lotes.map((l) => l.nombre)).toEqual(['1.1 · Terneros', '2.2/3/4 · Terneros chicos', 'P 7 · Vacas', 'P 8 · Vacas paridas']);
+    expect(lotes.map((l) => l.nombre)).toEqual(['Lote 1', 'Lote 2', 'Lote 3', 'Lote 4']);
     const lote11 = lotes[0];
 
     // En la planilla nueva, el 1.1 sigue con Terneros y el P 7 pasa de Vacas a Vacas CUT.
@@ -217,8 +217,8 @@ describe('confirmar la importación', () => {
     expect(new Set(versiones11.map((l) => l.loteId))).toEqual(new Set([lote11.id]));
     const p7 = await prisma.lote.findMany({ where: { potrero: { nombre: 'P 7' } }, orderBy: { id: 'asc' } });
     expect(p7.map((l) => [l.nombre, l.activo])).toEqual([
-      ['P 7 · Vacas', false],
-      ['P 7 · Vacas CUT', true],
+      ['Lote 3', false],
+      ['Lote 5', true],
     ]);
   });
 

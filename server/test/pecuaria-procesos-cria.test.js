@@ -84,24 +84,24 @@ describe('parición (fase 7)', () => {
 
     await etapa(agent, proceso.id, 'PARICION', { fecha: '2026-09-15', lineas: [{ loteId: Vacas.id, madres: 40, machos: 21, hembras: 19, caravanas: '1001 a 1040' }] });
     expect(await lote('Vacas')).toMatchObject({ cabezas: 125, categoria: 'Vacas de cría' });
-    expect(await lote('Vacas · paridas sep')).toMatchObject({ cabezas: 40, categoria: 'Vacas de cría' });
-    expect(await lote('Terneros sep-2026')).toMatchObject({ cabezas: 21, categoria: 'Terneros chicos' });
-    expect(await lote('Terneras sep-2026')).toMatchObject({ cabezas: 19, categoria: 'Terneras chicas' });
+    expect(await lote('Lote 1-a · paridas sep')).toMatchObject({ cabezas: 40, categoria: 'Vacas de cría' });
+    expect(await lote('Lote 3 · sep-2026')).toMatchObject({ cabezas: 21, categoria: 'Terneros chicos' });
+    expect(await lote('Lote 4 · sep-2026')).toMatchObject({ cabezas: 19, categoria: 'Terneras chicas' });
     // La caravana queda en el registro de la parición.
     const ancla = await prisma.eventoRegistro.findFirst({ where: { procesoId: proceso.id, etapa: 'PARICION' } });
     expect(ancla.datos).toMatchObject({ madres: 40, machos: 21, hembras: 19, caravanas: '1001 a 1040' });
 
     // Segunda tanda del mismo mes: se suma a los mismos lotes.
     await etapa(agent, proceso.id, 'PARICION', { fecha: '2026-09-25', lineas: [{ loteId: Vacas.id, madres: 10, machos: 5, hembras: 5 }] });
-    expect(await lote('Vacas · paridas sep')).toMatchObject({ cabezas: 50 });
-    expect(await lote('Terneros sep-2026')).toMatchObject({ cabezas: 26 });
-    expect(await lote('Terneras sep-2026')).toMatchObject({ cabezas: 24 });
+    expect(await lote('Lote 1-a · paridas sep')).toMatchObject({ cabezas: 50 });
+    expect(await lote('Lote 3 · sep-2026')).toMatchObject({ cabezas: 26 });
+    expect(await lote('Lote 4 · sep-2026')).toMatchObject({ cabezas: 24 });
 
     // Octubre: las paridas van con sus crías a P9 (el lote del mes es otro).
     const r = await etapa(agent, proceso.id, 'PARICION', { fecha: '2026-10-05', lineas: [{ loteId: Vacas.id, madres: 20, machos: 10, hembras: 10, potreroId: P9.id }] });
-    expect(await lote('Vacas · paridas oct')).toMatchObject({ cabezas: 20, potreroId: P9.id, categoria: 'Vacas de cría' });
-    expect(await lote('Terneros oct-2026')).toMatchObject({ cabezas: 10, potreroId: P9.id });
-    expect(await lote('Terneras oct-2026')).toMatchObject({ cabezas: 10, potreroId: P9.id });
+    expect(await lote('Lote 1-b · paridas oct')).toMatchObject({ cabezas: 20, potreroId: P9.id, categoria: 'Vacas de cría' });
+    expect(await lote('Lote 5 · oct-2026')).toMatchObject({ cabezas: 10, potreroId: P9.id });
+    expect(await lote('Lote 6 · oct-2026')).toMatchObject({ cabezas: 10, potreroId: P9.id });
     expect(r.ficha.etapas.find((e) => e.clave === 'PARICION').cargas.flatMap((c) => c.lineas.map((l) => l.texto)).join(' | ')).toMatch(/a P9/);
 
     // El stock: las 165 vacas siguen siendo vacas de cría; los terneros son los que nacieron.
@@ -110,8 +110,8 @@ describe('parición (fase 7)', () => {
     expect(s.porPotrero).toMatchObject({ 'P1 Vacas de cría': 145, 'P9 Vacas de cría': 20, 'P1 Terneros chicos': 26, 'P9 Terneros chicos': 10 });
     const f = await ficha(agent, proceso.id);
     expect(f.lotes.filter((l) => l.rol === 'PARIDAS').map((l) => [l.nombre, l.mes])).toEqual([
-      ['Vacas · paridas sep', '2026-09'],
-      ['Vacas · paridas oct', '2026-10'],
+      ['Lote 1-a · paridas sep', '2026-09'],
+      ['Lote 1-b · paridas oct', '2026-10'],
     ]);
     // Las sugerencias por mes de parto: un nuevo entore y un destete por mes.
     expect(f.cronograma.filter((i) => i.etapa === 'NUEVO_ENTORE').map((i) => i.clave)).toEqual(['NUEVO_ENTORE:2026-09', 'NUEVO_ENTORE:2026-10']);
@@ -134,7 +134,7 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
     await parirSeptiembre(base);
     // Una tanda de octubre (no va al entore nuevo).
     await etapa(agent, proceso.id, 'PARICION', { fecha: '2026-10-05', lineas: [{ loteId: base.Vacas.id, madres: 4, machos: 2, hembras: 2 }] });
-    const paridas = await lote('Vacas · paridas sep');
+    const paridas = await lote('Lote 1-a · paridas sep');
     const SIEMPRE = { 'Vacas de cría': 165, Toros: 4, 'Terneros chicos': 28, 'Terneras chicas': 26 };
     expect((await stock(campo.id)).porCategoria).toEqual(SIEMPRE);
 
@@ -177,25 +177,25 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
       decision: [{ loteId: paridas.id, grupos: [{ clave: 'vacias', destino: { invernada: true }, categoriaId: base.cat['Vacas de cría'] }] }],
     });
     const eco = await etapa(agent, nuevo.id, 'DIAGNOSTICO', ecografia('2026-11-20'));
-    const vacias = await lote('Vacas · engorde');
+    const vacias = await lote('Lote 1-c · engorde');
     expect(vacias).toMatchObject({ cabezas: 10, potreroId: P1.id, categoria: 'Vacas de cría' });
     // La parte que se apartó sigue en el proceso viejo como parida de septiembre.
     expect(await roles(proceso.id)).toEqual(
       expect.arrayContaining([
-        ['Vacas · paridas sep', 'PARIDAS', '2026-09', 'está'],
-        ['Vacas · engorde', 'PARIDAS', '2026-09', 'está'],
+        ['Lote 1-a · paridas sep', 'PARIDAS', '2026-09', 'está'],
+        ['Lote 1-c · engorde', 'PARIDAS', '2026-09', 'está'],
       ]),
     );
     expect((await stock(campo.id)).porCategoria).toEqual(SIEMPRE);
 
     // Anular la ecografía: la parte deja también el proceso viejo.
     await agent.post(`${API}/procesos/${nuevo.id}/cargas/${eco.grupoId ?? eco.ficha.etapas.find((e) => e.clave === 'DIAGNOSTICO').cargas[0].grupoId}/anular`).expect(200);
-    expect(await prisma.procesoLote.count({ where: { lote: { nombre: 'Vacas · engorde' } } })).toBe(0);
-    expect(await lote('Vacas · paridas sep')).toMatchObject({ cabezas: 50 });
+    expect(await prisma.procesoLote.count({ where: { lote: { nombre: 'Lote 1-c · engorde' } } })).toBe(0);
+    expect(await lote('Lote 1-a · paridas sep')).toMatchObject({ cabezas: 50 });
     // (la reversión queda con la fecha de hoy: lo que sigue va desde hoy)
     await etapa(agent, nuevo.id, 'DIAGNOSTICO', ecografia(hoy()));
     // (el lote anulado conserva su nombre: la parte nueva lleva otro)
-    const { nombre: lasVacias } = await prisma.lote.findFirst({ where: { nombre: { startsWith: 'Vacas · engorde' }, activo: true } });
+    const { nombre: lasVacias } = await prisma.lote.findFirst({ where: { nombre: { endsWith: ' · engorde' }, activo: true } });
 
     // Destete de septiembre en el viejo: los terneros a P8; las madres (y la
     // parte de las vacías) dejan el proceso viejo, siguen en el nuevo y no
@@ -203,8 +203,8 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
     const destete = await etapa(agent, proceso.id, 'DESTETE', {
       fecha: hoy(),
       lineas: [
-        { loteId: (await lote('Terneros sep-2026')).id, destinoPotreroId: P8.id },
-        { loteId: (await lote('Terneras sep-2026')).id, destinoPotreroId: P8.id },
+        { loteId: (await lote('Lote 3 · sep-2026')).id, destinoPotreroId: P8.id },
+        { loteId: (await lote('Lote 4 · sep-2026')).id, destinoPotreroId: P8.id },
       ],
     });
     const s = await stock(campo.id);
@@ -212,14 +212,14 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
     expect(s.porPotrero).toMatchObject({ 'P8 Terneros chicos': 26, 'P8 Terneras chicas': 24, 'P1 Vacas de cría': 165 });
     expect(await roles(proceso.id)).toEqual(
       expect.arrayContaining([
-        ['Vacas · paridas sep', 'LIBRES', '2026-09', 'salió'],
+        ['Lote 1-a · paridas sep', 'LIBRES', '2026-09', 'salió'],
         [lasVacias, 'LIBRES', '2026-09', 'salió'],
         // Las de octubre siguen con sus crías.
-        ['Vacas · paridas oct', 'PARIDAS', '2026-10', 'está'],
+        ['Lote 1-b · paridas oct', 'PARIDAS', '2026-10', 'está'],
       ]),
     );
     expect(await prisma.procesoLote.findFirst({ where: { procesoId: nuevo.id, loteId: paridas.id } })).toMatchObject({ rol: 'PRENADAS', hasta: null });
-    expect((await lote('Vacas · paridas sep')).categoria).toBe('Vacas de cría');
+    expect((await lote('Lote 1-a · paridas sep')).categoria).toBe('Vacas de cría');
     expect(destete.ficha.cronograma.find((i) => i.clave === 'DESTETE:2026-09')).toMatchObject({ estado: 'HECHA', real: hoy() });
 
     // Anular el destete: las madres vuelven a estar paridas en el viejo.
@@ -227,7 +227,7 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
     await agent.post(`${API}/procesos/${proceso.id}/cargas/${grupo}/anular`).expect(200);
     expect(await roles(proceso.id)).toEqual(
       expect.arrayContaining([
-        ['Vacas · paridas sep', 'PARIDAS', '2026-09', 'está'],
+        ['Lote 1-a · paridas sep', 'PARIDAS', '2026-09', 'está'],
         [lasVacias, 'PARIDAS', '2026-09', 'está'],
       ]),
     );
@@ -237,7 +237,7 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
   it('una parida que ya está en un entore nuevo no entra a otro', async () => {
     const base = await preparar();
     await parirSeptiembre(base);
-    const paridas = await lote('Vacas · paridas sep');
+    const paridas = await lote('Lote 1-a · paridas sep');
     await base.agent.post(`${API}/procesos`).send({ fecha: '2026-11-01', modalidad: 'TOROS', lineas: [{ loteId: paridas.id }] }).expect(201);
     const r = await base.agent.post(`${API}/procesos`).send({ fecha: '2026-11-02', modalidad: 'TOROS', lineas: [{ loteId: paridas.id }] }).expect(409);
     expect(r.body.errors[0]).toMatch(/ya está en el proceso/);
@@ -246,7 +246,7 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
   it('anular el entore nuevo deja a las paridas en el viejo', async () => {
     const base = await preparar();
     await parirSeptiembre(base);
-    const paridas = await lote('Vacas · paridas sep');
+    const paridas = await lote('Lote 1-a · paridas sep');
     const nuevo = (await base.agent.post(`${API}/procesos`).send({ fecha: '2026-11-01', modalidad: 'TOROS', lineas: [{ loteId: paridas.id }] }).expect(201)).body.proceso;
     await base.agent.post(`${API}/procesos/${nuevo.id}/anular`).expect(200);
     expect(await prisma.procesoLote.findFirst({ where: { procesoId: base.proceso.id, loteId: paridas.id } })).toMatchObject({ rol: 'PARIDAS', hasta: null });

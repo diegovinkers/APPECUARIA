@@ -45,17 +45,17 @@ describe('repartir en potreros al empezar', () => {
       lineas: [{ loteId: V.id, reparto: [{ potreroId: P12.id, cabezas: 20, toros: 1 }, { potreroId: P13.id, cabezas: 20, toros: 1 }] }],
     };
     const previa = (await agent.post(`${API}/procesos/vista-previa`).send(body).expect(200)).body;
-    expect(previa.pasos.map((p) => p.texto)).toEqual(['20 → P12, lote Lote V · P12 (Vaquillonas)', '20 → P13, lote Lote V · P13 (Vaquillonas)']);
+    expect(previa.pasos.map((p) => p.texto)).toEqual(['20 → P12, lote Lote 1-a (Vaquillonas)', '20 → P13, lote Lote 1-b (Vaquillonas)']);
     expect(await lineas(agent, P8)).toEqual([['Lote V', 50]]); // la vista previa no guarda
 
     const { proceso } = await crear(agent, body);
     expect(await lineas(agent, P8)).toEqual([['Lote V', 10]]);
-    expect(await lineas(agent, P12)).toEqual([['Lote V · P12', 20]]);
-    expect(await lineas(agent, P13)).toEqual([['Lote V · P13', 20]]);
+    expect(await lineas(agent, P12)).toEqual([['Lote 1-a', 20]]);
+    expect(await lineas(agent, P13)).toEqual([['Lote 1-b', 20]]);
     expect(await roles(proceso.id)).toEqual([
       ['Lote V', 'VIENTRES'],
-      ['Lote V · P12', 'VIENTRES'],
-      ['Lote V · P13', 'VIENTRES'],
+      ['Lote 1-a', 'VIENTRES'],
+      ['Lote 1-b', 'VIENTRES'],
     ]);
     const inicio = await prisma.eventoRegistro.findFirst({ where: { procesoId: proceso.id, etapa: 'INICIO' } });
     expect(inicio.cabezas).toBe(50);
@@ -75,7 +75,7 @@ describe('repartir en potreros al empezar', () => {
     const { agent, V, P8, P12, P13 } = await preparar();
     await crear(agent, { fecha: '2026-11-15', modalidad: 'TOROS', lineas: [{ loteId: V.id, reparto: [{ potreroId: P12.id, cabezas: 30 }, { potreroId: P13.id, cabezas: 20 }] }] });
     expect(await lineas(agent, P8)).toEqual([]);
-    expect(await lineas(agent, P12)).toEqual([['Lote V · P12', 30]]);
+    expect(await lineas(agent, P12)).toEqual([['Lote 1-a', 30]]);
     expect(await lineas(agent, P13)).toEqual([['Lote V', 20]]);
   });
 
@@ -110,10 +110,10 @@ describe('IATF por días', () => {
   it('el primer día: las inseminadas a un lote aparte (en otro potrero); el resto queda "sin inseminar"', async () => {
     const { agent, proceso, P8, P13 } = await empezar();
     expect(await lineas(agent, P8)).toEqual([['Lote V', 20]]);
-    expect(await lineas(agent, P13)).toEqual([['Lote V · IATF 15/11', 30]]);
+    expect(await lineas(agent, P13)).toEqual([['Lote 1-a · IATF 15/11', 30]]);
     expect(await roles(proceso.id)).toEqual([
       ['Lote V', 'SIN_SERVIR'],
-      ['Lote V · IATF 15/11', 'VIENTRES'],
+      ['Lote 1-a · IATF 15/11', 'VIENTRES'],
     ]);
     const f = await ficha(agent, proceso.id);
     expect(f.embudo.servidas).toBe(30);
@@ -125,7 +125,7 @@ describe('IATF por días', () => {
     const { agent, proceso, V, P8, P12 } = await empezar();
     await cargar(agent, proceso.id, 'INSEMINACION', { fecha: '2026-11-16', lineas: [{ loteId: V.id, cabezas: 15, potreroId: P12.id }] });
     expect(await lineas(agent, P8)).toEqual([['Lote V', 5]]);
-    expect(await lineas(agent, P12)).toEqual([['Lote V · IATF 16/11', 15]]);
+    expect(await lineas(agent, P12)).toEqual([['Lote 1-b · IATF 16/11', 15]]);
     expect((await ficha(agent, proceso.id)).embudo.servidas).toBe(45);
 
     // Reglas del campo (R3): si meten un toro antes de la ecografía, se hace por fuera de la app.
@@ -190,8 +190,8 @@ describe('las vacías: entore con toros (de una IATF) o engorde', () => {
 
   it('entore con toros: van a otro potrero y quedan para el próximo servicio (primero en la lista)', async () => {
     const { agent, proceso, P12, r } = await diagnosticado(({ P12: p }) => ({ destino: { reentore: true, potreroId: p.id } }));
-    expect(await lineas(agent, P12)).toEqual([['Lote V · vacías', 10]]);
-    const pl = (await prisma.procesoLote.findMany({ where: { procesoId: proceso.id }, include: { lote: true } })).find((x) => x.lote.nombre === 'Lote V · vacías');
+    expect(await lineas(agent, P12)).toEqual([['Lote 1-a · vacías', 10]]);
+    const pl = (await prisma.procesoLote.findMany({ where: { procesoId: proceso.id }, include: { lote: true } })).find((x) => x.lote.nombre === 'Lote 1-a · vacías');
     expect(pl).toMatchObject({ rol: 'VACIAS', destino: 'REENTORE' });
     expect(r.ficha.pendientes).toEqual([]);
     const lista = (await agent.get(`${API}/procesos`).expect(200)).body;

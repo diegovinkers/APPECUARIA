@@ -16,8 +16,8 @@ import { prisma } from '../db.js';
 import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { bloquearPotreros, crearLote, crearVersion, fotoActual, nombreLibre, nombreOcupado } from './lotes.js';
-import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
+import { bloquearPotreros, crearLote, crearVersion, fotoActual, nombreDeParte, nombreLibre, nombreOcupado, simular } from './lotes.js';
+import { detallePotrero, fechaUY, nombreAutomaticoDe, parametrosCarga } from './stock.service.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
 import { listPotrerosTodas } from './lugares.repository.js';
@@ -161,20 +161,20 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
     // servicio de procesos (la ruta pública no la acepta).
     if (m === n) throw badRequest(`Van todas sus cabezas (${n}): el lote entero no se aparta`);
     const raizId = lote.raizId ?? lote.id;
-    const raiz = lote.raizId ? await db.lote.findUnique({ where: { id: raizId }, select: { nombre: true } }) : lote;
+    const raiz = lote.raizId ? await db.lote.findUnique({ where: { id: raizId }, select: { id: true, numero: true, campoId: true } }) : lote;
     const c = body.parteFamilia.categoriaId && body.parteFamilia.categoriaId !== lote.categoriaId ? await categoriaActiva(db, body.parteFamilia.categoriaId) : lote.categoria;
     categoriaDestino = { id: c.id, nombre: c.nombre };
-    const sufijo = body.parteFamilia.sufijo ?? destino.nombre;
-    loteDestino = { id: null, nombre: await nombreLibre(db, destino.campoId, `${raiz.nombre} · ${sufijo}`), raizId };
+    // "Lote 12-a · vacías": la letra y el agregado; nunca el potrero (01/12).
+    loteDestino = { id: null, nombre: await nombreDeParte(db, raiz, body.parteFamilia.sufijo ?? null, destino.campoId), raizId };
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else if (modo === 'NUEVO' && body.mismoLote) {
     if (m === n) throw badRequest(`Van todas sus cabezas (${n}): mové el lote entero`);
     // En la Manga se aparta: la parte queda ahí, en la misma operación.
     if (mismoPotrero && !esManga(destino)) throw badRequest('Para que siga siendo el mismo lote, la parte tiene que ir a otro potrero');
     const raizId = lote.raizId ?? lote.id;
-    const raiz = lote.raizId ? await db.lote.findUnique({ where: { id: raizId }, select: { nombre: true } }) : lote;
+    const raiz = lote.raizId ? await db.lote.findUnique({ where: { id: raizId }, select: { id: true, numero: true, campoId: true } }) : lote;
     categoriaDestino = { id: lote.categoriaId, nombre: lote.categoria.nombre };
-    loteDestino = { id: null, nombre: await nombreLibre(db, destino.campoId, `${raiz.nombre} · ${destino.nombre}`), raizId };
+    loteDestino = { id: null, nombre: await nombreDeParte(db, raiz, null, destino.campoId), raizId };
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: lote.categoriaId, categoria: lote.categoria.nombre, cabezas: m, pesoPromedioKg: pm });
   } else if (modo === 'NUEVO') {
     if (!body.nuevoLote?.categoriaId) throw badRequest('Elegí la categoría del lote nuevo');
@@ -183,7 +183,8 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
     const nombre = body.nuevoLote.nombre?.trim();
     // El lote nuevo es de la estancia del destino (la misma, salvo entre campos).
     if (nombre && (await nombreOcupado(db, destino.campoId, nombre))) throw badRequest(`Ya existe un lote "${nombre}" en ese campo`);
-    loteDestino = { id: null, nombre: nombre || (await nombreLibre(db, destino.campoId, `${destino.nombre} · ${c.nombre}`)), nombreElegido: nombre };
+    // Sin nombre, "Lote N": el número se asigna al registrar (la vista previa no gasta números).
+    loteDestino = { id: null, nombre: nombre || 'Lote nuevo', nombreElegido: nombre };
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else {
     if (m !== n) throw badRequest(`Para mover el lote entero tienen que ser todas sus cabezas (${n})`);
@@ -324,11 +325,17 @@ export async function aplicar(
       campoId: destino.campoId,
       potrero: destino,
       categoria: plan.categoriaDestino,
-      nombre: plan.loteDestino.nombreElegido || plan.loteDestino.nombre,
+      nombre: plan.loteDestino.nombreElegido || (plan.loteDestino.raizId ? plan.loteDestino.nombre : undefined),
       raizId: plan.loteDestino.raizId ?? null,
     });
     plan.loteDestino.id = nuevo.id;
-    for (const l of plan.lineasDestino) if (l.loteId === null) l.loteId = nuevo.id;
+    plan.loteDestino.nombre = nuevo.nombre;
+    for (const l of plan.lineasDestino) {
+      if (l.loteId === null) {
+        l.loteId = nuevo.id;
+        l.lote = nuevo.nombre;
+      }
+    }
     // Procesos: una parte que "sigue siendo el mismo lote", apartada con el +,
     // sigue en el proceso del lote con el mismo rol.
     // Una parte apartada por un proceso (parteFamilia) sigue en los OTROS
@@ -346,8 +353,12 @@ export async function aplicar(
   }
   await entradaAlCorral(tx, plan, { entreCampos });
   if (plan.modo === 'ENTERO' || plan.modo === 'CATEGORIA') {
-    // Entre campos, el lote entero pasa a la otra estancia.
-    await tx.lote.update({ where: { id: lote.id }, data: { potreroId: destino.id, campoId: destino.campoId, categoriaId: plan.categoriaDestino.id } });
+    // Entre campos, el lote entero pasa a la otra estancia. Con un apodo que
+    // allá ya usa otro lote, se le suma "(2)" (el nombre es único por estancia).
+    const cambia = destino.campoId !== lote.campoId;
+    const nombre = cambia && (await nombreOcupado(tx, destino.campoId, lote.nombre, lote.id)) ? await nombreLibre(tx, destino.campoId, lote.nombre) : undefined;
+    await tx.lote.update({ where: { id: lote.id }, data: { potreroId: destino.id, campoId: destino.campoId, categoriaId: plan.categoriaDestino.id, ...(nombre && { nombre }) } });
+    if (nombre && plan.loteDestino?.id === lote.id) plan.loteDestino.nombre = nombre;
   } else if (!plan.lineasOrigen.some((l) => l.loteId === lote.id)) {
     // Se movió todo: el lote de origen queda cerrado.
     await tx.lote.update({ where: { id: lote.id }, data: { activo: false } });
@@ -649,7 +660,6 @@ async function cadenaEntreCampos(tx, body, usuarioId) {
     const cuerpo = { ...comun, loteOrigenId: planViaje.loteDestino.id, cabezas: body.cabezas, destinoPotreroId: final.id, modo: 'ENTERO', pastoDestino: body.pastoDestino };
     planes.push(await aplicar(tx, cuerpo, usuarioId, await opciones()));
   }
-  await nombreDelQueLlega(tx, planes.at(-1), { lote, final, conLoteNuevo, nombreElegido: body.nuevoLote?.nombre?.trim() });
 
   const titulo = operacion.titulo && operacion.titulo !== EN_LA_MANGA ? operacion.titulo : nombreViaje(lote.campo.sigla, campoDestino.sigla);
   // Repartir a varias estancias desde la Manga (Diego, 01/12): la primera
@@ -677,20 +687,6 @@ async function cadenaEntreCampos(tx, body, usuarioId) {
   };
 }
 
-// Un lote que se formó en el camino (una parte, o un lote nuevo) se llamó por
-// la Manga ("Manga · Terneros", "A · Manga"). Si llegó a su potrero, toma el
-// nombre que habría tenido yendo derecho: "<potrero> · <categoría>" o "<raíz> · <potrero>".
-async function nombreDelQueLlega(tx, plan, { lote, final, conLoteNuevo, nombreElegido }) {
-  const llegado = plan.loteDestino;
-  if (!final || plan.destino.id !== final.id || llegado.id === lote.id || nombreElegido) return;
-  const raiz = lote.raizId ? await tx.lote.findUnique({ where: { id: lote.raizId }, select: { nombre: true } }) : lote;
-  const base = conLoteNuevo ? `${final.nombre} · ${plan.categoriaDestino.nombre}` : `${raiz.nombre} · ${final.nombre}`;
-  if (llegado.nombre === base) return;
-  const nombre = await nombreLibre(tx, final.campoId, base);
-  await tx.lote.update({ where: { id: llegado.id }, data: { nombre } });
-  llegado.nombre = nombre;
-}
-
 const pasosDeCadena = (planes) => planes.map((p) => ({ paso: p.movimiento.paso, desde: p.origen.nombre, hasta: p.destino.nombre, cabezas: p.cabezas }));
 
 // Del origen, el antes y el después; del destino, solo lo que llega. La cadena
@@ -707,7 +703,7 @@ export async function vistaPreviaEntreCampos(body) {
     if (aviso) avisos.push(aviso);
   }
   try {
-    await prisma.$transaction(
+    await simular(() => prisma.$transaction(
       async (tx) => {
         const r = await cadenaEntreCampos(tx, body, null);
         const [primero] = r.planes;
@@ -736,7 +732,7 @@ export async function vistaPreviaEntreCampos(body) {
         });
       },
       { timeout: 60_000, maxWait: 10_000 },
-    );
+    ));
   } catch (error) {
     if (error instanceof Simulacion) return error.resultado;
     throw error;
@@ -845,13 +841,13 @@ const resumenPaso = (plan, i) => ({
 export async function vistaPreviaMultiple(body, usuarioId) {
   const kg = await parametrosCarga();
   try {
-    await prisma.$transaction(
+    await simular(() => prisma.$transaction(
       async (tx) => {
         const r = await aplicarMultiple(tx, body, usuarioId, null, kg);
         throw new Simulacion({ fecha: body.fecha ?? hoyISO(), pasos: r.planes.map(resumenPaso), potreros: r.potreros });
       },
       { timeout: 60_000, maxWait: 10_000 },
-    );
+    ));
   } catch (error) {
     if (error instanceof Simulacion) return error.resultado;
     throw error;
@@ -1363,6 +1359,10 @@ export async function historialLote(id, { puede = () => true } = {}) {
     lote: {
       id: lote.id,
       nombre: lote.nombre,
+      // El número fijo ("Lote 12"); con apodo se muestra al lado (01/12).
+      numero: lote.numero,
+      // Con apodo: el nombre automático ("Lote 1-a" en una parte), para verlo al lado.
+      automatico: /^lote \d/i.test(lote.nombre) ? null : await nombreAutomaticoDe(lote),
       activo: lote.activo,
       categoria: lote.categoria.nombre,
       potrero: lote.potrero,

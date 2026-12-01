@@ -54,8 +54,8 @@ describe('mover entre campos', () => {
       .send({ loteOrigenId: A.id, cabezas: 40, destinoPotreroId: O1.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } })
       .expect(201);
     expect(await lineas(agent, P1)).toEqual([['A', 'Terneros', 60]]);
-    expect(await lineas(agent, O1)).toEqual([['O1 · Terneros', 'Terneros', 40]]);
-    const nuevo = await prisma.lote.findFirst({ where: { nombre: 'O1 · Terneros' } });
+    expect(await lineas(agent, O1)).toEqual([['Lote 3', 'Terneros', 40]]);
+    const nuevo = await prisma.lote.findFirst({ where: { nombre: 'Lote 3' } });
     expect(nuevo.campoId).toBe(otra.id);
   });
 

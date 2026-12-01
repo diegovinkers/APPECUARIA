@@ -330,9 +330,9 @@ const idPositivo = (mensaje) => z.int({ error: mensaje }).positive(mensaje);
 export const loteSchema = z
   .object({
     nombre: z
-      .string({ error: 'El nombre del lote es obligatorio' })
+      // Vacío: vuelve al nombre automático ("Lote 12", o su letra si es una parte).
+      .string({ error: 'El nombre del lote tiene que ser un texto' })
       .trim()
-      .min(1, 'El nombre del lote es obligatorio')
       .max(80, 'El nombre del lote no puede superar los 80 caracteres')
       .optional(),
     fechaEntrada: z.preprocess((v) => (v === '' ? null : v), fechaDato.nullable()).optional(),

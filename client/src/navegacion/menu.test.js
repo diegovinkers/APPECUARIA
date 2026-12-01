@@ -34,6 +34,11 @@ describe('menuPara', () => {
     expect(menuPara(capataz).registrar).toHaveLength(REGISTRAR.length);
   });
 
+  it('la pestaña Procesos del "+": IATF, Entore y Transferencia, solo para quien registra', () => {
+    expect(menuPara(capataz).procesos.map((p) => p.modalidad)).toEqual(['IATF', 'TOROS', 'TE']);
+    expect(menuPara(direccion).procesos).toEqual([]);
+  });
+
   it('Dirección: mira, sin el "+"', () => {
     expect(claves(menuPara(direccion).principal)).toEqual(['resumen', 'potreros', 'registro', 'procesos']);
     expect(menuPara(direccion).registrar).toEqual([]);

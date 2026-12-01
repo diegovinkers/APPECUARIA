@@ -557,6 +557,10 @@ export const eventoSchema = z.object({
     .array(z.looseObject({ loteId: idPositivo('El lote no es válido') }), { error: 'Las líneas tienen que ser una lista' })
     .max(500, 'Demasiados lotes juntos: anotalo por partes')
     .optional(),
+  // Por la Manga (operaciones, fase 3): los lotes van enteros a la Manga y el
+  // evento se anota ahí; operacionId suma esos pasos a una operación abierta.
+  porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
+  operacionId: idPositivo('La operación no es válida').optional(),
   // Procesos: un entore o una inseminación que empieza un servicio.
   empezarServicio: z
     .object({ nombre: textoOpcional(120, 'El nombre del proceso no puede superar los 120 caracteres').optional() }, { error: 'empezarServicio tiene que ser un objeto' })

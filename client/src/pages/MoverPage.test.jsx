@@ -3,7 +3,7 @@
 // llegan; no en el mismo potrero ni en los corrales.
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -114,5 +114,110 @@ describe('mover: el pasto', () => {
     await act(async () => {});
     expect(contenedor.querySelector('h1').textContent).toBe('Cambiar categoría');
     expect(contenedor.querySelector('[aria-label="Pasto"]')).toBeNull();
+  });
+});
+
+// Operaciones, fase 3: el primer paso por la Manga y mover desde la Manga.
+describe('mover: la Manga', () => {
+  let contenedor;
+  let root;
+  const enManga = { loteId: 9, lote: 'A · Manga', familiaId: 7, categoriaId: 3, categoria: 'Terneros', cabezas: 30, pesoPromedioKg: 180 };
+  const MANGA = { id: 99, nombre: 'Manga', campoId: 1, tipo: 'MANGA', llevaPasto: false, usoActual: null, stock: { cabezas: 30, lineas: [enManga] } };
+  const P1 = { id: 1, nombre: '1', campoId: 1, campo: { nombre: 'Estancia Ejemplo' }, tipo: 'POTRERO', llevaPasto: true, usoActual: null, stock: { cabezas: 100, lineas: [linea] } };
+  const P2 = { id: 2, nombre: '2', campoId: 1, tipo: 'POTRERO', llevaPasto: true, usoActual: null, stock: null };
+  const LUGARES = { 1: P1, 2: P2, 99: MANGA };
+
+  // A dónde fue después de confirmar.
+  function Lugar() {
+    const { pathname, search, state } = useLocation();
+    return (
+      <p data-testid="lugar" data-aviso={state?.aviso ?? ''}>
+        {pathname + search}
+      </p>
+    );
+  }
+  beforeEach(() => {
+    contenedor = document.createElement('div');
+    document.body.appendChild(contenedor);
+    root = createRoot(contenedor);
+    api.getPotrero.mockImplementation((id) => Promise.resolve({ data: LUGARES[Number(id)] }));
+    api.getPotreros.mockResolvedValue({ data: [P1, P2] });
+    api.getCategorias.mockResolvedValue({ data: [{ id: 3, nombre: 'Terneros', activo: true }] });
+    api.vistaPreviaMovimiento.mockReset().mockResolvedValue({ data: { origen: lado('1'), destino: lado('Manga'), loteDestino: 'A', avisos: [], pasto: null } });
+    api.registrarMovimiento.mockReset();
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    contenedor.remove();
+  });
+  const montar = async (inicial) => {
+    act(() =>
+      root.render(
+        <MemoryRouter initialEntries={[inicial]}>
+          <Routes>
+            <Route path="/pecuaria/mover" element={<MoverPage />} />
+            <Route path="*" element={<Lugar />} />
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => {});
+  };
+  const esperarPrevia = () => act(() => new Promise((r) => setTimeout(r, 450)));
+  const boton = (t) => [...contenedor.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(t));
+  const lugar = () => contenedor.querySelector('[data-testid="lugar"]');
+
+  it('por la Manga: no elige destino, manda porManga y sigue con lo elegido en el "+"', async () => {
+    await montar('/pecuaria/mover?potrero=1&lote=7&manga=1&sigue=salida%3AVENTA&operacion=45');
+    expect(contenedor.querySelector('h1').textContent).toBe('Llevar a la Manga');
+    expect(contenedor.querySelector('[aria-label="Potrero de destino"]')).toBeNull();
+    const caja = contenedor.querySelector('[aria-label="A la Manga"]').textContent;
+    expect(caja).toContain('Van a la Manga de Estancia Ejemplo');
+    expect(caja).toContain('Se suman a la operación #45.');
+    expect(caja).toContain('Después: la salida.');
+    // El pasto del potrero que dejan, sí.
+    expect(contenedor.querySelector('[role="group"][aria-label="Pasto en 1 al salir"]')).not.toBeNull();
+    await act(async () => boton('Todas').click());
+    await esperarPrevia();
+    expect(api.vistaPreviaMovimiento.mock.calls.at(-1)[0]).toEqual({ fecha: expect.any(String), loteOrigenId: 7, cabezas: 100, pesoPromedioKg: null, nota: '', porManga: true, operacionId: 45 });
+
+    api.registrarMovimiento.mockResolvedValue({
+      data: {
+        movimiento: { cabezas: 100, categoriaOrigen: 'Terneros', loteDestinoId: 7, potreroDestinoId: 99, aLaManga: true },
+        operacion: { id: 45, tipo: 'MANGA', estado: 'ABIERTA', cabezasEnManga: 130 },
+      },
+    });
+    await act(async () => boton('Llevar a la Manga').click());
+    await act(async () => {});
+    // Siguió a la venta, desde la Manga.
+    expect(lugar().textContent).toBe('/pecuaria/registrar?efecto=SALE&potrero=99&lote=7&tipo=VENTA');
+    expect(lugar().dataset.aviso).toBe('En la Manga: 100 Terneros (Operación #45). Ahora, la salida.');
+  });
+
+  it('por la Manga sin nada que seguir: a la ficha de la operación', async () => {
+    await montar('/pecuaria/mover?potrero=1&lote=7&manga=1');
+    await act(async () => boton('Todas').click());
+    await esperarPrevia();
+    api.registrarMovimiento.mockResolvedValue({
+      data: { movimiento: { cabezas: 100, categoriaOrigen: 'Terneros', loteDestinoId: 7, potreroDestinoId: 99 }, operacion: { id: 46, tipo: 'MANGA', estado: 'ABIERTA', cabezasEnManga: 100 } },
+    });
+    await act(async () => boton('Llevar a la Manga').click());
+    await act(async () => {});
+    expect(lugar().textContent).toBe('/pecuaria/operaciones/46');
+  });
+
+  it('desde la Manga: se puede apartar ahí mismo; no pide pasto de la Manga', async () => {
+    await montar('/pecuaria/mover?potrero=99&lote=9');
+    expect(contenedor.querySelector('h1').textContent).toBe('Sacar de la Manga');
+    const opciones = [...contenedor.querySelectorAll('[aria-label="Potrero de destino"] option')].map((o) => o.textContent);
+    expect(opciones[1]).toBe('Manga (apartar acá)');
+    const select = contenedor.querySelector('[aria-label="Potrero de destino"]');
+    await act(async () => {
+      select.value = '2';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => {});
+    expect(contenedor.querySelector('[role="group"][aria-label="Pasto en Manga al salir"]')).toBeNull();
+    expect(contenedor.querySelector('[role="group"][aria-label="Pasto en 2 al entrar"]')).not.toBeNull();
   });
 });

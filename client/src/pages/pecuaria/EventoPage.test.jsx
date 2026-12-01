@@ -16,13 +16,15 @@ const api = vi.hoisted(() => ({
   vistaPreviaEventoRegistro: vi.fn(),
   registrarEventoRegistro: vi.fn(),
   getProcesos: vi.fn(),
+  getManga: vi.fn(),
 }));
-const estado = vi.hoisted(() => ({ todas: false }));
+// tipo: el de las estancias (con 'ESTANCIA' tienen Manga); potreros: otra lista.
+const estado = vi.hoisted(() => ({ todas: false, tipo: undefined, potreros: null }));
 vi.mock('../../api/pecuaria', () => api);
 const EG = { id: 1, sigla: 'EG', nombre: 'La Gateada' };
 vi.mock('../../context/EstanciaContext', () => ({
   useEstancia: () => ({
-    campos: [{ id: 1, sigla: 'EG', nombre: 'La Gateada' }, { id: 2, sigla: 'ES', nombre: 'El Silencio' }],
+    campos: [{ id: 1, sigla: 'EG', nombre: 'La Gateada', tipo: estado.tipo }, { id: 2, sigla: 'ES', nombre: 'El Silencio', tipo: estado.tipo }],
     campoId: estado.todas ? null : 1,
     todas: estado.todas,
     campo: estado.todas ? null : { id: 1, sigla: 'EG', nombre: 'La Gateada' },
@@ -43,7 +45,7 @@ const POTREROS = [
   },
   { id: 12, nombre: '12', stock: { lotes: [{ loteId: 121, lote: '12 · Novillos', categoriaId: 3, categoria: 'Novillos', sexo: 'MACHO', cabezas: 50 }] } },
 ];
-vi.mock('../../hooks/usePotreros', () => ({ default: (campoId) => ({ potreros: campoId ? POTREROS : null, errors: [] }) }));
+vi.mock('../../hooks/usePotreros', () => ({ default: (campoId) => ({ potreros: campoId ? (estado.potreros ?? POTREROS) : null, errors: [] }) }));
 
 const { default: EventoPage } = await import('./EventoPage.jsx');
 
@@ -103,6 +105,8 @@ const seguir = () => boton('Seguir') ?? boton('Revisar') ?? boton('Confirmar');
 
 beforeEach(() => {
   estado.todas = false;
+  estado.tipo = undefined;
+  estado.potreros = null;
   almacen.clear();
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation((k) => almacen.get(k) ?? null);
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation((k, v) => almacen.set(k, v));
@@ -130,6 +134,78 @@ afterEach(() => {
   act(() => root.unmount());
   contenedor.remove();
   vi.restoreAllMocks();
+});
+
+describe('por la Manga (operaciones, fase 3)', () => {
+  beforeEach(() => {
+    estado.tipo = 'ESTANCIA';
+    api.getManga.mockResolvedValue({
+      data: {
+        campo: { id: 1, sigla: 'EG', nombre: 'La Gateada' },
+        operaciones: [{ operacion: { id: 45, titulo: 'Vacunación', estado: 'ABIERTA' }, desde: '2026-11-28', cabezas: 30, lotes: [{ categoria: 'Terneros', cabezas: 30 }] }],
+      },
+    });
+  });
+
+  it('en Datos: "¿Por la Manga o derecho?" (arranca en derecho); por la Manga manda porManga y la operación a la que se suma', async () => {
+    await montar('/pecuaria/eventos/nuevo?tipo=24');
+    await click(casilla('10.3 · Terneros'));
+    await click(seguir());
+    const caja = contenedor.querySelector('[data-testid="elegir-manga"]');
+    expect(caja.textContent).toContain('¿Por la Manga o derecho?');
+    const [derecho, manga] = caja.querySelectorAll('button');
+    expect(derecho.getAttribute('aria-pressed')).toBe('true');
+    await click(manga);
+    expect(almacen.get('por-manga')).toBe('manga');
+    const select = contenedor.querySelector('select[aria-label="Operación"]');
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Operación nueva', 'Sumar a la #45 · Vacunación (30 Terneros)']);
+    await act(async () => {
+      select.value = '45';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click(boton('Revisar'));
+    expect(api.vistaPreviaEventoRegistro).toHaveBeenCalledWith(expect.objectContaining({ lineas: [{ loteId: 101 }], porManga: true, operacionId: 45 }));
+
+    api.registrarEventoRegistro.mockResolvedValue({
+      data: { grupoId: 'g1', eventos: [], oracion: 'Anotaste Vacuna aftosa en 1 lote, 80 cabezas', operacion: { id: 45, tipo: 'MANGA', estado: 'ABIERTA', cabezasEnManga: 110 } },
+    });
+    await click(boton('Confirmar'));
+    expect(texto()).toContain('La operación #45 sigue abierta: quedan 110 en la Manga.');
+    await click(boton('Listo'));
+    expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/operaciones/45');
+  });
+
+  it('derecho no manda porManga; la última respuesta se recuerda', async () => {
+    almacen.set('por-manga', 'manga');
+    await montar('/pecuaria/eventos/nuevo?tipo=24');
+    await click(casilla('12 · Novillos'));
+    await click(seguir());
+    const [derecho, manga] = contenedor.querySelector('[data-testid="elegir-manga"]').querySelectorAll('button');
+    expect(manga.getAttribute('aria-pressed')).toBe('true');
+    await click(derecho);
+    await click(boton('Revisar'));
+    expect(api.vistaPreviaEventoRegistro.mock.calls.at(-1)[0]).not.toHaveProperty('porManga');
+  });
+
+  it('lo que ya está en la Manga no pregunta (y la Manga aparece para elegir)', async () => {
+    estado.potreros = [
+      { id: 99, nombre: 'Manga', tipo: 'MANGA', stock: { lotes: [{ loteId: 991, lote: '8.1 · Manga', categoriaId: 1, categoria: 'Terneros', sexo: 'MACHO', cabezas: 30, operacionId: 45 }] } },
+      ...POTREROS,
+    ];
+    await montar('/pecuaria/eventos/nuevo?tipo=24');
+    await click(casilla('8.1 · Manga'));
+    await click(seguir());
+    expect(contenedor.querySelector('[data-testid="elegir-manga"]')).toBeNull();
+  });
+
+  it('sin Manga (un feedlot o una estancia sin tipo) no pregunta', async () => {
+    estado.tipo = 'CONFINAMIENTO';
+    await montar('/pecuaria/eventos/nuevo?tipo=24');
+    await click(casilla('10.3 · Terneros'));
+    await click(seguir());
+    expect(contenedor.querySelector('[data-testid="elegir-manga"]')).toBeNull();
+    expect(api.getManga).not.toHaveBeenCalled();
+  });
 });
 
 describe('el camino de 4 pasos', () => {

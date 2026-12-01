@@ -51,9 +51,15 @@ export const PANEL = [
 // potrero y el lote. Sin `pide`, va directo (la pantalla pregunta lo suyo).
 // `seccion`: 'mover' (arriba; el primero, grande), 'entra' y 'sale' (en dos
 // columnas) y 'otro' (abajo, chico).
+// `manga` (operaciones, fase 3): dónde va la pregunta "¿Por la Manga o
+// derecho?". 'lote': después de elegir el lote (y `sigue` dice qué se hace
+// después, ya en la Manga); 'entrada': antes del potrero (por la Manga no se
+// pide). Sin `manga`, no pregunta (entre campos, múltiple, corrección).
 const entrada = (clave, texto, tipo) => ({
   clave,
   texto,
+  tipo,
+  manga: 'entrada',
   seccion: 'entra',
   icono: 'entrada',
   pide: 'potrero',
@@ -64,6 +70,8 @@ const entrada = (clave, texto, tipo) => ({
 const salida = (clave, texto, tipo) => ({
   clave,
   texto,
+  manga: 'lote',
+  sigue: `salida:${tipo}`,
   seccion: 'sale',
   icono: 'salir',
   tono: 'salida',
@@ -81,6 +89,8 @@ export const REGISTRAR = [
     grande: true,
     icono: 'movimientos',
     pide: 'lote',
+    manga: 'lote',
+    sigue: 'mover',
     pregunta: '¿De qué potrero salen?',
     destino: (potreroId, loteId) => `/pecuaria/mover?potrero=${potreroId}&lote=${loteId}`,
     requiere: 'pecuaria:CREAR',
@@ -91,6 +101,8 @@ export const REGISTRAR = [
     seccion: 'mover',
     icono: 'categoria',
     pide: 'lote',
+    manga: 'lote',
+    sigue: 'categoria',
     pregunta: '¿En qué potrero está el lote?',
     destino: (potreroId, loteId) => `/pecuaria/mover?potrero=${potreroId}&lote=${loteId}&cambio=categoria`,
     requiere: 'pecuaria:CREAR',
@@ -137,6 +149,15 @@ export const REGISTRAR = [
   },
 ];
 
+// La pestaña Procesos del "+" (operaciones, fase 3): empezar uno de los tres
+// procesos, con la modalidad ya elegida en Nuevo proceso.
+export const PROCESOS_NUEVOS = [
+  { clave: 'iatf', texto: 'Inseminación (IATF)', detalle: 'Inseminación a tiempo fijo, por tandas', icono: 'procesos', modalidad: 'IATF', requiere: 'pecuaria:CREAR' },
+  { clave: 'entore', texto: 'Entore', detalle: 'Con toros', icono: 'procesos', modalidad: 'TOROS', requiere: 'pecuaria:CREAR' },
+  { clave: 'te', texto: 'Transferencia de embriones', detalle: 'Embriones en receptoras', icono: 'procesos', modalidad: 'TE', requiere: 'pecuaria:CREAR' },
+];
+export const rutaNuevoProceso = (modalidad) => `/pecuaria/procesos/nuevo?modalidad=${modalidad}`;
+
 // Eventos = anotar: les hiciste algo y siguen donde estaban (pesada,
 // recuento, vacuna...). Desde el 24/11 están en el "+", en la pestaña Eventos
 // (HojaRegistrar); los de un proceso, desde su página.
@@ -172,6 +193,7 @@ export function menuPara(user) {
     panel: PANEL.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.some((i) => !i.pronto)),
     registrar: REGISTRAR.filter(visible),
     eventos: puede(user, EVENTOS.requiere) ? EVENTOS : null,
+    procesos: PROCESOS_NUEVOS.filter(visible),
   };
 }
 

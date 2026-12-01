@@ -21,6 +21,8 @@ export function indexarLotes(potreros = []) {
         sexo: l.sexo ?? null,
         cabezas: l.cabezas,
         pesoPromedioKg: l.pesoPromedioKg ?? null,
+        // En la Manga (operaciones, fase 3): de qué operación es.
+        ...(p.tipo === 'MANGA' && { enManga: true, operacionId: l.operacionId ?? null }),
       })),
   );
 }

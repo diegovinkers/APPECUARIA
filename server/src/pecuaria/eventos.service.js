@@ -33,8 +33,9 @@ import { crearVersion, fotoActual } from './lotes.js';
 import { fechaUY } from './stock.service.js';
 import { lineaDelLote, textoDatos, validarComunes } from './eventos.datos.js';
 import { colgarDeProceso } from './procesos.service.js';
-import { abrirOperacion, actualizarEstado, bloquearOperacion, siguientePaso } from './operaciones.service.js';
-import { esManga, restaurarEnManga } from './manga.js';
+import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, siguientePaso } from './operaciones.service.js';
+import { esManga, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
+import { aplicar, avisoManga, cabezasDeLaOperacion } from './movimientos.service.js';
 import { EN_LA_MANGA } from './operaciones.js';
 
 const NOMBRE_NIVEL = {
@@ -237,7 +238,12 @@ const lineaVista = (r, clave) => ({
 });
 
 export async function vistaPrevia(body) {
+  if (body.porManga) return vistaPreviaPorManga(body);
   const plan = await planificar(prisma, body);
+  return vistaDe(plan);
+}
+
+function vistaDe(plan) {
   return {
     tipo: { id: plan.tipo.id, clave: plan.tipo.clave, nombre: plan.tipo.nombre },
     fecha: plan.dia,
@@ -334,6 +340,7 @@ export async function guardarEventoEnOperaciones(tx, plan, usuarioId) {
 }
 
 export async function registrar(body, usuarioId) {
+  if (body.porManga) return registrarPorManga(body, usuarioId);
   const { plan, grupoId, operaciones } = await prisma.$transaction(
     async (tx) => {
       const plan = await planificar(tx, body);
@@ -341,12 +348,94 @@ export async function registrar(body, usuarioId) {
     },
     { timeout: 60_000, maxWait: 10_000 },
   );
+  return respuesta(plan, grupoId, operaciones);
+}
+
+// --- Por la Manga (diseño 2026-11-30-operaciones §6.2; fase 3) ---
+// Primero los lotes elegidos van enteros a la Manga de su estancia (un paso
+// de una operación por la Manga: nueva, o la abierta que dice operacionId);
+// después se anota el evento ahí (el paso siguiente). Todo en una transacción.
+
+const sinManga = ({ porManga, operacionId, ...resto }) => resto;
+
+// Los lotes que van a la Manga, cada uno con todas sus cabezas (o el error).
+async function lotesALaManga(db, plan) {
+  if (!plan.registros.length) throw badRequest('No hay animales para llevar a la Manga');
+  const campo = await db.campo.findUnique({ where: { id: plan.campoId }, select: { nombre: true, tipo: true } });
+  if (!llevaManga(campo)) throw badRequest(`${campo?.nombre ?? 'Ese campo'} es un feedlot: no tiene Manga`);
+  if (!plan.tipo.niveles.includes('LOTE')) throw badRequest(`${plan.tipo.nombre} no se anota por lote: anotalo derecho`);
+  if (plan.registros.some((r) => r.proceso)) throw badRequest(`Ese ${plan.tipo.nombre.toLowerCase()} es parte de un proceso: anotalo derecho`);
+  if (plan.registros.some((r) => esManga(r.potrero))) throw badRequest('Hay animales que ya están en la Manga: anotalo derecho');
+  return plan.registros.map((r) => ({ id: r.lote.id, nombre: r.lote.nombre, cabezas: r.antes.cabezas, potrero: r.potrero.nombre }));
+}
+
+// El evento, ahora sobre los mismos lotes en la Manga (lote por lote).
+function cuerpoEnLaManga(body, lotes) {
+  const porLote = new Map((body.lineas ?? []).map((l) => [l.loteId, l]));
+  const { nivel, campoId, potreroIds, categoriaId, ...resto } = sinManga(body);
+  return { ...resto, nivel: 'LOTE', lineas: lotes.map((l) => ({ ...porLote.get(l.id), loteId: l.id })) };
+}
+
+const textoALaManga = (lotes) => {
+  const cabezas = lotes.reduce((s, l) => s + l.cabezas, 0);
+  return `Primero van a la Manga ${plural(cabezas, 'cabeza', 'cabezas')} (${plural(lotes.length, 'lote', 'lotes')}, enteros).`;
+};
+
+async function vistaPreviaPorManga(body) {
+  const plan = await planificar(prisma, sinManga(body));
+  const lotes = await lotesALaManga(prisma, plan);
+  const aviso = await avisoManga(plan.campoId, body.operacionId ?? null);
+  const vista = vistaDe(plan);
+  return {
+    ...vista,
+    oracion: `${textoALaManga(lotes)} ${vista.oracion}`,
+    avisos: [...(aviso ? [aviso] : []), ...vista.avisos],
+    manga: { lotes: lotes.length, cabezas: lotes.reduce((s, l) => s + l.cabezas, 0), ...(body.operacionId && { operacionId: body.operacionId }) },
+  };
+}
+
+async function registrarPorManga(body, usuarioId) {
+  const { plan, grupoId, operaciones, lotes } = await prisma.$transaction(
+    async (tx) => {
+      const antes = await planificar(tx, sinManga(body));
+      const lotes = await lotesALaManga(tx, antes);
+      const opciones = { campoId: antes.campoId, fecha: aFecha(antes.dia), usuarioId, operacionId: body.operacionId ?? null, porManga: true, nota: antes.nota };
+      const { operacion } = await enOperacion(tx, opciones, async ({ operacion, paso }) => {
+        const manga = await mangaDe(tx, antes.campoId);
+        for (const l of lotes) {
+          await aplicar(tx, { fecha: antes.dia, loteOrigenId: l.id, cabezas: l.cabezas, destinoPotreroId: manga.id, modo: 'ENTERO' }, usuarioId, {
+            eventoId: operacion.id,
+            paso,
+            porManga: true,
+          });
+        }
+        return { paso: { clase: 'A_MANGA', nombre: 'A la Manga' } };
+      });
+      const plan = await planificar(tx, cuerpoEnLaManga(body, lotes));
+      const r = await guardarEventoEnOperaciones(tx, plan, usuarioId);
+      // La operación con el título y el estado de después del evento (abrió con los movimientos).
+      const despues = r.operaciones.find((o) => o.id === operacion.id);
+      const juntas = [{ ...operacion, ...(despues && { titulo: despues.titulo, estado: despues.estado, cerro: despues.cerro }) }];
+      return { plan, lotes, grupoId: r.grupoId, operaciones: [...juntas, ...r.operaciones.filter((o) => o.id !== operacion.id)] };
+    },
+    { timeout: 60_000, maxWait: 10_000 },
+  );
+  return respuesta(plan, grupoId, operaciones, { aLaManga: lotes.map((l) => ({ lote: l.nombre, potrero: l.potrero, cabezas: l.cabezas })) });
+}
+
+async function respuesta(plan, grupoId, operaciones, extra = {}) {
   const operacion = operaciones[0] ?? null;
   const eventos = await listarEventos(undefined, { grupoId });
   return {
     grupoId,
     eventos,
-    operacion: operacion && { id: operacion.id, tipo: operacion.tipo, titulo: operacion.titulo, estado: operacion.estado },
+    operacion: operacion && {
+      id: operacion.id,
+      tipo: operacion.tipo,
+      titulo: operacion.titulo,
+      estado: operacion.estado,
+      cabezasEnManga: await cabezasDeLaOperacion(operacion),
+    },
     operacionesAuditoria: operaciones,
     oracion: oracion(plan).replace(/^Vas a anotar/, 'Anotaste'),
     auditoria: {
@@ -359,6 +448,7 @@ export async function registrar(body, usuarioId) {
       cabezas: plan.registros.reduce((s, r) => s + r.cabezas, 0),
       cambiaStock: plan.cambios.size > 0,
       ...(operacion && { operacionId: operacion.id }),
+      ...extra,
       lineas: plan.registros.map((r) => ({ lote: r.lote.nombre, potrero: r.potrero.nombre, cabezas: r.cabezas, ...r.datos })),
       ...(plan.nota && { nota: plan.nota }),
     },

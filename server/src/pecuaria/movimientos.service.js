@@ -25,7 +25,7 @@ import { avisosDeMezcla } from './mezcla.js';
 import { anularPastoDeMovimientos, guardarPastoMovimiento, pastoDelMovimiento, textoPastoMovimiento } from './pasto.service.js';
 import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
 import { stockManga } from './manga.service.js';
-import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, revertirOperacionEn, siguientePaso } from './operaciones.service.js';
+import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, lotesEnManga, revertirOperacionEn, siguientePaso } from './operaciones.service.js';
 import { EN_LA_MANGA, nombreViaje, textoAvisoManga } from './operaciones.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -471,15 +471,26 @@ export async function registrar(body, usuarioId) {
     categoriaDestino: plan.categoriaDestino.nombre,
     tipo: plan.madres ? 'DESTETE' : null,
     loteMadres: plan.madres?.nombre ?? null,
+    // Para seguir con el paso siguiente (operaciones, fase 3).
+    loteOrigenId: plan.lote.id,
+    loteDestinoId: plan.loteDestino.id,
+    potreroDestinoId: plan.destino.id,
+    aLaManga: esManga(plan.destino),
   };
   return {
     movimiento,
-    operacion: datosOperacion(operacion),
+    operacion: { ...datosOperacion(operacion), cabezasEnManga: await cabezasDeLaOperacion(operacion) },
     origen: await detallePotrero(plan.origen.id),
     destino: plan.mismoPotrero ? null : await detallePotrero(plan.destino.id),
     auditoria: { ...auditoriaPaso(plan), operacionId: operacion.id, paso: plan.movimiento.paso },
     operacionAuditoria: operacion,
   };
+}
+
+// Cuántas cabezas de la operación quedan en una Manga (0 si es derecha).
+export async function cabezasDeLaOperacion(operacion) {
+  if (!operacion?.porManga) return 0;
+  return (await lotesEnManga(prisma, operacion.id)).reduce((s, l) => s + l.cabezas, 0);
 }
 
 // La clase del paso (operaciones.js), para el título de la operación.

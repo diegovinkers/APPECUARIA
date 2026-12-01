@@ -14,7 +14,7 @@ import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, mangaDe } from './man
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { crearLote, crearVersion, fotoActual, nombreOcupado } from './lotes.js';
-import { aItems, avisoManga, datosOperacion, incluir } from './movimientos.service.js';
+import { aItems, avisoManga, cabezasDeLaOperacion, datosOperacion, incluir } from './movimientos.service.js';
 import { enOperacion } from './operaciones.service.js';
 import { nombreEntrada } from './operaciones.js';
 import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
@@ -382,5 +382,11 @@ export async function registrar(body, usuarioId) {
       paso: numero,
     },
   }));
-  return { movimientos, operacion: datosOperacion(operacion), potrero: await detallePotrero(plan.potrero.id), auditorias, operacionAuditoria: operacion };
+  return {
+    movimientos,
+    operacion: { ...datosOperacion(operacion), cabezasEnManga: await cabezasDeLaOperacion(operacion) },
+    potrero: await detallePotrero(plan.potrero.id),
+    auditorias,
+    operacionAuditoria: operacion,
+  };
 }

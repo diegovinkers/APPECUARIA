@@ -171,14 +171,14 @@ async function conFeedlot(potreros) {
 }
 
 export async function listPotreros(req, res) {
-  const potreros = await lugares.listPotreros(req.params.campoId);
+  const potreros = await lugares.listPotreros(req.params.campoId, { conManga: req.query.conManga === '1' });
   if (!potreros) throw notFound(CAMPO_NO_ENCONTRADO);
   res.json(await conFeedlot(potreros));
 }
 
 // "Todas las estancias": los potreros de todas las del usuario.
 export async function listPotrerosTodas(req, res) {
-  res.json(await conFeedlot(await lugares.listPotrerosTodas(filtroDelGrupo(req))));
+  res.json(await conFeedlot(await lugares.listPotrerosTodas(filtroDelGrupo(req), { conManga: req.query.conManga === '1' })));
 }
 
 export async function createPotrero(req, res) {

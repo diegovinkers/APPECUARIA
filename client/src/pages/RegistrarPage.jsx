@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   getCampos,
   getCategorias,
   getCausas,
+  getManga,
   getPotrero,
   getPotreros,
   getTiposMovimiento,
@@ -11,7 +12,8 @@ import {
   vistaPreviaEntradaSalida,
 } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
-import { ErrorList, buttonClass, inputClass } from '../components/ui';
+import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
+import { esManga, rutaDespues, textoSigueAbierta } from '../components/manga';
 import { formatNumero, formatUsd, opcionPotrero } from '../components/pecuaria';
 import CamposPrecioVenta, { cuerpoVenta } from '../components/PrecioVenta';
 import { EsqueletoFicha } from '../components/Esqueleto';
@@ -32,11 +34,19 @@ const lineaVacia = (categoriaId = '') => ({ categoriaId: String(categoriaId), ca
 // pide lo dice el tipo elegido (Configuración → Tipos de movimiento).
 // Una venta puede llevar el peso de salida y el precio real (USD por kilo o
 // por cabeza): con eso se calcula el valor de la venta.
+// Con ?manga=1&campo= (operaciones, fase 3): una entrada por la Manga. Entran
+// a la Manga de esa estancia, en lotes nuevos; &operacion= suma a una abierta.
+// Una salida desde la Manga (?potrero=<la Manga>) es un paso de la operación del lote.
 export default function RegistrarPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const efecto = params.get('efecto') === 'ENTRA' ? 'ENTRA' : 'SALE';
-  const potreroId = Number(params.get('potrero')) || null;
+  const porManga = params.get('manga') === '1' && efecto === 'ENTRA';
+  const campoManga = Number(params.get('campo')) || null;
+  const operacionId = Number(params.get('operacion')) || null;
+  const [mangaId, setMangaId] = useState(null);
+  const potreroId = Number(params.get('potrero')) || mangaId || null;
   const loteParam = params.get('lote') ?? '';
   const sale = efecto === 'SALE';
 
@@ -77,6 +87,14 @@ export default function RegistrarPage() {
       .catch((error) => setErrors(getErrorMessages(error, 'No se pudieron cargar los catálogos')));
   }, []);
 
+  // Por la Manga: el potrero es la Manga de la estancia.
+  useEffect(() => {
+    if (!porManga || !campoManga) return;
+    getManga(campoManga)
+      .then(({ data }) => setMangaId(data.mangaId))
+      .catch((error) => setErrors(getErrorMessages(error, 'No se pudo cargar la Manga')));
+  }, [porManga, campoManga]);
+
   // El potrero elegido y los demás de su campo.
   useEffect(() => {
     if (!potreroId) return;
@@ -100,7 +118,10 @@ export default function RegistrarPage() {
   const esVenta = tipo?.clave === 'VENTA';
   const causasDelTipo = tipo ? causas.filter((c) => c.tipos.some((t) => t.id === tipo.id)) : [];
   const sexoDe = useMemo(() => new Map(categorias.map((c) => [c.id, c.sexo])), [categorias]);
-  const lotes = potrero?.stock?.lineas ?? [];
+  // Por la Manga, siempre lotes nuevos (no se suman a los de otra operación).
+  const lotes = porManga ? [] : (potrero?.stock?.lineas ?? []);
+  // Una salida desde la Manga: la Manga no está en la lista de potreros.
+  const opcionesPotrero = potrero && !potreros.some((p) => p.id === potrero.id) ? [potrero, ...potreros] : potreros;
   const lote = lotes.find((l) => String(l.loteId) === loteId);
 
   // Al cambiar de entrada a salida (o al revés) se empieza de nuevo.
@@ -156,7 +177,7 @@ export default function RegistrarPage() {
     if (!conAnimales.length) return null;
     return {
       ...comun,
-      potreroId: potrero.id,
+      ...(porManga ? { porManga: true, campoId: potrero.campoId, ...(operacionId && { operacionId }) } : { potreroId: potrero.id }),
       ...(esNacimiento && madresId && { loteMadresId: Number(madresId) }),
       lineas: conAnimales.map((l) => ({
         cabezas: entero(l.cabezas),
@@ -164,7 +185,7 @@ export default function RegistrarPage() {
         ...(l.destino === 'nuevo' ? { nuevoLote: { nombre: l.nombre, categoriaId: Number(l.categoriaId) } } : { loteId: Number(l.destino) }),
       })),
     };
-  }, [tipo, potrero, fecha, nota, causaId, guia, campoOtroId, sale, lote, cabezas, peso, esVenta, precioVenta, precioPor, lineas, esNacimiento, madresId]);
+  }, [tipo, potrero, fecha, nota, causaId, guia, campoOtroId, sale, lote, cabezas, peso, esVenta, precioVenta, precioPor, lineas, esNacimiento, madresId, porManga, operacionId]);
 
   // Vista previa: se pide de nuevo cada vez que cambia el formulario.
   useEffect(() => {
@@ -184,8 +205,10 @@ export default function RegistrarPage() {
     try {
       const { data } = await registrarEntradaSalida(cuerpo);
       const total = data.movimientos.reduce((s, m) => s + m.cabezas, 0);
-      const aviso = `${tipo.nombre} registrada: ${sale ? 'salen' : 'entran'} ${formatNumero(total)} cabezas ${sale ? 'de' : 'a'} ${potrero.nombre}.`;
-      navigate(`/pecuaria/potreros/${potrero.id}`, { state: { aviso } });
+      const hecho = `${tipo.nombre} registrada: ${sale ? 'salen' : 'entran'} ${formatNumero(total)} cabezas ${sale ? 'de' : 'a'} ${potrero.nombre}.`;
+      const aviso = [hecho, textoSigueAbierta(data.operacion)].filter(Boolean).join(' ');
+      // Un paso de una operación por la Manga: a la ficha de la operación.
+      navigate(rutaDespues(data.operacion, `/pecuaria/potreros/${potrero.id}`), { state: { aviso } });
     } catch (error) {
       setErrors(getErrorMessages(error, 'No se pudo registrar'));
       setOcupado(false);
@@ -194,7 +217,7 @@ export default function RegistrarPage() {
 
   const cambiarEfecto = (nuevo) => setParams({ efecto: nuevo, ...(potreroId && { potrero: String(potreroId) }) }, { replace: true });
 
-  if (!potreroId) {
+  if (!potreroId && !porManga) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-6">
         <p className="text-suelo-600">
@@ -214,10 +237,20 @@ export default function RegistrarPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
-      <Link to={`/pecuaria/potreros/${potrero.id}`} className="text-sm text-campo-600 hover:underline">
-        ← {potrero.nombre}
-      </Link>
-      <h1 className="mb-4 mt-2 text-3xl font-bold">{sale ? 'Salida de animales' : 'Entrada de animales'}</h1>
+      {!esManga(potrero) && (
+        <Link to={`/pecuaria/potreros/${potrero.id}`} className="text-sm text-campo-600 hover:underline">
+          ← {potrero.nombre}
+        </Link>
+      )}
+      {location.state?.aviso && (
+        <div className="mt-3">
+          <Notice>{location.state.aviso}</Notice>
+        </div>
+      )}
+      <h1 className="mb-4 mt-2 text-3xl font-bold">
+        {porManga ? 'Entrada por la Manga' : esManga(potrero) ? 'Salida desde la Manga' : sale ? 'Salida de animales' : 'Entrada de animales'}
+      </h1>
+      {!porManga && !esManga(potrero) && (
       <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrada o salida">
         {[
           ['ENTRA', 'Entran animales'],
@@ -234,6 +267,7 @@ export default function RegistrarPage() {
           </button>
         ))}
       </div>
+      )}
       <ErrorList errors={errors} />
 
       <section className="space-y-3 rounded-lg border border-suelo-200 p-4">
@@ -256,6 +290,12 @@ export default function RegistrarPage() {
       {tipo && (
         <section className={seccion}>
           <h2 className="font-semibold">{sale ? '2. De qué lote salen' : '2. A dónde entran'}</h2>
+          {porManga ? (
+            <p className="rounded-md bg-trigo-100 px-3 py-2 text-sm text-suelo-800">
+              A la Manga de {campos.find((c) => c.id === potrero.campoId)?.nombre ?? 'la estancia'}, en lotes nuevos.{' '}
+              {operacionId ? `Se suman a la operación #${operacionId}.` : 'Empieza una operación nueva.'}
+            </p>
+          ) : (
           <label className={etiqueta}>
             Potrero
             <select
@@ -268,7 +308,7 @@ export default function RegistrarPage() {
               }}
               className={`${inputClass} mt-1`}
             >
-              {potreros
+              {opcionesPotrero
                 .filter((p) => !sale || (p.stock?.cabezas ?? 0) > 0 || p.id === potrero.id)
                 .map((p) => (
                   <option key={p.id} value={p.id}>
@@ -277,6 +317,7 @@ export default function RegistrarPage() {
                 ))}
             </select>
           </label>
+          )}
 
           {sale ? (
             <>
@@ -422,6 +463,12 @@ export default function RegistrarPage() {
       )}
 
       {problema && <p className="mt-4 rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-900">{problema}</p>}
+      {/* El aviso de que la Manga ya tiene animales de otra operación (operaciones, fase 3). */}
+      {previa?.avisos?.map((a) => (
+        <div key={a} className="mt-3">
+          <Notice>{a}</Notice>
+        </div>
+      ))}
       {previa && <ComoQueda previa={previa} />}
 
       {tipo && (

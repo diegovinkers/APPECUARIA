@@ -137,3 +137,34 @@ describe('los días de cada lote en el potrero', () => {
     expect(l['Lote A']).toMatchObject({ desde: hace(10), dias: 10 });
   });
 });
+
+// Ficha con una sola tabla (01/12), task 2: las filas juntan versiones y eventos.
+describe('las filas del historial: movimientos y eventos juntos', () => {
+  it('las filas juntan versiones y eventos, del más nuevo al más viejo', async () => {
+    const { agent, cat, tipos, P1, P2, A } = await preparar();
+    await agent.post(`${API}/eventos-registro`).send({ tipoId: tipos.VACUNA_AFTOSA.id, fecha: '2026-11-20', lineas: [{ loteId: A.id }] }).expect(201);
+    // El mismo día, cargado después: sale primero (más nuevo).
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros }, fecha: '2026-11-20' }).expect(201);
+    const { filas } = await historial(agent, P1);
+    expect(filas.map((f) => f.clase)).toEqual(['VERSION', 'EVENTO', 'VERSION']);
+    expect(filas[0]).toMatchObject({ titulo: 'Salieron 5' });
+    expect(filas[1]).toMatchObject({ clase: 'EVENTO', fecha: '2026-11-20', tipo: { clave: 'VACUNA_AFTOSA' }, cabezas: 300 });
+    expect(filas[2]).toMatchObject({ titulo: 'Planilla' });
+  });
+
+  it('una pesada va una sola vez, en su versión', async () => {
+    const { agent, tipos, P1, A } = await preparar();
+    await agent.post(`${API}/eventos-registro`).send({ tipoId: tipos.PESADA.id, lineas: [{ loteId: A.id, pesoPromedioKg: 262 }] }).expect(201);
+    const { filas } = await historial(agent, P1);
+    expect(filas.filter((f) => f.clase === 'EVENTO')).toEqual([]);
+    expect(filas[0]).toMatchObject({ clase: 'VERSION', titulo: 'Pesada' });
+  });
+
+  it('un evento anulado sigue en las filas, marcado', async () => {
+    const { agent, tipos, P1, A } = await preparar();
+    const { body } = await agent.post(`${API}/eventos-registro`).send({ tipoId: tipos.VACUNA_AFTOSA.id, lineas: [{ loteId: A.id }] }).expect(201);
+    await agent.post(`${API}/eventos-registro/grupo/${body.grupoId}/anular`).send({}).expect(200);
+    const evento = (await historial(agent, P1)).filas.find((f) => f.clase === 'EVENTO');
+    expect(evento).toMatchObject({ anulado: true, tipo: { clave: 'VACUNA_AFTOSA' } });
+  });
+});

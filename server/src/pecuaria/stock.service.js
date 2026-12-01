@@ -416,8 +416,17 @@ export async function historialPotrero(id) {
     eventos.push(...deManga);
     eventos.sort((a, b) => (a.fecha === b.fecha ? b.id - a.id : a.fecha < b.fecha ? 1 : -1));
   }
+  const conCambio = filas.map((v, i) => ({ ...v, cambio: variacion(v.carga, filas[i + 1]?.carga) }));
   return {
-    versiones: filas.map((v, i) => ({ ...v, cambio: variacion(v.carga, filas[i + 1]?.carga) })),
+    versiones: conCambio,
+    // Una sola tabla (ficha, 01/12): las versiones y los eventos juntos, del
+    // más nuevo al más viejo (el mismo día, por la hora en que se cargaron).
+    // Un evento que dejó su versión acá (pesada, recuento) ya es la fila de su
+    // versión; los de la Manga no dejaron versión acá, así que van como evento.
+    filas: [
+      ...conCambio.map((v) => ({ clase: 'VERSION', ...v })),
+      ...eventos.filter((e) => !e.cambiaStock || e.enLaManga).map((e) => ({ clase: 'EVENTO', ...e })),
+    ].sort((a, b) => (a.fecha !== b.fecha ? (a.fecha < b.fecha ? 1 : -1) : new Date(b.creadoEn) - new Date(a.creadoEn))),
     usos: usos.map((u) => ({
       uso: u.usoSuelo,
       desde: fechaISO(u.desde),

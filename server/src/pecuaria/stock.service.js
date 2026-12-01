@@ -106,27 +106,66 @@ async function buscarPotrero(id) {
 
 const diasEntre = (desde, hasta) => Math.max(0, Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000));
 
-// Desde cuándo está cada lote en el potrero ('AAAA-MM-DD'): el último
-// movimiento que lo trajo (sin reversiones ni lo revertido); si no hay (llegó
-// con la planilla o una corrección), la primera versión del potrero en la que
-// aparece.
+// Desde cuándo está cada lote en el potrero ('AAAA-MM-DD'): el comienzo de
+// la última racha de versiones del potrero en las que el lote está, sin
+// cortes. Lo que no lo saca del potrero (un cambio de categoría, sumarle
+// animales, una pesada) no corta la racha. Ir a la Manga y volver en la
+// misma operación tampoco (como en descanso(), pasto.js). Salir y volver por
+// otro camino sí: cuenta desde que volvió (revisión de la ficha, 01/12).
 export async function llegadasDeLotes(potreroId, loteIds) {
   const llegadas = new Map();
   if (!loteIds.length) return llegadas;
-  const [movs, lineas] = await Promise.all([
-    prisma.movimiento.findMany({
-      where: { potreroDestinoId: potreroId, loteDestinoId: { in: loteIds }, modo: { not: 'REVERSION' }, revertidoPor: null },
-      select: { loteDestinoId: true, fecha: true },
-      orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
+  const [versiones, porManga] = await Promise.all([
+    prisma.versionStock.findMany({
+      where: { potreroId },
+      orderBy: [{ fecha: 'asc' }, { id: 'asc' }],
+      select: { id: true, fecha: true, lineas: { where: { cabezas: { gt: 0 } }, select: { loteId: true } } },
     }),
-    prisma.versionStockLinea.findMany({
-      where: { loteId: { in: loteIds }, version: { potreroId } },
-      select: { loteId: true, version: { select: { fecha: true } } },
-      orderBy: [{ version: { fecha: 'asc' } }, { id: 'asc' }],
+    // Las idas a la Manga y las vueltas de ella, con su operación.
+    prisma.movimiento.findMany({
+      where: {
+        eventoId: { not: null },
+        modo: { not: 'REVERSION' },
+        revertidoPor: null,
+        OR: [
+          { potreroOrigenId: potreroId, potreroDestino: { tipo: 'MANGA' } },
+          { potreroDestinoId: potreroId, potreroOrigen: { tipo: 'MANGA' } },
+        ],
+      },
+      select: { eventoId: true, potreroOrigenId: true, versionOrigenId: true, versionDestinoId: true },
     }),
   ]);
-  for (const m of movs) if (!llegadas.has(m.loteDestinoId)) llegadas.set(m.loteDestinoId, fechaISO(m.fecha));
-  for (const l of lineas) if (!llegadas.has(l.loteId)) llegadas.set(l.loteId, fechaISO(l.version.fecha));
+  const salioALaManga = new Map(); // versión del potrero → operaciones
+  const volvioDeLaManga = new Map();
+  const anotar = (mapa, version, op) => mapa.set(version, new Set([...(mapa.get(version) ?? []), op]));
+  for (const m of porManga) {
+    if (m.potreroOrigenId === potreroId) anotar(salioALaManga, m.versionOrigenId, m.eventoId);
+    else anotar(volvioDeLaManga, m.versionDestinoId, m.eventoId);
+  }
+  const lotesDe = versiones.map((v) => new Set(v.lineas.map((l) => l.loteId)));
+  for (const loteId of loteIds) {
+    const tiene = (i) => lotesDe[i].has(loteId);
+    let ultima = versiones.length - 1;
+    while (ultima >= 0 && !tiene(ultima)) ultima--;
+    if (ultima < 0) continue;
+    let inicio = ultima;
+    for (let j = ultima - 1; j >= 0; ) {
+      if (tiene(j)) {
+        inicio = j--;
+        continue;
+      }
+      // Un hueco (versiones sin el lote): solo se salta si fue a la Manga y volvió en la misma operación.
+      let g = j;
+      while (g >= 0 && !tiene(g)) g--;
+      if (g < 0) break;
+      const salio = salioALaManga.get(versiones[g + 1].id);
+      const volvio = volvioDeLaManga.get(versiones[inicio].id);
+      if (!salio || !volvio || ![...salio].some((op) => volvio.has(op))) break;
+      inicio = g;
+      j = g - 1;
+    }
+    llegadas.set(loteId, fechaISO(versiones[inicio].fecha));
+  }
   return llegadas;
 }
 

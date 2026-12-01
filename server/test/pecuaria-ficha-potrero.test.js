@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { useTestDatabase } from './helpers.js';
 import { prepararCampo } from './pecuaria-helpers.js';
 import { hoyISO } from '../src/pecuaria/importaciones.service.js';
+import { prisma } from '../src/db.js';
+import { asegurarMangas } from '../src/pecuaria/manga.js';
 
 useTestDatabase();
 
@@ -136,6 +138,21 @@ describe('los días de cada lote en el potrero', () => {
     expect(l['Lote B']).toMatchObject({ desde: hace(1), dias: 1 });
     expect(l['Lote A']).toMatchObject({ desde: hace(10), dias: 10 });
   });
+
+  // Revisión final (01/12): lo que no saca al lote del potrero no reinicia la cuenta.
+  it('un cambio de categoría, sumarle animales o ir y volver de la Manga no reinician los días', async () => {
+    const base = await prepararCampo();
+    const { agent, cat } = base;
+    const { potrero: P1, lote } = await base.potrero('P1', { hectareas: 100, usoNombre: 'Campo natural', fecha: hace(10), lotes: [['Lote A', 'Terneros', 300, 250]] });
+    const { lote: otros } = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras', fecha: hace(20), lotes: [['Lote C', 'Terneros', 40, 240]] });
+    await asegurarMangas(prisma, () => {});
+    const A = lote['Lote A'];
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 300, destinoPotreroId: P1.id, modo: 'CATEGORIA', categoriaId: cat.Novillos, fecha: hace(4) }).expect(201);
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: otros['Lote C'].id, cabezas: 5, destinoPotreroId: P1.id, modo: 'SUMAR', loteDestinoId: A.id, fecha: hace(3) }).expect(201);
+    const { body } = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 305, porManga: true, fecha: hace(2) }).expect(201);
+    await agent.post(`${API}/operaciones/${body.operacion.id}/sacar`).send({ fecha: hace(1), partes: [{ loteId: A.id, cabezas: 305, destinoPotreroId: P1.id }] }).expect(201);
+    expect((await lineas(agent, P1))['Lote A']).toMatchObject({ desde: hace(10), dias: 10 });
+  });
 });
 
 // Ficha con una sola tabla (01/12), task 2: las filas juntan versiones y eventos.
@@ -150,6 +167,22 @@ describe('las filas del historial: movimientos y eventos juntos', () => {
     expect(filas[0]).toMatchObject({ titulo: 'Salieron 5' });
     expect(filas[1]).toMatchObject({ clase: 'EVENTO', fecha: '2026-11-20', tipo: { clave: 'VACUNA_AFTOSA' }, cabezas: 300 });
     expect(filas[2]).toMatchObject({ titulo: 'Planilla' });
+  });
+
+  it('el mismo día, primero el movimiento y después el evento: el evento queda arriba', async () => {
+    const { agent, cat, tipos, P1, P2, A } = await preparar();
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros }, fecha: '2026-11-20' }).expect(201);
+    await agent.post(`${API}/eventos-registro`).send({ tipoId: tipos.VACUNA_AFTOSA.id, fecha: '2026-11-20', lineas: [{ loteId: A.id }] }).expect(201);
+    const { filas } = await historial(agent, P1);
+    expect(filas.map((f) => f.clase)).toEqual(['EVENTO', 'VERSION', 'VERSION']);
+  });
+
+  it('un recuento con diferencia va una sola vez, en su versión', async () => {
+    const { agent, tipos, P1, A } = await preparar();
+    await agent.post(`${API}/eventos-registro`).send({ tipoId: tipos.RECUENTO.id, lineas: [{ loteId: A.id, contadas: 298, motivo: 'faltan 2' }] }).expect(201);
+    const { filas } = await historial(agent, P1);
+    expect(filas.filter((f) => f.clase === 'EVENTO')).toEqual([]);
+    expect(filas[0]).toMatchObject({ clase: 'VERSION', cabezas: 298 });
   });
 
   it('una pesada va una sola vez, en su versión', async () => {

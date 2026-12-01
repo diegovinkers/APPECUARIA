@@ -467,7 +467,7 @@ describe('un solo historial en la ficha del potrero', () => {
   const filasDe = (evento = vacuna()) => [
     { clase: 'VERSION', ...historial.versiones[0] },
     evento,
-    { clase: 'VERSION', ...historial.versiones[1] },
+    { clase: 'VERSION', ...historial.versiones[1], movimiento: 'Salieron 5 Terneros chicos a 44.1' },
     { clase: 'VERSION', ...historial.versiones[2] },
   ];
   let contenedor;
@@ -562,6 +562,50 @@ describe('un solo historial en la ficha del potrero', () => {
     const ev = filas()[1];
     expect(ev.querySelector('[data-testid="titulo-historial"]').className).toContain('line-through');
     expect(ev.textContent).toContain('anulado');
+  });
+
+  // Revisión final (01/12).
+  it('la fila desplegada ocupa las columnas que se ven: 4 en el celular, 6 en la compu', async () => {
+    await montar(conFilas(filasDe()));
+    await act(async () => filas()[0].click());
+    expect(contenedor.querySelector('[data-testid="detalle-historial"] td').getAttribute('colspan')).toBe('4');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    const original = window.matchMedia;
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    try {
+      await montar(conFilas(filasDe()));
+      await act(async () => filas()[0].click());
+      expect(contenedor.querySelector('[data-testid="detalle-historial"] td').getAttribute('colspan')).toBe('6');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it('Ver en Historial: una pesada va a Eventos, un evento de la Manga a la Manga y la planilla no tiene enlace', async () => {
+    const pesada = { clase: 'VERSION', ...historial.versiones[1], titulo: 'Pesada', evento: 'Pesada del lote 8.1: de 250 a 262 kg', movimiento: null };
+    const deManga = vacuna({ id: 10, enLaManga: true, operacionId: 45, potrero: { id: 99, nombre: 'Manga' } });
+    await montar(conFilas([pesada, deManga, { clase: 'VERSION', ...historial.versiones[2] }]));
+    const verEn = () => [...contenedor.querySelectorAll('a')].find((a) => a.textContent === 'Ver en Historial');
+    await act(async () => filas()[0].click());
+    expect(verEn().getAttribute('href')).toBe('/pecuaria/historial?mpotrero=1&periodo=rango&desde=2026-11-19&hasta=2026-11-19&ver=eventos');
+    await act(async () => filas()[0].click());
+    await act(async () => filas()[1].click());
+    expect(verEn().getAttribute('href')).toBe('/pecuaria/historial?mpotrero=99&periodo=rango&desde=2026-11-19&hasta=2026-11-19&ver=eventos');
+    await act(async () => filas()[1].click());
+    await act(async () => filas()[2].click());
+    expect(verEn()).toBeUndefined();
+  });
+
+  it('la vacuna lleva su ícono', async () => {
+    await montar(conFilas(filasDe()));
+    expect(filas()[1].querySelector('svg').getAttribute('data-icono')).toBe('vacuna');
+  });
+
+  it('en el celular, los lotes y los números dejan lugar a la pestañita IA', async () => {
+    await montar(conFilas(filasDe()));
+    expect(contenedor.querySelector('[data-testid="lotes-hoy"] table').parentElement.className).toContain('mr-7');
+    expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('mr-7');
   });
 
   it('sin historial dice que no hay movimientos ni eventos', async () => {

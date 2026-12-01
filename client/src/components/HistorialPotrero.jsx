@@ -51,11 +51,24 @@ const soloCompu = (clave) => (clave === 'kgPvHa' ? SOLO_COMPU : '');
 const ancho = (clave) => (clave === 'cabezas' ? 'w-14' : clave === 'cabHa' ? 'w-[3.25rem]' : 'w-11');
 
 const esEvento = (f) => f.clase === 'EVENTO';
+// El ícono del tipo: los de la hoja de eventos y, si no, vacuna o el genérico.
+const iconoDe = (clave) => ICONO_EVENTO[clave] ?? (clave?.startsWith('VACUNA') ? 'vacuna' : 'eventos');
+// La consulta "md" de la app (index.css): 768 px de ancho y más de 500 de alto.
+const COMPU = '(min-width: 768px) and (min-height: 501px)';
+// La fila desplegada ocupa justo las columnas que se ven: con table-fixed, un
+// colSpan de más arma columnas fantasma en el celular (trampa del Historial).
+const columnasVisibles = () => (typeof window !== 'undefined' && window.matchMedia?.(COMPU).matches ? 6 : 4);
 const claveDe = (f) => `${f.clase}-${f.id}`;
 
-// Al Historial general, en este potrero y ese día (pestaña Eventos si es un evento).
-export const rutaVerEnHistorial = (potreroId, f) =>
-  `/pecuaria/historial?mpotrero=${potreroId}&periodo=rango&desde=${f.fecha}&hasta=${f.fecha}${esEvento(f) ? '&ver=eventos' : ''}`;
+// Al Historial general, ese día. Un evento (o la versión que dejó una pesada o
+// un recuento) va a la pestaña Eventos; un evento de la Manga, filtrado por la
+// Manga. La planilla o una corrección no tienen nada que ver ahí: null.
+export function rutaVerEnHistorial(potreroId, f) {
+  const deEvento = esEvento(f) || Boolean(f.evento);
+  if (!esEvento(f) && !f.movimiento && !f.evento) return null;
+  const potrero = esEvento(f) ? (f.potrero?.id ?? potreroId) : potreroId;
+  return `/pecuaria/historial?mpotrero=${potrero}&periodo=rango&desde=${f.fecha}&hasta=${f.fecha}${deEvento ? '&ver=eventos' : ''}`;
+}
 
 export default function HistorialPotrero({ filas, potreroId, hoy = new Date().toLocaleDateString('sv-SE') }) {
   const [params, setParams] = useSearchParams();
@@ -210,7 +223,7 @@ function FilaEvento({ e, par, hoy, abierta, onTocar }) {
       <td className={`${celda} ${fondo} align-middle`}>
         <div className="flex min-w-0 items-center gap-1.5">
           <Fecha fecha={e.fecha} hoy={hoy} />
-          <Icono nombre={ICONO_EVENTO[e.tipo?.clave] ?? 'eventos'} className="h-4 w-4 shrink-0 text-sky-700" />
+          <Icono nombre={iconoDe(e.tipo?.clave)} className="h-4 w-4 shrink-0 text-sky-700" />
           <span className={`truncate font-semibold text-sky-800 ${e.anulado ? 'line-through' : ''}`} data-testid="titulo-historial">
             {e.tipo?.nombre ?? 'Evento'}
           </span>
@@ -239,9 +252,11 @@ function FilaEvento({ e, par, hoy, abierta, onTocar }) {
 }
 
 function VerEnHistorial({ potreroId, fila }) {
+  const ruta = rutaVerEnHistorial(potreroId, fila);
+  if (!ruta) return null;
   return (
     <p className="mt-2">
-      <Link to={rutaVerEnHistorial(potreroId, fila)} className="text-sm font-medium text-campo-700 hover:underline">
+      <Link to={ruta} className="text-sm font-medium text-campo-700 hover:underline">
         Ver en Historial
       </Link>
     </p>
@@ -252,7 +267,7 @@ function VerEnHistorial({ potreroId, fila }) {
 function Detalle({ v, potreroId }) {
   return (
     <tr data-testid="detalle-historial">
-      <td colSpan={6} className="border-b border-suelo-200 bg-campo-50 px-3 py-2 text-sm">
+      <td colSpan={columnasVisibles()} className="border-b border-suelo-200 bg-campo-50 px-3 py-2 text-sm">
         {(v.movimiento || v.evento) && <p className="text-suelo-800">{v.movimiento ?? v.evento}</p>}
         {v.enLaManga?.length > 0 && (
           // Lo que se les hizo en la Manga al ir o al volver (Diego, 01/12).
@@ -290,7 +305,7 @@ function Detalle({ v, potreroId }) {
 function DetalleEvento({ e, potreroId }) {
   return (
     <tr data-testid="detalle-historial">
-      <td colSpan={6} className="border-b border-suelo-200 bg-campo-50 px-3 py-2 text-sm">
+      <td colSpan={columnasVisibles()} className="border-b border-suelo-200 bg-campo-50 px-3 py-2 text-sm">
         <p className="text-suelo-800">
           {e.tipo?.nombre ?? 'Evento'}: {formatNumero(e.cabezas)} {e.categoria ?? 'cab'}
           {e.lote && (

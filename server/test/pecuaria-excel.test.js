@@ -50,10 +50,14 @@ describe('Descargar Excel de la ficha del potrero', () => {
     expect(valores(historial, 1)).toEqual(['Fecha', 'Qué pasó', 'Detalle', 'Cabezas', 'Variación', 'Peso prom.', 'kg/ha', 'cab/ha']);
     // Una fila por fila del historial: la salida, la vacuna y la planilla.
     expect(historial.rowCount).toBe(4);
-    expect(valores(historial, 2).slice(0, 2)).toEqual(['20/11/2026', 'Salieron 5']);
+    // La fecha es una fecha de Excel (se ordena y se filtra), con formato dd/mm/aaaa.
+    expect(historial.getRow(2).getCell(1).value).toEqual(new Date(Date.UTC(2026, 10, 20)));
+    expect(historial.getRow(2).getCell(1).numFmt).toBe('dd/mm/yyyy');
+    expect(valores(historial, 2)[1]).toBe('Salieron 5');
     expect(valores(historial, 2)[3]).toBe(295); // número, no texto
-    expect(valores(historial, 3).slice(0, 2)).toEqual(['20/11/2026', 'Vacuna aftosa']);
-    expect(valores(historial, 3).slice(5)).toEqual(['—', '—', '—']);
+    expect(valores(historial, 3)[1]).toBe('Vacuna aftosa');
+    // Un evento no cambia los números del potrero: celdas vacías (no texto), así se pueden sumar.
+    for (const c of [4, 5, 6, 7, 8]) expect(historial.getRow(3).getCell(c).value).toBeNull();
     const lotes = libro.getWorksheet('Lotes hoy');
     expect(valores(lotes, 1)).toEqual(['Lote', 'Categoría', 'Cabezas', 'Peso prom.', 'Días']);
     expect(valores(lotes, 2).slice(0, 4)).toEqual(['Lote A', 'Terneros', 295, 250]);

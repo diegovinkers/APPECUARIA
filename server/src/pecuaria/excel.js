@@ -3,9 +3,14 @@
 import ExcelJS from 'exceljs';
 
 const VER = new Set(['todo', 'movimientos', 'eventos']);
-const fechaUY = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
-const nada = '—';
-const num = (n) => (n == null ? '' : Number(n));
+// Fechas como fecha de Excel (se ordenan y se filtran), con formato dd/mm/aaaa.
+const fecha = (iso) => {
+  if (!iso) return null;
+  const [a, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d));
+};
+// Sin dato: celda vacía (no texto), así las columnas se pueden sumar.
+const num = (n) => (n == null ? null : Number(n));
 
 // Una hoja con títulos en negrita, la fila 1 fija y el ancho de cada columna.
 function hoja(libro, nombre, columnas) {
@@ -16,7 +21,7 @@ function hoja(libro, nombre, columnas) {
 }
 
 function filaVersion(v) {
-  return [fechaUY(v.fecha), v.titulo ?? '', v.detalle ?? '', num(v.cabezas), num(v.cambio?.cabezas), num(v.carga?.pesoPromedio), num(v.carga?.kgPvHa), num(v.carga?.cabHa)];
+  return [fecha(v.fecha), v.titulo ?? '', v.detalle ?? '', num(v.cabezas), num(v.cambio?.cabezas), num(v.carga?.pesoPromedio), num(v.carga?.kgPvHa), num(v.carga?.cabHa)];
 }
 
 function filaEvento(e) {
@@ -28,8 +33,8 @@ function filaEvento(e) {
   ]
     .filter(Boolean)
     .join(' · ');
-  // Un evento no cambia los números del potrero: van "—".
-  return [fechaUY(e.fecha), `${e.tipo?.nombre ?? 'Evento'}${e.anulado ? ' (anulado)' : ''}`, detalle, nada, nada, nada, nada, nada];
+  // Un evento no cambia los números del potrero: celdas vacías.
+  return [fecha(e.fecha), `${e.tipo?.nombre ?? 'Evento'}${e.anulado ? ' (anulado)' : ''}`, detalle, null, null, null, null, null];
 }
 
 // potrero: el de detallePotrero (con stock.lineas y sus días); historial: el de
@@ -49,6 +54,7 @@ export async function libroFichaPotrero({ potrero, historial, ver }) {
     ['kg/ha', 9],
     ['cab/ha', 9],
   ]);
+  h.getColumn(1).numFmt = 'dd/mm/yyyy';
   for (const f of historial.filas ?? []) {
     if (filtro === 'movimientos' && f.clase !== 'VERSION') continue;
     if (filtro === 'eventos' && f.clase !== 'EVENTO') continue;

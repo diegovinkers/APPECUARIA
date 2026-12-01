@@ -94,7 +94,7 @@ const seccion = (clave) => contenedor.querySelector(`[data-testid="seccion-${cla
 const abrir = (...claves) => claves.forEach((c) => act(() => seccion(c).querySelector('h2 button').click()));
 
 describe('la página Procesos', () => {
-  it('sin título a la vista; abajo (después del tablero) Tablero / Todos y "+ Nuevo" (24/11)', async () => {
+  it('sin título a la vista; abajo (después del tablero) Tablero / Todos, sin "+ Nuevo" (se empieza desde el "+", 01/12)', async () => {
     await montar();
     // El título queda solo para los lectores de pantalla; la estancia ya está arriba.
     expect(contenedor.querySelector('h1').className).toMatch(/sr-only/);
@@ -103,7 +103,7 @@ describe('la página Procesos', () => {
     const tablero = contenedor.querySelector('[data-testid="tablero"]');
     expect(tablero.compareDocumentPosition(barra) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...barra.querySelectorAll('nav[aria-label="Vista"] button')].map((b) => b.textContent)).toEqual(['Tablero', 'Todos']);
-    expect(barra.querySelector('a[href="/pecuaria/procesos/nuevo"]')).not.toBeNull();
+    expect(barra.querySelector('a[href="/pecuaria/procesos/nuevo"]')).toBeNull();
     expect(api.getProcesos).toHaveBeenCalledWith(1, { estado: 'ABIERTO' });
     expect(lista()).toBeUndefined();
   });

@@ -114,11 +114,11 @@ afterEach(() => {
 });
 
 describe('Marco: barras y panel', () => {
-  it('la barra de abajo: Resumen · Potreros · + · Historial · Procesos (Procesos va donde estaba Eventos)', () => {
+  it('la barra de abajo: Resumen · Potreros · + · Historial · Operaciones (Operaciones va donde estaba Procesos, 01/12)', () => {
     montar();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
     const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
-    expect(partes).toEqual(['Resumen', 'Potreros', 'Registrar', 'Historial', 'Procesos']);
+    expect(partes).toEqual(['Resumen', 'Potreros', 'Registrar', 'Historial', 'Operaciones']);
   });
 
   it('el superadmin ve Usuarios en el menú; el capataz no', () => {
@@ -142,7 +142,7 @@ describe('Marco: barras y panel', () => {
     montar();
     expect(boton('Registrar')).toBeUndefined();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
-    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Resumen', 'Potreros', 'Historial', 'Procesos', 'Menú']);
+    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Resumen', 'Potreros', 'Historial', 'Operaciones', 'Menú']);
   });
 
   it('con una sola estancia, la muestra fija (sin selector)', () => {
@@ -719,10 +719,10 @@ describe('Marco: el "+" también anota eventos (24/11)', () => {
 });
 
 describe('Marco: Procesos en lugar de Eventos (23/11)', () => {
-  it('Procesos lleva a su página', () => {
+  it('Operaciones lleva a su página (Procesos es su pestaña)', () => {
     montar();
-    const link = [...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].find((a) => a.textContent.trim() === 'Procesos');
-    expect(link.getAttribute('href')).toBe('/pecuaria/procesos');
+    const link = [...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].find((a) => a.textContent.trim() === 'Operaciones');
+    expect(link.getAttribute('href')).toBe('/pecuaria/operaciones');
   });
 
   it('ya no hay botón Eventos en las barras (está adentro del "+")', () => {

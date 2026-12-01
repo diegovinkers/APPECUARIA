@@ -17,7 +17,7 @@
 > - Una sesión guiada para lo que es de sus cuentas.
 > - INAC: con un correo genérico de SAPSA.
 >
-> **Historial:** un traslado entre campos va en una sola fila (los pasos por la Manga, en el detalle).
+> ~~**Historial:** un traslado entre campos va en una sola fila (los pasos por la Manga, en el detalle).~~ (fase 4, 01/12)
 
 ## 1. Urgente: seguridad y datos
 
@@ -59,7 +59,7 @@
 ## 5. Funcionalidades que siguen
 
 - [ ] **Asistente (bot que entiende lo que le pedís):** ~~fase 1, solo preguntas~~ (27/11) y ~~fase 2, acciones con Confirmar~~ (publicada el 28/11, `7b2e339`; Diego confirmó que anda). Fase 3: procesos, foto del bastón, WhatsApp. Después: probar las mismas preguntas con Sonnet 5.5 para comparar (`docs/superpowers/specs/2026-11-27-asistente-design.md`).
-- [ ] **La Manga: área común de cada estancia (pedido de Diego, 30/11; sin diseñar). Nombre decidido por Diego: "Manga"** (en la app, "corral" es el feedlot). Es un lugar de cada estancia, fuera de los potreros numerados, por donde pasan los animales. Ahí llegan cuando entran al campo (o vienen de otro campo), y ahí se juntan los del campo antes de un movimiento, un evento o un proceso: primero se los lleva al área y después se hace la tarea. Va a cambiar muchos tests de movimientos y eventos (por eso se postergaron las pruebas de la lluvia). **Se amplió a "Operaciones"** (todo es una operación; una Manga por estancia; aviso sin bloquear; el botón Procesos pasa a "Operaciones"). Encargo completo con las preguntas abiertas: `docs/superpowers/prompts/2026-11-30-operaciones-y-manga.md`. **Diseño aprobado** (`docs/superpowers/specs/2026-11-30-operaciones-design.md`). **Fase 1 (la Manga y el modelo) hecha y publicada el 30/11. Fase 2 (operaciones en el servidor) hecha el 30/11 y fase 3 (el "+") el 01/12**, commiteadas sin publicar, esperando el OK; siguen las fases 4 a 6. Para la fase 4: un entre campos ahora se ve en 3 filas en Historial y el total "cabezas movidas" cuenta cada paso.
+- [ ] **La Manga: área común de cada estancia (pedido de Diego, 30/11; sin diseñar). Nombre decidido por Diego: "Manga"** (en la app, "corral" es el feedlot). Es un lugar de cada estancia, fuera de los potreros numerados, por donde pasan los animales. Ahí llegan cuando entran al campo (o vienen de otro campo), y ahí se juntan los del campo antes de un movimiento, un evento o un proceso: primero se los lleva al área y después se hace la tarea. Va a cambiar muchos tests de movimientos y eventos (por eso se postergaron las pruebas de la lluvia). **Se amplió a "Operaciones"** (todo es una operación; una Manga por estancia; aviso sin bloquear; el botón Procesos pasa a "Operaciones"). Encargo completo con las preguntas abiertas: `docs/superpowers/prompts/2026-11-30-operaciones-y-manga.md`. **Diseño aprobado** (`docs/superpowers/specs/2026-11-30-operaciones-design.md`). **Fase 1 (la Manga y el modelo) hecha y publicada el 30/11. Fase 2 (operaciones en el servidor) hecha el 30/11, fase 3 (el "+") y fase 4 (la página Operaciones) el 01/12**, commiteadas sin publicar, esperando el OK; siguen las fases 5 y 6.
 - [ ] **Tandas de parición** (cabeza / cuerpo / cola), cuando Diego conteste las preguntas.
 - [ ] **Pasto, pasos 2 y 3:** rendimiento por potrero y datos de afuera (`docs/superpowers/plans/2026-11-26-pasto.md`). La lluvia anotada a mano ya está (30/11, `docs/superpowers/plans/2026-11-30-lluvia.md`); faltan el estimado del clima (solo para comparar), el CONEAT y lo satelital.
 - [ ] **Feedlot, fases 2 a 5** (`docs/FEEDLOT.md`).

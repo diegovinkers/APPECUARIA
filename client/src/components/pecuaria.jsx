@@ -74,6 +74,7 @@ const COLOR_GRUPO = {
   CN: 'bg-lime-500/15 text-lime-800',
   VERDEO: 'bg-emerald-500/15 text-emerald-800',
   CORRAL: 'bg-amber-500/15 text-amber-800',
+  MANGA: 'bg-trigo-100 text-trigo-600',
   OTRO: 'bg-suelo-200 text-suelo-700',
 };
 

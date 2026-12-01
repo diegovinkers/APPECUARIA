@@ -30,7 +30,10 @@ function entreCampos(m) {
 function Extras({ m }) {
   const deOtroCampo = m.campoOtro && m.potreroOrigen && m.potreroDestino;
   const partes = [
-    m.evento && `Parte de un ${NOMBRE_EVENTO[m.evento.tipo] ?? 'evento'} (#${m.evento.id}): se revierte entero, desde Movimientos`,
+    // Operaciones (fase 4): "Parte de la Operación #45 · Vacunación".
+    m.operacion && m.operacion.tipo !== 'SIMPLE'
+      ? `Parte de la operación #${m.operacion.id}${m.operacion.titulo ? ` · ${m.operacion.titulo}` : ''}`
+      : m.evento && `Parte de un ${NOMBRE_EVENTO[m.evento.tipo] ?? 'evento'} (#${m.evento.id}): se revierte entero, desde Movimientos`,
     m.causa && `Causa: ${m.causa.codigo} · ${m.causa.nombre}`,
     m.guia && `Guía ${m.guia}`,
     textoVenta(m) && `Venta: ${textoVenta(m)}`,

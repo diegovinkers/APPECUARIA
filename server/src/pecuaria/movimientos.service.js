@@ -542,6 +542,8 @@ export async function destinosEntreCampos(origenCampoId, filtro) {
       id: true,
       sigla: true,
       nombre: true,
+      // Con Manga (estancia o granja) se puede dejar ahí, sin potrero de destino.
+      tipo: true,
       potreros: { where: { activo: true, tipo: { not: 'MANGA' } }, select: { id: true, nombre: true }, orderBy: [{ orden: 'asc' }, { nombre: 'asc' }] },
     },
     orderBy: [{ orden: 'asc' }, { sigla: 'asc' }],
@@ -1001,7 +1003,10 @@ export async function aItems(db, movimientos) {
     puedeRevertir: suelto(m) && sePuedeRevertir(m, ultimas),
     // Solo los que se agrupan en Historial (múltiple, entre campos, proceso y
     // sus reversiones); un movimiento derecho o por la Manga va como suelto.
-    evento: m.evento && seAgrupa(m.evento) ? { id: m.evento.id, tipo: m.evento.tipo, nota: m.evento.nota, revierteA: m.evento.revierteAId, ...eventos.get(m.evento.id) } : null,
+    evento:
+      m.evento && seAgrupa(m.evento)
+        ? { id: m.evento.id, tipo: m.evento.tipo, nota: m.evento.nota, revierteA: m.evento.revierteAId, revierteATipo: m.evento.revierteA?.tipo ?? null, ...eventos.get(m.evento.id) }
+        : null,
     operacion: m.evento ? { id: m.evento.id, tipo: m.evento.tipo, titulo: m.evento.titulo, estado: m.evento.estado, porManga: m.evento.porManga } : null,
   }));
 }
@@ -1041,12 +1046,16 @@ async function listarDonde(campos, { ver = 'movimientos', ...filtros } = {}) {
   // (dentro del campo), las que entraron y las que salieron.
   const vigentes = movimientos.filter((m) => m.modo !== 'REVERSION' && !m.revertido);
   const suma = (filtro) => vigentes.filter(filtro).reduce((s, m) => s + m.cabezas, 0);
+  // Las mismas cabezas no se cuentan dos veces al pasar por la Manga
+  // (operaciones, fase 4): en un entre campos cuenta solo el viaje; en lo
+  // demás, no cuenta el paso que entra a la Manga (cuenta el que sale).
+  const cuentaMovida = (m) => (m.operacion?.tipo === 'ENTRE_CAMPOS' ? m.tipo?.clave === 'ENTRE_CAMPOS' : m.potreroDestino?.tipo !== 'MANGA');
   return {
     movimientos,
     eventos,
     resumen: {
       movimientos: movimientos.length,
-      cabezas: suma((m) => m.modo !== 'ENTRADA' && m.modo !== 'SALIDA'),
+      cabezas: suma((m) => m.modo !== 'ENTRADA' && m.modo !== 'SALIDA' && cuentaMovida(m)),
       entradas: suma((m) => m.modo === 'ENTRADA'),
       salidas: suma((m) => m.modo === 'SALIDA'),
       // Los eventos sin anular (uno por lote).

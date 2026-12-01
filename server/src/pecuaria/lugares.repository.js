@@ -207,7 +207,8 @@ async function listarPotreros(where, { conManga = false } = {}) {
       usoActual: uso ? { ...uso.usoSuelo, desde: uso.desde.toISOString().slice(0, 10) } : null,
       stock: version ? { fecha: version.fecha.toISOString().slice(0, 10), ...calcularPotrero({ ...potrero, lineas }, kgPorUg), lotes } : null,
       llevaPasto: llevaPasto(row),
-      ...pastos.get(row.id),
+      // La Manga no lleva pasto ni cuenta descanso.
+      ...(esManga(row) ? { pasto: null, descanso: null } : pastos.get(row.id)),
     };
   });
   // La Manga, solo con animales.

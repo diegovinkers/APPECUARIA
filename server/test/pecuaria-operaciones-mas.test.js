@@ -144,3 +144,41 @@ describe('un evento por la Manga', () => {
     expect(fl.body.errors[0]).toBe('Feedlot Ejemplo es un feedlot: no tiene Manga');
   });
 });
+
+// Operaciones, fase 4: lo que cambió en el servidor para las pantallas.
+describe('Historial y entre campos (fase 4)', () => {
+  it('las cabezas movidas no cuentan dos veces el paso por la Manga', async () => {
+    const { agent, campo, A, P12 } = await prepararOperaciones();
+    const { body: ida } = await mover(agent, { loteOrigenId: A.id, cabezas: 120, porManga: true });
+    await mover(agent, { loteOrigenId: A.id, cabezas: 120, destinoPotreroId: P12.id, modo: 'ENTERO', operacionId: ida.operacion.id });
+    const { body } = await agent.get(`${API}/campos/${campo.id}/movimientos`).expect(200);
+    expect(body.movimientos).toHaveLength(2);
+    expect(body.resumen.cabezas).toBe(120);
+  });
+
+  it('un entre campos cuenta solo el viaje; el evento dice qué revierte una reversión', async () => {
+    const { agent, campo, otro, A, P4 } = await prepararOperaciones();
+    const { body: viaje } = await agent.post(`${API}/movimientos/entre-campos`).send({ loteOrigenId: A.id, cabezas: 120, destinoPotreroId: P4.id, modo: 'ENTERO' }).expect(201);
+    const { body } = await agent.get(`${API}/movimientos?grupo=estancias`).expect(200);
+    expect(body.movimientos).toHaveLength(3);
+    expect(body.resumen.cabezas).toBe(120);
+    await agent.post(`${API}/operaciones/${viaje.operacion.id}/revertir`).expect(201);
+    const { body: despues } = await agent.get(`${API}/campos/${campo.id}/movimientos`).expect(200);
+    const reversion = despues.movimientos.find((m) => m.modo === 'REVERSION');
+    expect(reversion.evento).toMatchObject({ tipo: 'REVERSION', revierteATipo: 'ENTRE_CAMPOS' });
+    void otro;
+  });
+
+  it('los destinos de entre campos dicen el tipo de cada campo (con Manga o feedlot)', async () => {
+    const { agent, campo } = await prepararOperaciones();
+    const { body } = await agent.get(`${API}/movimientos/entre-campos/destinos?origen=${campo.id}`).expect(200);
+    expect(body.map((c) => [c.sigla, c.tipo])).toEqual([['OT', 'ESTANCIA']]);
+  });
+
+  it('en la lista, la Manga no lleva pasto ni descanso', async () => {
+    const { agent, campo, A } = await prepararOperaciones();
+    await mover(agent, { loteOrigenId: A.id, cabezas: 30, porManga: true });
+    const [manga] = (await agent.get(`${API}/campos/${campo.id}/potreros?conManga=1`).expect(200)).body;
+    expect(manga).toMatchObject({ tipo: 'MANGA', pasto: null, descanso: null });
+  });
+});

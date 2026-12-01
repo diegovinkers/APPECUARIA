@@ -14,9 +14,9 @@ export const PRINCIPAL = [
   { clave: 'potreros', texto: 'Potreros', ruta: '/pecuaria/potreros', icono: 'potreros', requiere: 'pecuaria:VER' },
   // Registro (20/11): pestañas Movimientos y Eventos (pages/pecuaria/RegistroPage.jsx).
   { clave: 'registro', texto: 'Historial', ruta: '/pecuaria/historial', icono: 'registro', requiere: 'pecuaria:VER' },
-  // Procesos (23/11): página propia, en el lugar donde estaba "Eventos" en la
-  // barra de abajo. Eventos pasó adentro de Registro y a las fichas.
-  { clave: 'procesos', texto: 'Procesos', ruta: '/pecuaria/procesos', icono: 'procesos', requiere: 'pecuaria:VER' },
+  // Operaciones (01/12, operaciones fase 4): en el lugar de Procesos, que pasó
+  // a ser su pestaña (/pecuaria/procesos redirige).
+  { clave: 'operaciones', texto: 'Operaciones', ruta: '/pecuaria/operaciones', icono: 'procesos', requiere: 'pecuaria:VER' },
 ];
 
 // Panel izquierdo, por grupos. Un grupo sin ítems visibles no se muestra.

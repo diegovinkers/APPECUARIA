@@ -81,6 +81,10 @@ export const getManga = (campoId) => api.get(`/pecuaria/campos/${campoId}/manga`
 export const getMangas = (grupo = 'estancias') => api.get('/pecuaria/manga', { params: { grupo } });
 export const getOperaciones = (filtros = {}, grupo = 'estancias') => api.get('/pecuaria/operaciones', { params: { ...filtros, grupo } });
 export const getOperacion = (id) => api.get(`/pecuaria/operaciones/${id}`);
+// Lo que queda en la Manga: { loteId, como: 'VOLVER' | 'NO_ESTA' | 'MURIO', cabezas, causaId?, motivo? }.
+export const salidaRapida = (id, datos) => api.post(`/pecuaria/operaciones/${id}/salidas-rapidas`, datos);
+export const revertirOperacion = (id) => api.post(`/pecuaria/operaciones/${id}/revertir`);
+export const anularUltimoPaso = (id) => api.post(`/pecuaria/operaciones/${id}/anular-ultimo`);
 
 // Eventos (pesada, recuento, vacuna...): no mueven animales. Se anotan lote por
 // lote (con atajos: la estancia, un potrero, una categoría). En la lista de

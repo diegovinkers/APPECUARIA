@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: estado.user }) }));
 vi.mock('../api/pecuaria', () => api);
 
-const { default: MovimientosLista, armarFilas, ordenarFilas, tiposDe } = await import('./MovimientosLista.jsx');
+const { default: MovimientosLista, armarFilas, operacionDeFila, ordenarFilas, tiposDe } = await import('./MovimientosLista.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -146,6 +146,50 @@ describe('armarFilas', () => {
     expect([multiple.origenCorto, multiple.destinoCorto]).toEqual(['10.3, 2', '2, 3']);
     expect([entre.origenCorto, entre.destinoCorto]).toEqual(['10.3', '→ La Seda · Feedlot']);
     expect([suelto.origenCorto, suelto.destinoCorto]).toEqual(['2', '—']);
+  });
+});
+
+describe('un traslado entre campos por las dos Mangas (operaciones, fase 4)', () => {
+  // 10.3 → Manga EG → Manga ELS → 4: tres pasos de una operación ENTRE_CAMPOS.
+  const OP = { id: 50, tipo: 'ENTRE_CAMPOS', titulo: 'Entre campos · EG → ELS', estado: 'CERRADA', porManga: true };
+  const ENTRE3 = { id: 50, tipo: 'ENTRE_CAMPOS', nota: null, pasos: 3, revertido: false, puedeRevertir: true };
+  const manga = (id, campoId) => ({ ...p(id, 'Manga', campoId), tipo: 'MANGA' });
+  const paso = (id, origen, destino, extra = {}) => ({
+    ...base,
+    id,
+    fecha: '2026-11-20',
+    modo: 'ENTERO',
+    cabezas: 40,
+    categoriaOrigen: 'Novillos',
+    categoriaDestino: 'Novillos',
+    potreroOrigen: origen,
+    loteOrigen: lote(5, 'A'),
+    potreroDestino: destino,
+    loteDestino: lote(5, 'A'),
+    evento: ENTRE3,
+    operacion: OP,
+    puedeRevertir: false,
+    ...extra,
+  });
+  const MOVS = [
+    paso(63, manga(98, 2), p(4, '4', 2)),
+    paso(62, manga(99, 1), manga(98, 2), { tipo: { clave: 'ENTRE_CAMPOS', nombre: 'Movimiento entre campos' }, campoOtro: LS, guia: 'G-9' }),
+    paso(61, p(1, '10.3'), manga(99, 1)),
+  ];
+
+  it('una sola fila: de donde salieron a donde llegaron, con las cabezas del viaje (no la suma)', () => {
+    const [fila] = armarFilas(MOVS, null);
+    expect(fila).toMatchObject({ clave: 'e50', tipo: 'Entre campos', cabezas: 40, guia: 'G-9' });
+    expect([fila.origenCorto, fila.destinoCorto]).toEqual(['EG 10.3', 'ELS 4']);
+    expect(fila.pasos.map((m) => m.id)).toEqual([61, 62, 63]);
+  });
+
+  it('el detalle dice de qué operación es (con el link)', () => {
+    const [fila] = armarFilas(MOVS, null);
+    expect(operacionDeFila(fila)).toEqual(OP);
+    // Un movimiento derecho (operación SIMPLE) no lo dice.
+    const [suelto] = armarFilas([{ ...MOVIMIENTOS[3], operacion: { id: 3, tipo: 'SIMPLE' } }], EG.id);
+    expect(operacionDeFila(suelto)).toBeNull();
   });
 });
 

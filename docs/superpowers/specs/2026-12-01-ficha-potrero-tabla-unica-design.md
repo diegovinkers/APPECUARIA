@@ -43,6 +43,7 @@ Fecha  Qué pasó              Cab.     Peso  cab/ha
 - Pasto, lluvias y cambios de uso como filas de la tabla (opción descartada: llenan de renglones; Diego eligió la recomendación).
 - El Excel de la tabla de Potreros y del Historial general (es el pendiente "Descargar Excel"; acá solo el de la ficha, pero hecho de forma que después sirva para los otros).
 - Cambios en el Historial general, salvo abrirlo filtrado desde la ficha.
+- **Para después (Diego, 01/12):** la cronología de los usos de suelo como tabla (Desde | Hasta | Uso | Días; tarjeta de Trello) y el área utilizable de cada período de uso (hoy la base guarda solo la de hoy: haría falta guardarla en `potrero_uso`). Los Usos de suelo siguen como hoy, plegados.
 
 ## Enfoques considerados
 

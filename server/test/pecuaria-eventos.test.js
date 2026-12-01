@@ -38,11 +38,11 @@ describe('mover entre campos', () => {
     expect(await lineas(agent, O1)).toEqual([['A', 'Terneros', 100]]);
     expect((await prisma.lote.findUnique({ where: { id: A.id } })).campoId).toBe(otra.id);
 
-    const [enOrigen] = await lista(agent, campo);
-    const [enDestino] = await lista(agent, otra);
+    // Por las dos Mangas (operaciones, fase 2): potrero → Manga EJ → Manga OT → O1.
+    const enOrigen = (await lista(agent, campo)).find((m) => m.tipo.clave === 'ENTRE_CAMPOS');
+    const enDestino = (await lista(agent, otra)).find((m) => m.tipo.clave === 'ENTRE_CAMPOS');
     expect(enOrigen.id).toBe(enDestino.id);
-    expect(enOrigen).toMatchObject({ guia: 'G-123', campoOtro: { sigla: 'OT' }, evento: { tipo: 'ENTRE_CAMPOS', pasos: 1, puedeRevertir: true } });
-    expect(enOrigen.tipo.clave).toBe('ENTRE_CAMPOS');
+    expect(enOrigen).toMatchObject({ guia: 'G-123', campoOtro: { sigla: 'OT' }, evento: { tipo: 'ENTRE_CAMPOS', pasos: 3, puedeRevertir: true } });
     const [a] = await auditoria('MOVIMIENTO_ENTRE_CAMPOS');
     expect(a.detalle).toMatchObject({ campoDestino: 'OT', guia: 'G-123', cabezas: 100 });
   });
@@ -88,14 +88,14 @@ describe('mover entre campos', () => {
       .send({ loteOrigenId: A.id, cabezas: 100, destinoPotreroId: O1.id, modo: 'ENTERO' })
       .expect(201);
     const res = await agent.post(`/api/pecuaria/movimientos/${body.movimiento.id}/revertir`).expect(400);
-    expect(res.body.errors[0]).toMatch(/revertí el evento entero/);
+    expect(res.body.errors[0]).toMatch(/revertí la operación entera/);
 
     await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).expect(201);
     expect(await lineas(agent, P1)).toEqual([['A', 'Terneros', 100]]);
     expect(await lineas(agent, O1)).toEqual([]);
     expect((await prisma.lote.findUnique({ where: { id: A.id } })).campoId).toBe(campo.id);
     // La reversión también se ve en las dos estancias.
-    expect((await lista(agent, otra)).map((m) => m.modo)).toEqual(['REVERSION', 'ENTERO']);
+    expect((await lista(agent, otra)).map((m) => m.modo)).toEqual(['REVERSION', 'REVERSION', 'ENTERO', 'ENTERO']);
     await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).expect(409);
     const [a] = await auditoria('EVENTO_REVERTIDO');
     expect(a.detalle).toMatchObject({ revierteA: body.evento.id, tipoOriginal: 'ENTRE_CAMPOS' });

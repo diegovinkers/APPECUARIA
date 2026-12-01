@@ -163,7 +163,8 @@ describe('grupo estancias / feedlots', () => {
       .send({ loteOrigenId: A.id, cabezas: 40, destinoPotreroId: C2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros }, fecha: '2026-11-14' })
       .expect(201);
     const claves = async (grupo) => (await agent.get(`/api/pecuaria/movimientos?grupo=${grupo}`).expect(200)).body.movimientos.map((m) => m.tipo.clave);
-    expect(await claves('estancias')).toEqual(['ENTRE_CAMPOS']);
+    // Primero a la Manga de la estancia (una parte: lote nuevo), después el viaje al corral.
+    expect(await claves('estancias')).toEqual(['ENTRE_CAMPOS', 'LOTE_NUEVO']);
     expect(await claves('feedlots')).toEqual(['ENTRE_CAMPOS']);
     await agent.get('/api/pecuaria/movimientos?grupo=x').expect(400);
 

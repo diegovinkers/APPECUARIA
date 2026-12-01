@@ -40,9 +40,24 @@ export function ultimaLectura(lecturas) {
 // no vino de un movimiento (la carga inicial de la planilla, una corrección a
 // mano): no se sabe desde cuándo, son "más de N días". Un potrero sin
 // versiones estaba vacío: si su primera versión es un movimiento, entraron ese día.
+// La Manga (diseño 2026-11-30-operaciones §6.8): una versión puede traer
+// manga: { operacionId, sentido: 'IDA' | 'VUELTA' }. Si el potrero se vació
+// porque los animales fueron a la Manga (IDA) y volvieron en la misma
+// operación (VUELTA), ese rato vacío no cuenta como descanso.
 export function descanso(versiones, hoy) {
   if (!versiones?.length) return null;
-  const conAnimales = (v) => v.cabezas > 0;
+  const idaYVuelta = new Set();
+  versiones.forEach((v, i) => {
+    if (v.cabezas > 0 || v.manga?.sentido !== 'IDA') return;
+    let j = i + 1;
+    while (j < versiones.length && versiones[j].cabezas === 0) j++;
+    const vuelta = versiones[j];
+    if (vuelta?.manga?.sentido === 'VUELTA' && vuelta.manga.operacionId === v.manga.operacionId) {
+      for (let k = i; k < j; k++) idaYVuelta.add(k);
+    }
+  });
+  const marca = new Map(versiones.map((v, i) => [v, i]));
+  const conAnimales = (v) => v.cabezas > 0 || idaYVuelta.has(marca.get(v));
   const ultima = versiones[versiones.length - 1];
   const conGanado = conAnimales(ultima);
   let i = versiones.length - 1;

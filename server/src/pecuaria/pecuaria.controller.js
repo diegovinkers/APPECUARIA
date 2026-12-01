@@ -8,9 +8,10 @@ import { stockManga, stockMangas } from './manga.service.js';
 import * as movimientos from './movimientos.service.js';
 import * as tipos from './tipos.repository.js';
 import * as entradasSalidas from './entradas-salidas.service.js';
+import * as operaciones from './operaciones.service.js';
 import { ACCION, cambios, registrar } from '../audit/audit.js';
 import { badRequest, notFound, parseId } from '../errors.js';
-import { filtrosMovimientosSchema, filtrosProcesosSchema, grupoSchema } from './pecuaria.schema.js';
+import { filtrosMovimientosSchema, filtrosOperacionesSchema, filtrosProcesosSchema, grupoSchema } from './pecuaria.schema.js';
 import * as feedlot from './feedlot.service.js';
 import * as eventos from './eventos.service.js';
 import * as procesos from './procesos.service.js';
@@ -276,6 +277,44 @@ export async function getResumenTodas(req, res) {
   res.json(await resumenTodas(filtroGrupo(req.user, grupo), grupo));
 }
 
+// --- Operaciones (diseño 2026-11-30-operaciones §6.10) ---
+
+export async function postSacarDeLaManga(req, res) {
+  const { auditorias, operacionAuditoria, ...resultado } = await operaciones.sacarDeLaManga(req.params.id, req.body, req.user.id);
+  for (const { id, detalle } of auditorias) await registrar(req, { accion: ACCION.MOVIMIENTO_REGISTRADO, entidad: 'movimiento', entidadId: id, detalle });
+  await auditarOperacion(req, operacionAuditoria);
+  res.status(201).json(resultado);
+}
+
+export async function postSalidaRapida(req, res) {
+  const { auditorias, operacionAuditoria, ...resultado } = await operaciones.salidaRapida(req.params.id, req.body, req.user.id);
+  for (const { accion, entidad, entidadId, detalle } of auditorias) await registrar(req, { accion: ACCION[accion], entidad, entidadId, detalle });
+  await auditarOperacion(req, operacionAuditoria);
+  res.status(201).json(resultado);
+}
+
+export async function getOperaciones(req, res) {
+  const filtros = filtrosOperacionesSchema.safeParse(req.query);
+  if (!filtros.success) throw badRequest(filtros.error.issues[0].message);
+  res.json(await operaciones.listarOperaciones(filtroDelGrupo(req), filtros.data));
+}
+
+export async function getOperacion(req, res) {
+  res.json(await operaciones.fichaOperacion(req.params.id));
+}
+
+export async function postRevertirOperacion(req, res) {
+  const { auditoria, ...resultado } = await operaciones.revertirOperacion(req.params.id, req.user.id);
+  await registrar(req, { accion: ACCION.OPERACION_REVERTIDA, entidad: 'evento_movimiento', entidadId: auditoria.operacionId, detalle: auditoria });
+  res.status(201).json(resultado);
+}
+
+export async function postAnularUltimoPaso(req, res) {
+  const { auditoria, ...resultado } = await operaciones.anularUltimoPaso(req.params.id, req.user.id);
+  await registrar(req, { accion: ACCION.OPERACION_PASO_ANULADO, entidad: 'evento_movimiento', entidadId: auditoria.operacionId, detalle: auditoria });
+  res.status(201).json(resultado);
+}
+
 // --- La Manga (diseño 2026-11-30-operaciones §6.10) ---
 
 export async function getManga(req, res) {
@@ -315,8 +354,16 @@ export async function postVistaPreviaMovimiento(req, res) {
   res.json(await movimientos.vistaPrevia(req.body));
 }
 
+// La apertura y el cierre de una operación por la Manga (diseño 2026-11-30-operaciones §6.9).
+async function auditarOperacion(req, op) {
+  if (!op) return;
+  if (op.abrio) await registrar(req, { accion: ACCION.OPERACION_ABIERTA, entidad: 'evento_movimiento', entidadId: op.id, detalle: { operacionId: op.id, titulo: op.titulo } });
+  if (op.cerro) await registrar(req, { accion: ACCION.OPERACION_CERRADA, entidad: 'evento_movimiento', entidadId: op.id, detalle: { operacionId: op.id, titulo: op.titulo, sola: true } });
+}
+
 export async function postMovimiento(req, res) {
-  const { auditoria, ...resultado } = await movimientos.registrar(req.body, req.user.id);
+  const { auditoria, operacionAuditoria, ...resultado } = await movimientos.registrar(req.body, req.user.id);
+  await auditarOperacion(req, operacionAuditoria);
   await registrar(req, {
     accion: ACCION.MOVIMIENTO_REGISTRADO,
     entidad: 'movimiento',
@@ -339,7 +386,8 @@ export async function postVistaPreviaEntreCampos(req, res) {
 }
 
 export async function postEntreCampos(req, res) {
-  const { auditoria, ...resultado } = await movimientos.registrarEntreCampos(req.body, req.user.id);
+  const { auditoria, operacionAuditoria, ...resultado } = await movimientos.registrarEntreCampos(req.body, req.user.id);
+  await auditarOperacion(req, operacionAuditoria);
   await registrar(req, { accion: ACCION.MOVIMIENTO_ENTRE_CAMPOS, entidad: 'evento_movimiento', entidadId: resultado.evento.id, detalle: auditoria });
   res.status(201).json(resultado);
 }
@@ -381,7 +429,8 @@ export async function postVistaPreviaEntradaSalida(req, res) {
 
 // Una fila de auditoría por movimiento (un nacimiento puede registrar dos).
 export async function postEntradaSalida(req, res) {
-  const { auditorias, ...resultado } = await entradasSalidas.registrar(req.body, req.user.id);
+  const { auditorias, operacionAuditoria, ...resultado } = await entradasSalidas.registrar(req.body, req.user.id);
+  await auditarOperacion(req, operacionAuditoria);
   for (const { id, detalle } of auditorias) {
     await registrar(req, { accion: ACCION.MOVIMIENTO_REGISTRADO, entidad: 'movimiento', entidadId: id, detalle });
   }
@@ -418,7 +467,8 @@ export async function postEvento(req, res) {
     await registrar(req, { accion: ACCION.PROCESO_CREADO, entidad: 'proceso', entidadId: creado.proceso.id, detalle: auditoria });
     return res.status(201).json({ ...creado, eventos: await eventos.listarEventos(undefined, { grupoId: creado.grupoId }) });
   }
-  const { auditoria, ...resultado } = await eventos.registrar(req.body, req.user.id);
+  const { auditoria, operacionesAuditoria, ...resultado } = await eventos.registrar(req.body, req.user.id);
+  for (const op of operacionesAuditoria) await auditarOperacion(req, op);
   await registrar(req, { accion: ACCION.EVENTO_REGISTRADO, entidad: 'evento_registro', entidadId: resultado.grupoId, detalle: auditoria });
   res.status(201).json(resultado);
 }

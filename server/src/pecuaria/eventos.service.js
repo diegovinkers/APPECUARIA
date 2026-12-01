@@ -33,6 +33,9 @@ import { crearVersion, fotoActual } from './lotes.js';
 import { fechaUY } from './stock.service.js';
 import { lineaDelLote, textoDatos, validarComunes } from './eventos.datos.js';
 import { colgarDeProceso } from './procesos.service.js';
+import { abrirOperacion, actualizarEstado, bloquearOperacion, siguientePaso } from './operaciones.service.js';
+import { esManga, restaurarEnManga } from './manga.js';
+import { EN_LA_MANGA } from './operaciones.js';
 
 const NOMBRE_NIVEL = {
   CAMPO: 'a la estancia entera',
@@ -149,7 +152,7 @@ async function resolverLotes(db, tipo, body) {
 
 // Arma todo lo que se va a guardar, sin guardar nada: lo usan la vista previa
 // y el registro (dentro de la transacción).
-async function planificar(db, body) {
+export async function planificar(db, body) {
   const tipo = await tipoDeEvento(db, body.tipoId);
   const comunes = validarComunes(tipo.clave, body.datos);
   if (comunes.error) throw badRequest(comunes.error);
@@ -248,47 +251,103 @@ export async function vistaPrevia(body) {
   };
 }
 
+// Guarda un evento ya planificado. operacionDe(registro) da la operación de
+// cada registro ({ id, paso }) o null (los anclas de procesos no son de una
+// operación). Devuelve el grupoId.
+export async function guardarEvento(tx, plan, usuarioId, operacionDe = () => null) {
+  const grupoId = randomUUID();
+  const fecha = aFecha(plan.dia);
+  // Una versión por potrero que cambia (con todos sus lotes).
+  const versiones = new Map();
+  for (const [potreroId, { lineas }] of plan.cambios) {
+    const v = await crearVersion(tx, { potreroId, fecha, origen: 'EVENTO', lineas, usuarioId, nota: plan.nota });
+    versiones.set(potreroId, v.id);
+    // Un recuento que da 0: el lote queda cerrado (como al corregir el stock).
+    for (const l of lineas) if (l.cabezas === 0) await tx.lote.update({ where: { id: l.loteId }, data: { activo: false } });
+  }
+  const operaciones = [];
+  for (const r of plan.registros) operaciones.push(await operacionDe(r));
+  await tx.eventoRegistro.createMany({
+    data: plan.registros.map((r, i) => ({
+      tipoId: plan.tipo.id,
+      fecha,
+      campoId: plan.campoId,
+      potreroId: r.potrero.id,
+      loteId: r.lote.id,
+      categoriaId: r.categoria.id,
+      nivel: r.nivel,
+      cabezas: r.cabezas,
+      datos: r.datos,
+      nota: plan.nota,
+      grupoId,
+      versionId: r.despues ? versiones.get(r.potrero.id) : null,
+      procesoId: r.proceso?.procesoId ?? null,
+      etapa: r.proceso?.etapa ?? null,
+      eventoId: operaciones[i]?.id ?? null,
+      paso: operaciones[i]?.paso ?? null,
+      usuarioId,
+    })),
+  });
+  return grupoId;
+}
+
+// Guarda un evento con sus operaciones (diseño 2026-11-30-operaciones §6.1 y
+// §6.2): los registros de lotes que están en la Manga son un paso de la
+// operación de cada lote; los demás, una SIMPLE de un paso (cerrada). Los
+// anclas de procesos no son de ninguna. Devuelve { grupoId, operaciones }
+// (cada operación tocada, con lo que hace falta para la auditoría).
+export async function guardarEventoEnOperaciones(tx, plan, usuarioId) {
+  const sinProceso = plan.registros.filter((r) => !r.proceso);
+  const deLote = new Map(
+    (await tx.lote.findMany({ where: { id: { in: sinProceso.map((r) => r.lote.id) } }, select: { id: true, operacionId: true } })).map((l) => [l.id, l.operacionId]),
+  );
+  const enManga = (r) => esManga(r.potrero) && deLote.get(r.lote.id) != null;
+  const abiertas = new Map(); // operacionId → { op, paso }
+  for (const r of sinProceso.filter(enManga)) {
+    const id = deLote.get(r.lote.id);
+    if (!abiertas.has(id)) {
+      const op = await bloquearOperacion(tx, id);
+      abiertas.set(id, { op, paso: await siguientePaso(tx, id) });
+    }
+  }
+  const sueltos = sinProceso.filter((r) => !enManga(r));
+  const simple = sueltos.length
+    ? await abrirOperacion(tx, { tipo: 'SIMPLE', campoId: plan.campoId, fecha: aFecha(plan.dia), usuarioId, nota: plan.nota, titulo: plan.tipo.nombre.slice(0, 80) })
+    : null;
+  const grupoId = await guardarEvento(tx, plan, usuarioId, (r) => {
+    if (r.proceso) return null;
+    if (enManga(r)) {
+      const { op, paso } = abiertas.get(deLote.get(r.lote.id));
+      return { id: op.id, paso };
+    }
+    return { id: simple.id, paso: 1 };
+  });
+  const operaciones = [];
+  for (const { op } of abiertas.values()) {
+    const titulo = op.titulo && op.titulo !== EN_LA_MANGA ? op.titulo : plan.tipo.nombre.slice(0, 80);
+    if (titulo !== op.titulo) await tx.eventoMovimiento.update({ where: { id: op.id }, data: { titulo } });
+    const estado = await actualizarEstado(tx, op.id, usuarioId);
+    operaciones.push({ id: op.id, tipo: op.tipo, titulo, estado: estado.despues, porManga: op.porManga, abrio: false, cerro: estado.antes === 'ABIERTA' && estado.despues === 'CERRADA' });
+  }
+  if (simple) operaciones.push({ id: simple.id, tipo: simple.tipo, titulo: simple.titulo, estado: 'CERRADA', porManga: false, abrio: false, cerro: false });
+  return { grupoId, operaciones };
+}
+
 export async function registrar(body, usuarioId) {
-  const { plan, grupoId } = await prisma.$transaction(
+  const { plan, grupoId, operaciones } = await prisma.$transaction(
     async (tx) => {
       const plan = await planificar(tx, body);
-      const grupoId = randomUUID();
-      const fecha = aFecha(plan.dia);
-      // Una versión por potrero que cambia (con todos sus lotes).
-      const versiones = new Map();
-      for (const [potreroId, { lineas }] of plan.cambios) {
-        const v = await crearVersion(tx, { potreroId, fecha, origen: 'EVENTO', lineas, usuarioId, nota: plan.nota });
-        versiones.set(potreroId, v.id);
-        // Un recuento que da 0: el lote queda cerrado (como al corregir el stock).
-        for (const l of lineas) if (l.cabezas === 0) await tx.lote.update({ where: { id: l.loteId }, data: { activo: false } });
-      }
-      await tx.eventoRegistro.createMany({
-        data: plan.registros.map((r) => ({
-          tipoId: plan.tipo.id,
-          fecha,
-          campoId: plan.campoId,
-          potreroId: r.potrero.id,
-          loteId: r.lote.id,
-          categoriaId: r.categoria.id,
-          nivel: r.nivel,
-          cabezas: r.cabezas,
-          datos: r.datos,
-          nota: plan.nota,
-          grupoId,
-          versionId: r.despues ? versiones.get(r.potrero.id) : null,
-          procesoId: r.proceso?.procesoId ?? null,
-          etapa: r.proceso?.etapa ?? null,
-          usuarioId,
-        })),
-      });
-      return { plan, grupoId };
+      return { plan, ...(await guardarEventoEnOperaciones(tx, plan, usuarioId)) };
     },
     { timeout: 60_000, maxWait: 10_000 },
   );
+  const operacion = operaciones[0] ?? null;
   const eventos = await listarEventos(undefined, { grupoId });
   return {
     grupoId,
     eventos,
+    operacion: operacion && { id: operacion.id, tipo: operacion.tipo, titulo: operacion.titulo, estado: operacion.estado },
+    operacionesAuditoria: operaciones,
     oracion: oracion(plan).replace(/^Vas a anotar/, 'Anotaste'),
     auditoria: {
       grupoId,
@@ -299,6 +358,7 @@ export async function registrar(body, usuarioId) {
       lotes: plan.registros.length,
       cabezas: plan.registros.reduce((s, r) => s + r.cabezas, 0),
       cambiaStock: plan.cambios.size > 0,
+      ...(operacion && { operacionId: operacion.id }),
       lineas: plan.registros.map((r) => ({ lote: r.lote.nombre, potrero: r.potrero.nombre, cabezas: r.cabezas, ...r.datos })),
       ...(plan.nota && { nota: plan.nota }),
     },
@@ -310,12 +370,13 @@ export async function registrar(body, usuarioId) {
 const incluir = {
   tipo: { select: { id: true, clave: true, nombre: true } },
   campo: { select: { id: true, sigla: true, nombre: true } },
-  potrero: { select: { id: true, nombre: true, campoId: true, campo: { select: { sigla: true } } } },
+  potrero: { select: { id: true, nombre: true, campoId: true, tipo: true, campo: { select: { sigla: true } } } },
   lote: { select: { id: true, nombre: true } },
   categoria: { select: { id: true, nombre: true } },
   usuario: { select: { nombre: true } },
   anuladoPor: { select: { nombre: true } },
   proceso: { select: { id: true, nombre: true } },
+  evento: { select: { id: true, tipo: true, titulo: true, estado: true, porManga: true } },
 };
 
 // La última versión de cada potrero (para saber qué se puede anular).
@@ -356,6 +417,8 @@ async function aItems(db, rows) {
     anuladoPor: r.anuladoPor?.nombre ?? null,
     // Procesos: si es una etapa de un proceso.
     proceso: r.proceso ?? null,
+    // La operación de la que es un paso (null: un ancla de un proceso).
+    operacion: r.evento ?? null,
     etapa: r.etapa ?? null,
     // Lo que cambió el stock solo si después no hubo otros cambios en el potrero.
     puedeAnular: !r.anulado && (r.versionId == null || ultimas.get(r.potreroId) === r.versionId),
@@ -441,16 +504,18 @@ function versionAnterior(db, version) {
   });
 }
 
-const incluirAnular = { ...incluir, version: true };
+export const incluirAnular = { ...incluir, version: true };
 
 // Anula estos registros dentro de una transacción. Los que cambiaron el stock
 // arrastran a los demás de la misma versión (el mismo potrero, la misma carga).
-async function anularVarios(tx, registros, usuarioId) {
+export async function anularVarios(tx, registros, usuarioId) {
   const porVersion = new Map();
   for (const r of registros) if (r.versionId) porVersion.set(r.versionId, r);
-  // Antes de tocar nada: que nada haya cambiado después en esos potreros.
-  const ultimas = await ultimasVersiones(tx, [...porVersion.values()].map((r) => r.potreroId));
-  for (const r of porVersion.values()) {
+  // Antes de tocar nada: que nada haya cambiado después en esos potreros. En
+  // la Manga lo controla la operación, por lote (la comparten varias).
+  const comunes = [...porVersion.values()].filter((r) => !esManga(r.potrero));
+  const ultimas = await ultimasVersiones(tx, comunes.map((r) => r.potreroId));
+  for (const r of comunes) {
     if (ultimas.get(r.potreroId) !== r.versionId) {
       throw conflict(
         `Después de esta ${r.tipo.nombre.toLowerCase()} hubo otros cambios en ${r.potrero.nombre}: no se puede anular. Corregilo con un recuento o una pesada nueva.`,
@@ -460,17 +525,27 @@ async function anularVarios(tx, registros, usuarioId) {
   const ahora = new Date();
   const anulados = new Set(registros.map((r) => r.id));
   for (const [versionId, r] of porVersion) {
-    const anterior = await versionAnterior(tx, r.version);
-    const lineas = (anterior?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg }));
     const nota = `Anulación de la ${r.tipo.nombre.toLowerCase()} del ${fechaUY(fechaISO(r.fecha))}`;
-    const v = await crearVersion(tx, { potreroId: r.potreroId, fecha: aFecha(hoyISO()), origen: 'EVENTO', lineas, usuarioId, nota });
+    // En la Manga, una carga puede dejar en la misma versión lotes de varias
+    // operaciones: solo se anulan los de la operación de este registro.
+    const donde = { versionId, anulado: false, ...(esManga(r.potrero) && { eventoId: r.eventoId }) };
+    const hermanos = await tx.eventoRegistro.findMany({ where: donde, select: { id: true, loteId: true } });
+    const comun = { fecha: aFecha(hoyISO()), origen: 'EVENTO', usuarioId, nota };
+    let v;
+    if (esManga(r.potrero)) {
+      v = await restaurarEnManga(tx, { ...comun, mangaId: r.potreroId, loteIds: hermanos.map((h) => h.loteId), versionDelPaso: r.version });
+    } else {
+      const anterior = await versionAnterior(tx, r.version);
+      const lineasAntes = (anterior?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg }));
+      v = await crearVersion(tx, { ...comun, potreroId: r.potreroId, lineas: lineasAntes });
+    }
+    const lineas = (await tx.versionStock.findUnique({ where: { id: v.id }, include: { lineas: true } })).lineas;
     // Los lotes vuelven a estar abiertos si estaban (un recuento que había dado 0).
-    const hermanos = await tx.eventoRegistro.findMany({ where: { versionId, anulado: false }, select: { id: true, loteId: true } });
     for (const h of hermanos) {
       anulados.add(h.id);
       if (h.loteId && lineas.some((l) => l.loteId === h.loteId)) await tx.lote.update({ where: { id: h.loteId }, data: { activo: true } });
     }
-    await tx.eventoRegistro.updateMany({ where: { versionId, anulado: false }, data: { versionAnulacionId: v.id } });
+    await tx.eventoRegistro.updateMany({ where: donde, data: { versionAnulacionId: v.id } });
   }
   await tx.eventoRegistro.updateMany({ where: { id: { in: [...anulados] }, anulado: false }, data: { anulado: true, anuladoEn: ahora, anuladoPorId: usuarioId } });
   return [...anulados];
@@ -484,6 +559,9 @@ async function anularDonde(where, usuarioId, siVacio) {
       // Una etapa de un proceso se anula desde el proceso (deshace también sus movimientos).
       const deProceso = registros.find((r) => r.procesoId != null);
       if (deProceso) throw badRequest(`Es parte del proceso "${deProceso.proceso.nombre}": anulalo desde el proceso`);
+      // Un paso de una operación de varios pasos se anula desde la operación.
+      const deOperacion = registros.find((r) => r.evento && r.evento.tipo !== 'SIMPLE');
+      if (deOperacion) throw badRequest(`Es parte de la operación #${deOperacion.evento.id}: anulá el último paso desde la operación`);
       const vigentes = registros.filter((r) => !r.anulado);
       if (!vigentes.length) throw conflict(registros.length === 1 ? 'Este evento ya está anulado' : 'Estos eventos ya están anulados');
       return anularVarios(tx, vigentes, usuarioId);

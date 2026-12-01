@@ -111,6 +111,16 @@ export async function alcanceMultiple(req, res, next) {
   next();
 }
 
+// Una operación (diseño 2026-11-30-operaciones §6.10): la ve quien ve su
+// estancia o la de destino (entre campos). Si no existe, sigue de largo
+// (el controlador contesta 404).
+export async function alcanceOperacion(req, res, next) {
+  const id = parseId(req.params.id);
+  const op = id && (await prisma.eventoMovimiento.findUnique({ where: { id }, select: { campoId: true, campoDestinoId: true } }));
+  if (op && !puedeCampo(req.user, op.campoId) && !(op.campoDestinoId != null && puedeCampo(req.user, op.campoDestinoId))) throw notFound(NO_ENCONTRADO);
+  next();
+}
+
 // Revertir un evento: el de la estancia de origen.
 export async function alcanceEvento(req, res, next) {
   if (!veTodas(req.user)) {
@@ -159,6 +169,7 @@ export async function alcanceEntradaSalida(req, res, next) {
     const b = req.body;
     await controlar(req.user, 'lote', b.loteId);
     await controlar(req.user, 'potrero', b.potreroId);
+    await controlar(req.user, 'campo', b.campoId);
     await controlar(req.user, 'lote', b.loteMadresId);
     for (const linea of b.lineas ?? []) await controlar(req.user, 'lote', linea.loteId);
   }

@@ -54,6 +54,11 @@ export const ACCION = {
   USO_SUELO_CAMBIADO: 'USO_SUELO_CAMBIADO',
   // detalle: { fecha, cabezas, pesoPromedioKg, modo, origen: { lote, potrero }, destino: { lote, potrero }, categoriaOrigen, categoriaDestino, nota? }
   MOVIMIENTO_REGISTRADO: 'MOVIMIENTO_REGISTRADO',
+  // Operaciones (diseño 2026-11-30-operaciones §6.9).
+  OPERACION_ABIERTA: 'OPERACION_ABIERTA',
+  OPERACION_CERRADA: 'OPERACION_CERRADA',
+  OPERACION_REVERTIDA: 'OPERACION_REVERTIDA',
+  OPERACION_PASO_ANULADO: 'OPERACION_PASO_ANULADO',
   // entidad_id = el movimiento que se deshizo. detalle: { revierteA, fecha, cabezas, modoOriginal, origen, destino }
   MOVIMIENTO_REVERTIDO: 'MOVIMIENTO_REVERTIDO',
   // detalle: lo que cambió de { nombre, fechaEntrada, pesoEntradaKg }, antes y después

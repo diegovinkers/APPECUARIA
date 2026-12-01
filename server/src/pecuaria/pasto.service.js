@@ -199,8 +199,15 @@ export async function pastoYDescanso(potreroIds, hoy = hoyISO()) {
       WHERE anulada = false AND potrero_id IN (${Prisma.join(potreroIds)})
       ORDER BY potrero_id, fecha DESC, id DESC`,
     // Cada versión de stock con sus cabezas totales, en orden.
+    // ida / vuelta: la operación de un movimiento a la Manga que dejó esta
+    // versión del lado del origen, o de uno desde la Manga que la dejó del
+    // lado del destino (el descanso no cuenta la ida y vuelta).
     prisma.$queryRaw`
-      SELECT v.potrero_id AS "potreroId", to_char(v.fecha, 'YYYY-MM-DD') AS fecha, v.origen::text AS origen, COALESCE(SUM(l.cabezas), 0)::int AS cabezas
+      SELECT v.potrero_id AS "potreroId", to_char(v.fecha, 'YYYY-MM-DD') AS fecha, v.origen::text AS origen, COALESCE(SUM(l.cabezas), 0)::int AS cabezas,
+        (SELECT m.evento_id FROM movimiento m JOIN potrero pd ON pd.id = m.potrero_destino_id
+          WHERE m.version_origen_id = v.id AND pd.tipo = 'MANGA' AND m.modo <> 'REVERSION' LIMIT 1) AS ida,
+        (SELECT m.evento_id FROM movimiento m JOIN potrero po ON po.id = m.potrero_origen_id
+          WHERE m.version_destino_id = v.id AND po.tipo = 'MANGA' AND m.modo <> 'REVERSION' LIMIT 1) AS vuelta
       FROM version_stock v
       LEFT JOIN version_stock_linea l ON l.version_id = v.id
       WHERE v.potrero_id IN (${Prisma.join(potreroIds)})
@@ -211,7 +218,10 @@ export async function pastoYDescanso(potreroIds, hoy = hoyISO()) {
     resultado.get(l.potreroId).pasto = { altura: l.altura, fecha: l.fecha, momento: l.momento };
   }
   const porPotrero = new Map();
-  for (const v of versiones) porPotrero.set(v.potreroId, [...(porPotrero.get(v.potreroId) ?? []), v]);
+  for (const { ida, vuelta, ...v } of versiones) {
+    const manga = vuelta != null ? { operacionId: vuelta, sentido: 'VUELTA' } : ida != null ? { operacionId: ida, sentido: 'IDA' } : null;
+    porPotrero.set(v.potreroId, [...(porPotrero.get(v.potreroId) ?? []), { ...v, ...(manga && { manga }) }]);
+  }
   for (const [id, lista] of porPotrero) resultado.get(id).descanso = descanso(lista, hoy);
   return resultado;
 }

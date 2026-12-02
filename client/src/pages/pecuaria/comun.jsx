@@ -28,7 +28,7 @@ export function Encabezado({ titulo, children }) {
 export function PantallaTabla({ children }) {
   // Acostado (celular horizontal): casi sin margen arriba y lugar a la
   // derecha para el botón flotante que trae las barras.
-  return <main className="mx-auto flex h-full max-w-5xl flex-col px-4 pt-3 sm:pt-5 lg:pb-4 acostado:pr-14 acostado:pt-2">{children}</main>;
+  return <main className="flex h-full w-full flex-col px-4 lg:px-6 pt-3 sm:pt-5 lg:pb-4 acostado:pr-14 acostado:pt-2">{children}</main>;
 }
 
 // La barra de las opciones de una pantalla, abajo de todo y a lo ancho, cerca

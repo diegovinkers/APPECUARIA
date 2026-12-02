@@ -33,7 +33,7 @@ export default function ResumenPage() {
 
   return (
     <PlataProvider>
-      <main className="mx-auto max-w-5xl px-4 pb-10 pt-5 sm:pt-8">
+      <main className="w-full px-4 lg:px-6 pb-10 pt-5 sm:pt-8">
         <Notice tone="ok">{location.state?.aviso}</Notice>
         {contenido ?? (
           <>
@@ -190,7 +190,7 @@ function ResumenTodas() {
           />
 
           <Seccion titulo="Por estancia" ayuda="Tocá una estancia para ver solo la suya.">
-            <ul className="divide-y divide-suelo-200 overflow-hidden rounded-xl border border-suelo-200 bg-superficie" data-testid="por-estancia">
+            <ul className="divide-y divide-suelo-200 overflow-hidden rounded-xl border border-suelo-200 bg-superficie lg:grid lg:grid-cols-2 lg:gap-px lg:divide-y-0 lg:bg-suelo-200 2xl:grid-cols-4 [&>li]:bg-superficie" data-testid="por-estancia">
               {resumen.estancias.map((e) => (
                 <li key={e.id}>
                   <button

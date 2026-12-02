@@ -32,7 +32,7 @@ describe('envolverLoYaCargado', () => {
     // Lo cargado: un mover, un mover revertido, un múltiple de 2 pasos, una compra y una pesada a dos lotes.
     await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P12.id, modo: 'NUEVO', mismoLote: true }).expect(201);
     const { body: revertido } = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P55.id, modo: 'NUEVO', mismoLote: true }).expect(201);
-    await agent.post(`${API}/movimientos/${revertido.movimiento.id}/revertir`).expect(201);
+    await agent.post(`${API}/movimientos/${revertido.movimiento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     const { body: multiple } = await agent
       .post(`${API}/movimientos/multiple`)
       .send({

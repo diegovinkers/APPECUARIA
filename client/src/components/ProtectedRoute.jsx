@@ -17,7 +17,7 @@ export default function ProtectedRoute({ permiso }) {
   // Mientras se revisa la sesión (al abrir la app), la forma de una pantalla (27/11).
   if (loading)
     return (
-      <div className="mx-auto max-w-3xl p-4">
+      <div className="w-full p-4 lg:px-6">
         <EsqueletoFicha testId="esqueleto-sesion" />
       </div>
     );

@@ -12,6 +12,7 @@
 // la lista, la reversión y el historial de este archivo las incluyen.
 // `planificar` arma el resultado sin guardar: lo usan la vista previa y el
 // registro (dentro de la transacción), así lo que se ve es lo que se guarda.
+import { resumenOperaciones } from './historial.js';
 import { prisma } from '../db.js';
 import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
@@ -27,6 +28,7 @@ import { anularPastoDeMovimientos, guardarPastoMovimiento, pastoDelMovimiento, t
 import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
 import { stockManga } from './manga.service.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, lotesEnManga, revertirOperacionEn, siguientePaso } from './operaciones.service.js';
+import { errorPosterior, operacionDeVersion } from './revertir.js';
 import { EN_LA_MANGA, conDestino, nombreViaje, textoAvisoManga } from './operaciones.js';
 import { repartir } from './composicion.js';
 import { comoPedido, composicionDelLote } from './partidas.js';
@@ -1075,9 +1077,20 @@ async function listarDonde(campos, { ver = 'movimientos', ...filtros } = {}) {
   // (operaciones, fase 4): en un entre campos cuenta solo el viaje; en lo
   // demás, no cuenta el paso que entra a la Manga (cuenta el que sale).
   const cuentaMovida = (m) => (m.operacion?.tipo === 'ENTRE_CAMPOS' ? m.tipo?.clave === 'ENTRE_CAMPOS' : m.potreroDestino?.tipo !== 'MANGA');
+  // Las operaciones de varios pasos (Manga, múltiple, entre campos, proceso):
+  // una fila cada una en Historial (fase 3 del diseño, 02/12; historial.js).
+  const opIds = [
+    ...new Set(
+      [...movimientos.map((m) => m.operacion), ...eventos.map((e) => e.operacion)]
+        .filter((o) => o && o.tipo !== 'SIMPLE' && o.tipo !== 'REVERSION')
+        .map((o) => o.id),
+    ),
+  ];
+  const operaciones = await resumenOperaciones(prisma, opIds, await estadoEventos(prisma, opIds));
   return {
     movimientos,
     eventos,
+    operaciones,
     resumen: {
       movimientos: movimientos.length,
       cabezas: suma((m) => m.modo !== 'ENTRADA' && m.modo !== 'SALIDA' && cuentaMovida(m)),
@@ -1086,6 +1099,57 @@ async function listarDonde(campos, { ver = 'movimientos', ...filtros } = {}) {
       // Los eventos sin anular (uno por lote).
       eventos: eventos.filter((e) => !e.anulado).length,
     },
+  };
+}
+
+// El detalle de una fila de Historial (fase 4 del diseño, 02/12/2026): una
+// operación (todo movimiento y toda carga de eventos es parte de una) o una
+// carga de eventos sin operación (los anclas de un proceso). Lo mismo que la
+// lista, para armar la fila igual, más quién, cuándo y por qué se revirtió, y
+// las correcciones del peso de sus movimientos.
+export async function detalleHistorial({ operacionId = null, grupoId = null }) {
+  let eventos = null;
+  let opId = operacionId;
+  if (grupoId) {
+    eventos = await listarEventos(undefined, { grupoId: String(grupoId).slice(0, 36) });
+    if (!eventos.length) throw notFound('No encontrado');
+    opId = eventos[0].operacion?.id ?? null;
+  }
+  const op = opId
+    ? await prisma.eventoMovimiento.findUnique({
+        where: { id: opId },
+        select: { id: true, tipo: true, revertidoPor: { select: { fecha: true, creadoEn: true, motivo: true, usuario: { select: { nombre: true } } } } },
+      })
+    : null;
+  if (operacionId && (!op || op.tipo === 'REVERSION')) throw notFound('Operación no encontrada');
+  const filas = op ? await prisma.movimiento.findMany({ where: { eventoId: op.id, modo: { not: 'REVERSION' } }, include: incluir, orderBy: ORDEN }) : [];
+  const movimientos = await aItems(prisma, filas);
+  if (!eventos) eventos = op ? await listarEventos(undefined, { operacionId: op.id }) : [];
+  const deVarios = op && op.tipo !== 'SIMPLE';
+  const operaciones = deVarios ? await resumenOperaciones(prisma, [op.id], await estadoEventos(prisma, [op.id])) : {};
+  // Las correcciones del peso de los movimientos (una pesada que dice cuál corrige).
+  const correcciones = {};
+  if (filas.length) {
+    const pesadas = await prisma.eventoRegistro.findMany({
+      where: { anulado: false, tipo: { clave: 'PESADA' }, OR: filas.map((m) => ({ datos: { path: ['corrigeMovimientoId'], equals: m.id } })) },
+      orderBy: { id: 'desc' },
+      select: { id: true, fecha: true, datos: true, nota: true, creadoEn: true, usuario: { select: { nombre: true } } },
+    });
+    for (const p of pesadas) {
+      const movId = p.datos?.corrigeMovimientoId;
+      if (correcciones[movId]) continue;
+      correcciones[movId] = { id: p.id, fecha: fechaISO(p.fecha), pesoPromedioKg: Number(p.datos.pesoPromedioKg), motivo: p.nota, usuario: p.usuario?.nombre ?? null, creadoEn: p.creadoEn };
+    }
+  }
+  const rev = op?.revertidoPor;
+  return {
+    operacionId: op?.id ?? null,
+    tipoOperacion: op?.tipo ?? null,
+    movimientos,
+    eventos,
+    operaciones,
+    reversion: rev ? { fecha: fechaISO(rev.fecha), creadoEn: rev.creadoEn, motivo: rev.motivo, usuario: rev.usuario?.nombre ?? null } : null,
+    correcciones,
   };
 }
 
@@ -1194,7 +1258,7 @@ const ladoAuditoria = (lote, potrero) => (potrero ? { lote: lote?.nombre ?? null
 
 // Revierte un movimiento suelto. Solo si después no hubo otros cambios en sus
 // potreros; un paso de un evento (múltiple, entre campos) no se revierte solo.
-export async function revertir(id, usuarioId) {
+export async function revertir(id, usuarioId, { motivo = null } = {}) {
   const movId = parseId(id);
   const resultado = await prisma.$transaction(
     async (tx) => {
@@ -1210,7 +1274,8 @@ export async function revertir(id, usuarioId) {
         [m.potreroDestino, m.versionDestinoId],
       ]) {
         if (potrero && ultimas.get(potrero.id) !== versionId) {
-          throw conflict(`Después de este movimiento hubo otros cambios en ${potrero.nombre}: no se puede revertir solo. Corregilo con un movimiento nuevo.`);
+          // Regla b (fase 4 del diseño): dice qué operación va primero.
+          throw await errorPosterior(tx, await operacionDeVersion(tx, ultimas.get(potrero.id)), potrero.nombre);
         }
       }
       // La reversión es una operación REVERSION de un paso.
@@ -1222,6 +1287,7 @@ export async function revertir(id, usuarioId) {
           usuarioId,
           revierteAId: m.eventoId,
           titulo: 'Reversión',
+          motivo,
           cerradaEn: new Date(),
           cerradaPorId: usuarioId,
         },
@@ -1261,7 +1327,7 @@ export async function campoDeEvento(id) {
 // una transacción ya abierta, como un evento REVERSION. Solo si en ninguno de
 // sus potreros hubo cambios después. Los de un proceso solo los revierte el
 // proceso (desdeProceso), al anular su carga.
-export async function revertirEventoEn(tx, evId, usuarioId, { desdeProceso = false } = {}) {
+export async function revertirEventoEn(tx, evId, usuarioId, { desdeProceso = false, motivo = null } = {}) {
   const ev =
     evId &&
     (await tx.eventoMovimiento.findUnique({
@@ -1276,7 +1342,7 @@ export async function revertirEventoEn(tx, evId, usuarioId, { desdeProceso = fal
   if (ev.tipo === 'PROCESO' && !desdeProceso) throw badRequest(`Estos movimientos son parte del proceso "${ev.proceso?.nombre ?? ''}": anulalos desde el proceso`);
   // Una operación (diseño 2026-11-30-operaciones §6.6): por lote en la Manga, con sus eventos.
   if (ev.tipo !== 'PROCESO') {
-    const r = await revertirOperacionEn(tx, ev.id, usuarioId);
+    const r = await revertirOperacionEn(tx, ev.id, usuarioId, { motivo });
     return { ev, reversion: r.reversion, pasos: r.movimientos };
   }
   if (ev.tipo === 'REVERSION') throw badRequest('No se puede revertir una reversión: hacé un movimiento nuevo');
@@ -1307,9 +1373,9 @@ export async function revertirEventoEn(tx, evId, usuarioId, { desdeProceso = fal
   return { ev, reversion, pasos };
 }
 
-export async function revertirEvento(id, usuarioId) {
+export async function revertirEvento(id, usuarioId, { motivo = null } = {}) {
   const evId = parseId(id);
-  const r = await prisma.$transaction((tx) => revertirEventoEn(tx, evId, usuarioId), { timeout: 60_000, maxWait: 10_000 });
+  const r = await prisma.$transaction((tx) => revertirEventoEn(tx, evId, usuarioId, { motivo }), { timeout: 60_000, maxWait: 10_000 });
 
   return {
     evento: { id: r.reversion.id, tipo: 'REVERSION', revierteA: r.ev.id },

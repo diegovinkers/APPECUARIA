@@ -147,7 +147,7 @@ export default function ProcesoPage() {
 
   if (!datos) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-6">
+      <main className="w-full px-4 lg:px-6 py-6">
         <ErrorList errors={errors} />
         {!errors.length && <EsqueletoFicha testId="esqueleto-ficha" />}
       </main>
@@ -185,7 +185,7 @@ export default function ProcesoPage() {
   const activos = lotes.filter((l) => l.activo);
 
   return (
-    <main className="mx-auto flex min-h-full max-w-3xl flex-col px-4 pt-6 sm:pt-10">
+    <main className="flex min-h-full w-full flex-col px-4 lg:px-6 pt-6 sm:pt-10">
       <Link to="/pecuaria/operaciones?pestana=procesos" className="text-sm text-campo-600 hover:underline">
         ← Procesos
       </Link>

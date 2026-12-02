@@ -82,6 +82,10 @@ import {
   getLluviaDelDia,
   postAnularLluvia,
   postAnularGrupoLluvia,
+  getHistorialOperacion,
+  getHistorialCarga,
+  postCorregirRegistro,
+  postCorregirPesoMovimiento,
 } from './pecuaria.controller.js';
 import {
   confirmarImportacionSchema,
@@ -120,6 +124,9 @@ import {
   sugerenciaSchema,
   recorridaPastoSchema,
   lluviaSchema,
+  revertirSchema,
+  corregirSchema,
+  corregirPesoSchema,
 } from './pecuaria.schema.js';
 import { authRequired } from '../auth/auth.middleware.js';
 import { requirePermission } from '../auth/permisos.js';
@@ -252,9 +259,9 @@ router.get('/operaciones', ver, getOperaciones);
 router.get('/operaciones/:id', ver, alcanceOperacion, getOperacion);
 router.post('/operaciones/:id/sacar', registrar, alcanceOperacion, validateBody(sacarSchema), alcanceEnLaManga, postSacarDeLaManga);
 router.post('/operaciones/:id/salidas-rapidas', registrar, alcanceOperacion, validateBody(salidaRapidaSchema), alcanceEnLaManga, postSalidaRapida);
-router.post('/operaciones/:id/revertir', revertir, alcanceOperacion, alcanceDeshacerOperacion, postRevertirOperacion);
-router.post('/operaciones/:id/anular-ultimo', revertir, alcanceOperacion, alcanceDeshacerOperacion, postAnularUltimoPaso);
-router.post('/movimientos/:id/revertir', revertir, alcance('movimiento'), postRevertirMovimiento);
+router.post('/operaciones/:id/revertir', revertir, alcanceOperacion, alcanceDeshacerOperacion, validateBody(revertirSchema), postRevertirOperacion);
+router.post('/operaciones/:id/anular-ultimo', revertir, alcanceOperacion, alcanceDeshacerOperacion, validateBody(revertirSchema), postAnularUltimoPaso);
+router.post('/movimientos/:id/revertir', revertir, alcance('movimiento'), validateBody(revertirSchema), postRevertirMovimiento);
 // Paso 5 del rediseño: mover entre campos (el destino puede ser una estancia
 // que el usuario no tiene) y movimiento múltiple. Los dos quedan como un
 // evento con sus pasos, que se revierte entero.
@@ -264,7 +271,7 @@ router.post('/movimientos/entre-campos/vista-previa', registrar, soloTodasEntreC
 router.post('/movimientos/entre-campos', registrar, soloTodasEntreCampos, validateBody(entreCamposSchema), postEntreCampos);
 router.post('/movimientos/multiple/vista-previa', registrar, validateBody(multipleSchema), alcanceMultiple, postVistaPreviaMultiple);
 router.post('/movimientos/multiple', registrar, validateBody(multipleSchema), alcanceMultiple, postMultiple);
-router.post('/eventos/:id/revertir', revertir, alcanceEvento, postRevertirEvento);
+router.post('/eventos/:id/revertir', revertir, alcanceEvento, validateBody(revertirSchema), postRevertirEvento);
 // Entradas (nacimiento, compra...) y salidas (muerte, venta...). Quedan en la
 // misma lista que los movimientos y se revierten igual.
 router.post('/entradas-salidas/vista-previa', registrar, validateBody(entradaSalidaSchema), alcanceEntradaSalida, postVistaPreviaEntradaSalida);
@@ -274,8 +281,14 @@ router.post('/entradas-salidas', registrar, envio('entradas-salidas'), validateB
 // movimientos (?ver=eventos o ?ver=todo). Anular pide el permiso de revertir.
 router.post('/eventos-registro/vista-previa', registrar, validateBody(eventoSchema), alcanceRegistroEvento, postVistaPreviaEvento);
 router.post('/eventos-registro', registrar, envio('eventos-registro'), validateBody(eventoSchema), alcanceRegistroEvento, postEvento);
-router.post('/eventos-registro/grupo/:grupoId/anular', revertir, alcanceAnularEvento, postAnularGrupoEventos);
-router.post('/eventos-registro/:id/anular', revertir, alcanceAnularEvento, postAnularEvento);
+router.post('/eventos-registro/grupo/:grupoId/anular', revertir, alcanceAnularEvento, validateBody(revertirSchema), postAnularGrupoEventos);
+router.post('/eventos-registro/:id/anular', revertir, alcanceAnularEvento, validateBody(revertirSchema), postAnularEvento);
+// El detalle de una fila de Historial y corregir sin revertir (fase 4 del
+// diseño, 02/12/2026). Corregir pide el permiso de revertir (Diego, 02/12).
+router.get('/historial/operaciones/:id', ver, alcanceOperacion, getHistorialOperacion);
+router.get('/historial/cargas/:grupoId', ver, alcanceAnularEvento, getHistorialCarga);
+router.post('/eventos-registro/:id/corregir', revertir, alcanceAnularEvento, validateBody(corregirSchema), postCorregirRegistro);
+router.post('/movimientos/:id/corregir-peso', revertir, alcance('movimiento'), validateBody(corregirPesoSchema), postCorregirPesoMovimiento);
 
 // Procesos (ciclo reproductivo): un servicio con sus etapas. Las cargas se
 // anulan como los eventos (/eventos-registro/grupo/:grupoId/anular).

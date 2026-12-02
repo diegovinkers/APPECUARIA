@@ -110,10 +110,10 @@ describe('permisos de Pecuaria por rol', () => {
       .send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'SUMAR', loteDestinoId: B.id })
       .expect(201);
     const id = body.movimiento?.id ?? body.id ?? (await prisma.movimiento.findFirst({ select: { id: true } })).id;
-    await capataz.post(`/api/pecuaria/movimientos/${id}/revertir`).expect(403);
+    await capataz.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(403);
     await capataz.post('/api/pecuaria/categorias').send({ nombre: 'Nueva' }).expect(403);
     // El que tiene ANULAR sí.
-    await jefe.post(`/api/pecuaria/movimientos/${id}/revertir`).expect(201);
+    await jefe.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
   });
 });
 
@@ -171,7 +171,7 @@ describe('alcance por estancia', () => {
       .send({ loteOrigenId: LO.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: LO.categoriaId } })
       .expect(201);
     const id = body.movimiento?.id ?? body.id ?? (await prisma.movimiento.findFirst({ select: { id: true } })).id;
-    await encargado.post(`/api/pecuaria/movimientos/${id}/revertir`).expect(404);
+    await encargado.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(404);
   });
 
   it('importa solo la planilla de su estancia; una estancia nueva pide "todas"', async () => {

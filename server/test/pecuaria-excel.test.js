@@ -65,7 +65,7 @@ describe('Descargar Excel de la ficha del potrero', () => {
 
   it('ver=eventos trae solo los eventos; un anulado dice (anulado)', async () => {
     const { agent, P1, ev } = await preparar();
-    await agent.post(`${API}/eventos-registro/grupo/${ev.grupoId}/anular`).send({}).expect(200);
+    await agent.post(`${API}/eventos-registro/grupo/${ev.grupoId}/anular`).send({ motivo: 'Prueba' }).expect(200);
     const { libro } = await excel(agent, P1.id, 'eventos');
     const historial = libro.getWorksheet('Historial');
     expect(historial.rowCount).toBe(2);

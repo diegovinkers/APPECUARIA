@@ -11,8 +11,8 @@ useTestDatabase();
 
 const API = '/api/pecuaria';
 const op = (id) => prisma.eventoMovimiento.findUnique({ where: { id } });
-const revertir = (agent, id, esperado = 201) => agent.post(`${API}/operaciones/${id}/revertir`).expect(esperado);
-const anularUltimo = (agent, id, esperado = 201) => agent.post(`${API}/operaciones/${id}/anular-ultimo`).expect(esperado);
+const revertir = (agent, id, esperado = 201) => agent.post(`${API}/operaciones/${id}/revertir`).send({ motivo: 'Prueba' }).expect(esperado);
+const anularUltimo = (agent, id, esperado = 201) => agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba' }).expect(esperado);
 
 // El ejemplo #45: 8.1 → Manga, vacuna, 115 a 12 y 5 de vuelta a 8.1.
 async function ejemplo45(ctx) {
@@ -78,7 +78,7 @@ describe('revertir la operación entera', () => {
     const parte = await prisma.lote.findFirst({ where: { potreroId: ctx.P12.id, activo: true } });
     await ctx.agent.post(`${API}/movimientos`).send({ loteOrigenId: parte.id, cabezas: 10, destinoPotreroId: ctx.P55.id, modo: 'NUEVO', mismoLote: true }).expect(201);
     const { body } = await revertir(ctx.agent, id, 409);
-    expect(body.errors[0]).toMatch(/hubo otros cambios en 12/);
+    expect(body.errors[0]).toMatch(/Primero hay que revertir la operación #[0-9]+ del/);
     expect(await stock(ctx.P12.id)).toEqual([[AUTO, 'Terneros', 105]]);
   });
 
@@ -179,7 +179,7 @@ describe('cambios de afuera entre los pasos (revisión de la fase 6)', () => {
 
     // Revertir entera borraría los 30 de 9 (el paso 1 volvería a la foto de 8.1 de antes): no se deja.
     const { body: r } = await revertir(agent, id, 409);
-    expect(r.errors[0]).toMatch(/hubo otros cambios en 8\.1/);
+    expect(r.errors[0]).toMatch(/Primero hay que revertir la operación #\d+ del/);
     const ficha = (await agent.get(`${API}/operaciones/${id}`).expect(200)).body;
     expect(ficha.acciones.puedeRevertir).toBe(false);
     expect(await stock(P81.id)).toEqual([['Terneros 8.1', 'Terneros', 120], ['Terneros 9', 'Terneros', 30]]);
@@ -197,8 +197,8 @@ describe('anular el último paso dos veces (revisión de la fase 6)', () => {
     const { body } = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 120, porManga: true }).expect(201);
     const id = body.operacion.id;
     await agent.post(`${API}/operaciones/${id}/sacar`).send({ partes: [{ loteId: A.id, cabezas: 120, destinoPotreroId: P12.id }] }).expect(201);
-    await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ paso: 2 }).expect(201);
-    const { body: r } = await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ paso: 2 }).expect(409);
+    await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba', paso: 2 }).expect(201);
+    const { body: r } = await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba', paso: 2 }).expect(409);
     expect(r.errors[0]).toMatch(/El paso 2 ya no es el último/);
     expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 120]]);
   });

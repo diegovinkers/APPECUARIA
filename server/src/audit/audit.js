@@ -75,6 +75,11 @@ export const ACCION = {
   EVENTO_REGISTRADO: 'EVENTO_REGISTRADO',
   // detalle: { tipo, fecha, grupoId, registros: [ids], lotes: [{ lote, potrero, cabezas }], cambiaStock }
   EVENTO_ANULADO: 'EVENTO_ANULADO',
+  // Corregir sin revertir (fase 4 del diseño, 02/12/2026): un registro nuevo que corrige
+  // el peso de una pesada o de un movimiento, o el conteo de un recuento.
+  // entidad = evento_registro, entidad_id = el registro nuevo.
+  // detalle: { corrige: { que: 'registro' | 'movimiento', id, fecha }, tipo, lote, antes, despues, motivo }
+  REGISTRO_CORREGIDO: 'REGISTRO_CORREGIDO',
   // Procesos. entidad = proceso, entidad_id = el proceso.
   // detalle: { nombre, campania, modalidad, fecha, lotes, cabezas | enCurso }
   PROCESO_CREADO: 'PROCESO_CREADO',

@@ -358,6 +358,46 @@ describe('Marco: barras y panel', () => {
     expect(contenedor.querySelector('aside[aria-label="Filtros"]').className).toContain('translate-x-0');
   });
 
+  it('en la compu el panel también arranca cerrado y se abre y se cierra con la flechita (02/12)', () => {
+    act(() =>
+      root.render(
+        <MemoryRouter initialEntries={['/con-filtros']}>
+          <Routes>
+            <Route element={<Marco />}>
+              <Route
+                path="/con-filtros"
+                element={
+                  <PanelFiltros activos={1}>
+                    <p>Filtro de prueba</p>
+                  </PanelFiltros>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    const panel = () => contenedor.querySelector('aside[aria-label="Filtros"]');
+    const flechita = () => contenedor.querySelector('[data-testid="flechita-filtros"]');
+    // Cerrado: en la compu no ocupa lugar (lg:hidden); la tabla va a todo el ancho.
+    expect(panel().className).toMatch(/-translate-x-full lg:hidden/);
+    expect(flechita().getAttribute('aria-expanded')).toBe('false');
+    // La flechita se ve en todos los tamaños (antes era solo del celular).
+    expect(flechita().className).not.toContain('lg:hidden');
+    click(flechita());
+    // Abierto: al costado, empujando la tabla (lg:static), y la flechita queda
+    // pegada al panel para cerrarlo.
+    expect(panel().className).toContain('translate-x-0');
+    expect(panel().className).toContain('lg:static');
+    expect(flechita().getAttribute('aria-label')).toBe('Cerrar los filtros');
+    expect(flechita().className).toContain('lg:left-72');
+    // La cruz del panel también cierra en la compu.
+    const cruz = [...panel().querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Cerrar');
+    expect(cruz.className).not.toContain('lg:hidden');
+    click(flechita());
+    expect(panel().className).toMatch(/-translate-x-full lg:hidden/);
+  });
+
   it('ocupa justo la pantalla: lo que scrollea es el contenido, no la página', () => {
     montar();
     expect(contenedor.firstElementChild.className).toContain('fixed inset-0');

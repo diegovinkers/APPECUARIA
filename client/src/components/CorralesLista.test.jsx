@@ -126,15 +126,25 @@ describe('la tabla de corrales', () => {
   it('sin hectáreas ni carga: en el celular Corral, Cab., Días, Peso hoy y cm/cab', () => {
     montar(tres());
     const celular = titulos()
-      .filter((th) => !th.className.includes('hidden'))
+      .filter((th) => !/(^|\s)hidden(\s|$)/.test(th.className))
       .map((th) => textoCelular(th).replace(/[↕▲▼]/g, ''));
     expect(celular).toEqual(['Corral', 'Cab.', 'Días', 'Peso hoy', 'cm/cab']);
     expect(contenedor.textContent).not.toMatch(/cab\/ha|kg\/ha/);
   });
 
+  it('sin scroll de costado (02/12): ancho fijo y las columnas de la compu solo con la tabla ancha (la caja es un contenedor)', () => {
+    montar(tres());
+    expect(contenedor.querySelector('table').className).toContain('table-fixed');
+    expect(contenedor.querySelector('table').className).not.toMatch(/min-w|table-auto/);
+    expect(contenedor.querySelector('[data-testid="tabla-corrales"]').className).toContain('overflow-x-hidden');
+    expect(contenedor.querySelector('[data-testid="caja-potreros"]').className).toContain('@container');
+    const deLaCompu = titulos().filter((th) => th.className.includes('hidden @min-[62rem]:table-cell'));
+    expect(deLaCompu.map((th) => th.textContent.replace(/[↕▲▼]/g, ''))).toEqual(['Categorías', 'Peso entrada', 'GMD', 'kg ganados', 'Salida', 'Valor']);
+  });
+
   it('en el celular, debajo: categoría y etapa; lo que falta para salir; la ganancia diaria', () => {
     montar(tres());
-    const celdas = [...filas()[0].querySelectorAll('td')].filter((td) => !td.className.includes('hidden'));
+    const celdas = [...filas()[0].querySelectorAll('td')].filter((td) => !/(^|\s)hidden(\s|$)/.test(td.className));
     expect(celdas.map(textoCelular)).toEqual(['C1Novillos 1-2Engorde', '80', '30en 90 d', '≈345≈1,5 kg/d', '25']);
     // 25 cm contra un objetivo de 30: apretado, en ámbar, con la barra a 5/6.
     const barra = filas()[0].querySelector('[data-testid="barra-comedero"] span');

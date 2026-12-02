@@ -162,7 +162,7 @@ describe('Historial y entre campos (fase 4)', () => {
     const { body } = await agent.get(`${API}/movimientos?grupo=estancias`).expect(200);
     expect(body.movimientos).toHaveLength(3);
     expect(body.resumen.cabezas).toBe(120);
-    await agent.post(`${API}/operaciones/${viaje.operacion.id}/revertir`).expect(201);
+    await agent.post(`${API}/operaciones/${viaje.operacion.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     const { body: despues } = await agent.get(`${API}/campos/${campo.id}/movimientos`).expect(200);
     const reversion = despues.movimientos.find((m) => m.modo === 'REVERSION');
     expect(reversion.evento).toMatchObject({ tipo: 'REVERSION', revierteATipo: 'ENTRE_CAMPOS' });

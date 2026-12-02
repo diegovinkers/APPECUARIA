@@ -103,10 +103,10 @@ describe('la migración de lo ya cargado', () => {
     await post('/movimientos', { loteOrigenId: A.id, cabezas: 9, destinoPotreroId: P3.id, modo: 'SUMAR', loteDestinoId: B.id });
     await post('/movimientos', { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } });
     const ultimo = await prisma.movimiento.findFirst({ orderBy: { id: 'desc' } });
-    await post(`/movimientos/${ultimo.id}/revertir`, {});
+    await post(`/movimientos/${ultimo.id}/revertir`, { motivo: 'Prueba' });
     await post('/eventos-registro', { tipoId: tipos.RECUENTO.id, lineas: [{ loteId: A.id, contadas: 30, motivo: 'Faltan' }] });
     const mas = await post('/eventos-registro', { tipoId: tipos.RECUENTO.id, lineas: [{ loteId: A.id, contadas: 50, motivo: 'Aparecieron' }] });
-    await post(`/eventos-registro/${mas.eventos[0].id}/anular`, {}, 200);
+    await post(`/eventos-registro/${mas.eventos[0].id}/anular`, { motivo: 'Prueba' }, 200);
     await post('/entradas-salidas', { tipoId: tipos.NACIMIENTO.id, potreroId: P2.id, lineas: [{ cabezas: 12, nuevoLote: { categoriaId: cat.Terneros } }] });
     await post('/movimientos', { loteOrigenId: B.id, cabezas: 19, destinoPotreroId: P3.id, modo: 'CATEGORIA', categoriaId: cat.Novillos });
     await post('/entradas-salidas', { tipoId: tipos.VENTA.id, loteId: B.id, cabezas: 3, guia: 'V-1' });

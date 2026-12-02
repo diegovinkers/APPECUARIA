@@ -43,7 +43,7 @@ export default function RolesPage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-5 sm:py-8">
+    <main className="w-full px-4 lg:px-6 py-5 sm:py-8">
       <h1 className="text-2xl font-bold sm:text-3xl">Roles y permisos</h1>
       <p className="mb-4 mt-1 text-sm text-suelo-600">
         El rol dice qué puede hacer cada uno. Dónde (en qué estancias) se asigna a cada usuario, en Usuarios.
@@ -53,7 +53,7 @@ export default function RolesPage() {
 
       {puedo('roles:CREAR') && <NuevoRol onCrear={(data) => run(() => createRol(data), 'No se pudo crear el rol', `Rol ${data.nombre} creado.`)} />}
 
-      <ul className="space-y-3">
+      <ul className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         {roles.map((rol) => (
           <RolTarjeta
             key={rol.id}

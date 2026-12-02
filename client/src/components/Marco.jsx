@@ -511,19 +511,21 @@ function MarcoInterno() {
 
       <div className="relative flex min-h-0 flex-1">
         <RuedaActualizar {...tirar} />
-        {/* Panel de filtros: cajón en el celular, fijo en la compu. */}
+        {/* Panel de filtros: cajón en el celular; en la compu, al costado y
+            empujando la tabla. En los dos arranca cerrado y se abre con la
+            flechita del borde o el botón Filtros (pedido de Diego, 02/12). */}
         {hayFiltros && filtros.abierto && (
           <button type="button" aria-label="Cerrar los filtros" onClick={() => setFiltrosAbierto(false)} className="fixed inset-0 z-40 bg-black/40 lg:hidden" />
         )}
         <aside
           aria-label="Filtros"
           className={`${hayFiltros ? '' : 'hidden'} fixed inset-y-0 left-0 z-40 w-[85%] max-w-xs overflow-y-auto bg-superficie p-4 pt-[max(1rem,env(safe-area-inset-top))] shadow-xl transition-transform ${
-            filtros.abierto ? 'translate-x-0' : '-translate-x-full'
+            filtros.abierto ? 'translate-x-0' : '-translate-x-full lg:hidden'
           } lg:static lg:z-0 lg:w-72 lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:border-r lg:border-suelo-200 lg:shadow-none`}
         >
           <div className="mb-3 flex items-center justify-between">
             <p className="font-semibold">Filtros</p>
-            <button type="button" onClick={() => setFiltrosAbierto(false)} aria-label="Cerrar" className="rounded-md p-1.5 text-suelo-600 hover:bg-suelo-200/70 lg:hidden">
+            <button type="button" onClick={() => setFiltrosAbierto(false)} aria-label="Cerrar" className="rounded-md p-1.5 text-suelo-600 hover:bg-suelo-200/70">
               <Icono nombre="cerrar" className="h-6 w-6" />
             </button>
           </div>
@@ -543,15 +545,20 @@ function MarcoInterno() {
         </div>
       </div>
 
-      {/* Celular: la flechita del borde (solo si la pantalla tiene filtros) y la barra de abajo. */}
+      {/* La flechita del borde (solo si la pantalla tiene filtros): abre los
+          filtros. En la compu, con el panel abierto, queda pegada a él y lo cierra. */}
       {hayFiltros && (
         <button
           type="button"
-          onClick={() => setFiltrosAbierto(true)}
-          aria-label="Abrir los filtros"
-          className="fixed left-0 top-1/2 z-20 flex h-12 w-5 -translate-y-1/2 items-center justify-center rounded-r-lg bg-boton/90 text-white lg:hidden teclado:hidden"
+          onClick={() => setFiltrosAbierto(!filtros.abierto)}
+          aria-label={filtros.abierto ? 'Cerrar los filtros' : 'Abrir los filtros'}
+          aria-expanded={filtros.abierto}
+          className={`fixed top-1/2 z-20 h-12 w-5 -translate-y-1/2 items-center justify-center rounded-r-lg bg-boton/90 text-white hover:bg-boton teclado:hidden ${
+            filtros.abierto ? 'hidden lg:left-72 lg:flex' : 'left-0 flex'
+          }`}
+          data-testid="flechita-filtros"
         >
-          <Icono nombre="derecha" className="h-4 w-4" />
+          <Icono nombre={filtros.abierto ? 'izquierda' : 'derecha'} className="h-4 w-4" />
         </button>
       )}
 

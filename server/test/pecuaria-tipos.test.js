@@ -354,7 +354,7 @@ describe('los movimientos quedan vinculados a su tipo', () => {
     const nuevo = await mover(agent, { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { nombre: 'Lote C', categoriaId: cat.Terneros } });
     const entero = await mover(agent, { loteOrigenId: B.id, cabezas: 110, destinoPotreroId: P1.id, modo: 'ENTERO' });
     const categoria = await mover(agent, { loteOrigenId: B.id, cabezas: 110, destinoPotreroId: P1.id, modo: 'CATEGORIA', categoriaId: cat.Terneras });
-    const reversion = (await agent.post(`${API}/movimientos/${categoria.id}/revertir`).expect(201)).body;
+    const reversion = (await agent.post(`${API}/movimientos/${categoria.id}/revertir`).send({ motivo: 'Prueba' }).expect(201)).body;
     const reversionId = reversion.movimiento?.id ?? reversion.id;
 
     expect(await claveDe(sumar.id)).toBe('SUMAR_LOTE');

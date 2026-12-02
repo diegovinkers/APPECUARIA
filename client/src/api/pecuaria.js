@@ -75,7 +75,8 @@ export const editarLote = (id, datos) => api.patch(`/pecuaria/lotes/${id}`, dato
 export const vistaPreviaMovimiento = (datos) => api.post('/pecuaria/movimientos/vista-previa', datos);
 export const registrarMovimiento = (datos) => enviarConUid('/pecuaria/movimientos', datos);
 export const getMovimientos = (campoId, filtros = {}) => api.get(`/pecuaria/campos/${campoId}/movimientos`, { params: filtros });
-export const revertirMovimiento = (id) => api.post(`/pecuaria/movimientos/${id}/revertir`);
+// Revertir y anular piden el motivo (fase 4 del diseño, 02/12/2026).
+export const revertirMovimiento = (id, motivo) => api.post(`/pecuaria/movimientos/${id}/revertir`, { motivo });
 export const getLote = (id) => api.get(`/pecuaria/lotes/${id}`);
 export const editarCategoria = (id, datos) => api.patch(`/pecuaria/categorias/${id}`, datos);
 
@@ -98,7 +99,7 @@ export const vistaPreviaEntreCampos = (datos) => api.post('/pecuaria/movimientos
 export const registrarEntreCampos = (datos) => api.post('/pecuaria/movimientos/entre-campos', datos);
 export const vistaPreviaMultiple = (datos) => api.post('/pecuaria/movimientos/multiple/vista-previa', datos);
 export const registrarMultiple = (datos) => api.post('/pecuaria/movimientos/multiple', datos);
-export const revertirEvento = (id) => api.post(`/pecuaria/eventos/${id}/revertir`);
+export const revertirEvento = (id, motivo) => api.post(`/pecuaria/eventos/${id}/revertir`, { motivo });
 
 // Operaciones y la Manga (docs/superpowers/specs/2026-11-30-operaciones-design.md).
 // Lo que hay en la Manga de una estancia (por operación), o en las de todas.
@@ -108,17 +109,22 @@ export const getOperaciones = (filtros = {}, grupo = 'estancias') => api.get('/p
 export const getOperacion = (id) => api.get(`/pecuaria/operaciones/${id}`);
 // Lo que queda en la Manga: { loteId, como: 'VOLVER' | 'NO_ESTA' | 'MURIO', cabezas, causaId?, motivo? }.
 export const salidaRapida = (id, datos) => api.post(`/pecuaria/operaciones/${id}/salidas-rapidas`, datos);
-export const revertirOperacion = (id) => api.post(`/pecuaria/operaciones/${id}/revertir`);
+export const revertirOperacion = (id, motivo) => api.post(`/pecuaria/operaciones/${id}/revertir`, { motivo });
 // paso: el último que se ve; si ya no lo es (doble toque), el servidor no anula otro.
-export const anularUltimoPaso = (id, paso) => api.post(`/pecuaria/operaciones/${id}/anular-ultimo`, paso != null ? { paso } : {});
+export const anularUltimoPaso = (id, paso, motivo) => api.post(`/pecuaria/operaciones/${id}/anular-ultimo`, { motivo, ...(paso != null && { paso }) });
 
 // Eventos (pesada, recuento, vacuna...): no mueven animales. Se anotan lote por
 // lote (con atajos: la estancia, un potrero, una categoría). En la lista de
 // movimientos van con ?ver=eventos o ?ver=todo.
 export const vistaPreviaEventoRegistro = (datos) => api.post('/pecuaria/eventos-registro/vista-previa', datos);
 export const registrarEventoRegistro = (datos) => enviarConUid('/pecuaria/eventos-registro', datos);
-export const anularEventoRegistro = (id) => api.post(`/pecuaria/eventos-registro/${id}/anular`);
-export const anularGrupoEventos = (grupoId) => api.post(`/pecuaria/eventos-registro/grupo/${grupoId}/anular`);
+export const anularEventoRegistro = (id, motivo) => api.post(`/pecuaria/eventos-registro/${id}/anular`, { motivo });
+export const anularGrupoEventos = (grupoId, motivo) => api.post(`/pecuaria/eventos-registro/grupo/${grupoId}/anular`, { motivo });
+// El detalle de una fila de Historial y corregir sin revertir (fase 4 del diseño).
+export const getHistorialOperacion = (id) => api.get(`/pecuaria/historial/operaciones/${id}`);
+export const getHistorialCarga = (grupoId) => api.get(`/pecuaria/historial/cargas/${grupoId}`);
+export const corregirRegistro = (id, body) => api.post(`/pecuaria/eventos-registro/${id}/corregir`, body);
+export const corregirPesoMovimiento = (id, body) => api.post(`/pecuaria/movimientos/${id}/corregir-peso`, body);
 
 // Procesos (ciclo reproductivo): docs/superpowers/specs/2026-11-20-procesos-design.md.
 export const getProcesos = (campoId, filtros = {}) => api.get(`/pecuaria/campos/${campoId}/procesos`, { params: filtros });

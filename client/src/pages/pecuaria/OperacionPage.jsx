@@ -9,6 +9,7 @@ import { ErrorList, Notice, inputClass } from '../../components/ui';
 import { formatFecha, formatNumero } from '../../components/pecuaria';
 import { EsqueletoFicha } from '../../components/Esqueleto';
 import { textoDesde } from '../../components/manga';
+import ConfirmarConMotivo from '../../components/ConfirmarConMotivo';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -45,6 +46,8 @@ export default function OperacionPage() {
   const [errors, setErrors] = useState([]);
   const [aviso, setAviso] = useState(location.state?.aviso ?? null);
   const [ocupado, setOcupado] = useState(false);
+  // La ventana de deshacer abierta: 'ultimo' (el último paso) o 'todo'.
+  const [deshacer, setDeshacer] = useState(null);
 
   const cargar = useCallback(
     () =>
@@ -74,7 +77,7 @@ export default function OperacionPage() {
 
   if (!op) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-6">
+      <main className="w-full px-4 lg:px-6 py-6">
         <ErrorList errors={errors} />
         {!errors.length && <EsqueletoFicha testId="esqueleto-operacion" />}
       </main>
@@ -91,7 +94,7 @@ export default function OperacionPage() {
   const colorEstado = op.revertida ? 'bg-red-500/15 text-red-800' : abierta ? 'bg-trigo-100 text-trigo-600' : 'bg-suelo-200 text-suelo-700';
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-5 sm:py-8">
+    <main className="w-full px-4 lg:px-6 py-5 sm:py-8">
       <Link to="/pecuaria/operaciones" className="text-sm text-campo-600 hover:underline">
         ← Operaciones
       </Link>
@@ -181,10 +184,7 @@ export default function OperacionPage() {
             <button
               type="button"
               disabled={ocupado}
-              onClick={() =>
-                window.confirm('¿Anular el último paso? Lo que hizo vuelve a como estaba. Queda registrado.') &&
-                hacer(() => anularUltimoPaso(op.id, op.pasos.filter((p) => !p.anulado).at(-1)?.paso), 'Se anuló el último paso.')
-              }
+              onClick={() => setDeshacer('ultimo')}
               className="font-medium text-tierra-600 hover:underline"
             >
               Anular el último paso
@@ -194,16 +194,35 @@ export default function OperacionPage() {
             <button
               type="button"
               disabled={ocupado}
-              onClick={() =>
-                window.confirm('¿Revertir toda la operación? Todos sus pasos vuelven a como estaban. Queda registrado: la operación y la reversión.') &&
-                hacer(() => revertirOperacion(op.id), 'Se revirtió la operación.')
-              }
+              onClick={() => setDeshacer('todo')}
               className="font-medium text-red-700 hover:underline"
             >
               Revertir toda la operación
             </button>
           )}
         </section>
+      )}
+      {/* Deshacer pide el motivo (fase 4 del diseño, 02/12): queda guardado. */}
+      {deshacer && (
+        <ConfirmarConMotivo
+          titulo={deshacer === 'todo' ? '¿Revertir toda la operación?' : '¿Anular el último paso?'}
+          lineas={
+            deshacer === 'todo'
+              ? ['Todos sus pasos vuelven a como estaban.']
+              : [`Se deshace el paso ${ultimoPaso(op)?.paso}: ${ultimoPaso(op)?.texto ?? ''}`, 'Lo que hizo vuelve a como estaba.']
+          }
+          aviso={deshacer === 'todo' ? 'Nada se borra: quedan la operación y la reversión, con quién, cuándo y por qué.' : 'Nada se borra: queda tachado, con quién, cuándo y por qué.'}
+          boton={deshacer === 'todo' ? 'Revertir' : 'Anular el paso'}
+          onCerrar={() => setDeshacer(null)}
+          onConfirmar={async (motivo) => {
+            if (deshacer === 'todo') await revertirOperacion(op.id, motivo);
+            else await anularUltimoPaso(op.id, ultimoPaso(op)?.paso, motivo);
+            setDeshacer(null);
+            setErrors([]);
+            setAviso(deshacer === 'todo' ? 'Se revirtió la operación.' : 'Se anuló el último paso.');
+            await cargar();
+          }}
+        />
       )}
       {anula && op.procesoId && op.pasos.some((p) => p.clase === 'PROCESO' && !p.anulado) && (
         <p className="mt-4 text-xs text-suelo-600" data-testid="carga-del-proceso">
@@ -339,3 +358,6 @@ function LoteEnManga({ lote: l, manga, volverA, registra, viaje, ocupado, onSali
     </li>
   );
 }
+
+// El último paso que sigue en pie (el que "Anular el último paso" deshace).
+const ultimoPaso = (op) => op.pasos.filter((p) => !p.anulado).at(-1) ?? null;

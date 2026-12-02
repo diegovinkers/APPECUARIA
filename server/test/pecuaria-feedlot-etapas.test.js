@@ -327,7 +327,7 @@ describe('precio de venta real', () => {
     const { agent, tipos, F, C1, fx } = await preparar();
     const { movimientos } = await registrar(agent, { tipoId: tipos.VENTA.id, loteId: F.id, cabezas: 80, pesoPromedioKg: 360, precioVentaUsd: 3.2, precioVentaPor: 'KG', guia: 'V-1' });
     expect((await prisma.lote.findUnique({ where: { id: F.id } })).activo).toBe(false);
-    await agent.post(`${API}/movimientos/${movimientos[0].id}/revertir`).expect(201);
+    await agent.post(`${API}/movimientos/${movimientos[0].id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     const corral = (await agent.get(`${API}/potreros/${C1.id}`).expect(200)).body;
     expect(corral.stock.lineas.map((l) => [l.lote, l.cabezas])).toEqual([['F', 80]]);
     const lista = (await agent.get(`${API}/campos/${fx.id}/movimientos`).expect(200)).body.movimientos;

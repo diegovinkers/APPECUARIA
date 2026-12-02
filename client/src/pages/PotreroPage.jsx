@@ -83,7 +83,7 @@ export default function PotreroPage() {
 
   if (!potrero) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-6">
+      <main className="w-full px-4 lg:px-6 py-6">
         <ErrorList errors={errors} />
         {!errors.length && <EsqueletoFicha testId="esqueleto-ficha" />}
       </main>
@@ -114,7 +114,7 @@ export default function PotreroPage() {
   // kg/ha) no se repite arriba: lo dice la primera fila de "Movimientos"
   // (pedido del jefe, 24/11: la ficha muestra cómo fue cambiando el potrero).
   return (
-    <main className="mx-auto max-w-3xl px-4 py-4 sm:py-8">
+    <main className="w-full px-4 lg:px-6 py-4 sm:py-8">
       <div className="flex items-center justify-between gap-2">
         <Link to="/pecuaria/potreros" className="text-sm text-campo-600 hover:underline">
           ← Potreros

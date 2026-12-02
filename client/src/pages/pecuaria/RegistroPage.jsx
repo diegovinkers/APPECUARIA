@@ -57,7 +57,7 @@ export default function RegistroPage() {
       <ErrorList errors={errors} />
       {!campoId && !todas && <SinEstancia />}
       {/* Mientras llegan los potreros, la tabla vacía (la misma que muestra la lista mientras carga). */}
-      {(campoId || todas) && !potreros && !errors.length && <EsqueletoHistorial ver={ver} />}
+      {(campoId || todas) && !potreros && !errors.length && <EsqueletoHistorial todas={todas} />}
       {potreros && <MovimientosLista key={ver} ver={ver} campoId={campoId} potreros={potreros} todas={todas} grupo={grupo} />}
       {/* Abajo, a lo ancho y cerca del pulgar (24/11): las pestañas y los
           filtros, iguales en las dos (anotar va en el "+"). Con el celular

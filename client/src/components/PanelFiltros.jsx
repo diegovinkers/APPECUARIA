@@ -5,8 +5,9 @@ import Icono from './Icono';
 // El panel izquierdo muestra los filtros de la pantalla donde estás (pedido de
 // Diego, 19/11): Potreros y Movimientos ponen los suyos con <PanelFiltros>.
 // En el celular es un cajón que se abre con la flechita del borde o con el
-// botón "Filtros"; en la compu queda fijo a la izquierda. Las pantallas sin
-// filtros no lo muestran.
+// botón "Filtros"; en la compu se abre al costado y empuja la tabla. En los
+// dos arranca cerrado (pedido de Diego, 02/12). Las pantallas sin filtros no
+// lo muestran.
 const Ctx = createContext(null);
 
 export function PanelFiltrosProvider({ children }) {
@@ -50,21 +51,23 @@ export function usePanelFiltros() {
 // compacto: el botón es solo el ícono (y cuántos hay), y "Limpiar" queda
 // adentro del cajón (Registro, Procesos y Potreros: pedido de Diego, 24/11).
 export default function PanelFiltros({ activos = 0, onLimpiar, compacto = false, children }) {
-  const { destino, setAbierto, setCuantos, destinoBoton } = usePanelFiltros();
+  const { destino, abierto, setAbierto, setCuantos, destinoBoton } = usePanelFiltros();
 
   useEffect(() => {
     setCuantos((n) => n + 1);
     return () => setCuantos((n) => n - 1);
   }, [setCuantos]);
 
-  // En el celular: el botón para abrir el cajón (en la compu el panel está fijo).
-  // Acostado no se muestra (25/11, Diego: ocupa lugar): queda la flechita del borde.
+  // El botón para abrir los filtros (celular y compu: en los dos arrancan
+  // cerrados, 02/12). Acostado no se muestra (25/11, Diego: ocupa lugar): queda
+  // la flechita del borde.
   const boton = (
-    <div className={`flex items-center gap-2 lg:hidden acostado:hidden ${destinoBoton ? '' : 'mb-2'}`} data-testid="boton-filtros">
+    <div className={`flex items-center gap-2 acostado:hidden ${destinoBoton ? '' : 'mb-2'}`} data-testid="boton-filtros">
       <button
         type="button"
-        onClick={() => setAbierto(true)}
+        onClick={() => setAbierto((a) => !a)}
         aria-label={compacto ? 'Filtros' : undefined}
+        aria-expanded={abierto}
         className="flex items-center gap-1.5 rounded-md border border-suelo-300 bg-superficie px-2.5 py-1.5 text-sm font-medium text-suelo-800 hover:border-campo-400"
       >
         <Icono nombre="configuracion" className="h-4 w-4" />

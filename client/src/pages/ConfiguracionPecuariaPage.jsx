@@ -99,7 +99,7 @@ export default function ConfiguracionPecuariaPage() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
+    <main className="w-full px-4 lg:px-6 py-6 sm:py-10">
       <Link to="/pecuaria/resumen" className="text-sm text-campo-600 hover:underline">
         ← Resumen
       </Link>

@@ -61,10 +61,10 @@ describe('cada uno actúa en su estancia', () => {
     await capEJ.post(`${API}/operaciones/${id}/sacar`).send({ partes: [{ loteId: A.id, cabezas: 120, destinoPotreroId: P4.id }] }).expect(404);
     await capEJ.post(`${API}/operaciones/${id}/sacar`).send({ partes: [{ loteId: A.id, cabezas: 120, destinoPotreroId: P12.id }] }).expect(404);
     await capEJ.post(`${API}/operaciones/${id}/salidas-rapidas`).send({ loteId: A.id, como: 'NO_ESTA', cabezas: 1, motivo: 'prueba' }).expect(404);
-    const { body: e } = await capEJ.post(`${API}/operaciones/${id}/anular-ultimo`).expect(403);
+    const { body: e } = await capEJ.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba' }).expect(403);
     expect(e.errors[0]).toBe('Deshacer una operación entre estancias lo hace un encargado de todas las estancias');
-    await capEJ.post(`${API}/operaciones/${id}/revertir`).expect(403);
-    await capEJ.post(`${API}/eventos/${id}/revertir`).expect(403);
+    await capEJ.post(`${API}/operaciones/${id}/revertir`).send({ motivo: 'Prueba' }).expect(403);
+    await capEJ.post(`${API}/eventos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(403);
 
     // El de OT la ve y saca lo suyo.
     await capOT.get(`${API}/operaciones/${id}`).expect(200);
@@ -76,7 +76,7 @@ describe('cada uno actúa en su estancia', () => {
     const { capEJ, A, P12 } = await preparar();
     const { body } = await capEJ.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 120, porManga: true }).expect(201);
     await capEJ.post(`${API}/operaciones/${body.operacion.id}/sacar`).send({ partes: [{ loteId: A.id, cabezas: 120, destinoPotreroId: P12.id }] }).expect(201);
-    await capEJ.post(`${API}/operaciones/${body.operacion.id}/anular-ultimo`).expect(201);
+    await capEJ.post(`${API}/operaciones/${body.operacion.id}/anular-ultimo`).send({ motivo: 'Prueba' }).expect(201);
   });
 });
 

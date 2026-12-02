@@ -1,13 +1,15 @@
 // Errores que el manejador de app.js convierte en { errors: [mensaje] }
 // con el status indicado. Se pueden lanzar desde cualquier capa.
 // `code` es opcional: un identificador fijo para que el front reaccione
-// (por ejemplo DEBE_CAMBIAR_PASSWORD) sin depender del texto.
+// (por ejemplo DEBE_CAMBIAR_PASSWORD) sin depender del texto. `extra`: datos
+// que van en la respuesta junto a errors (por ejemplo `primero`).
 export class HttpError extends Error {
-  constructor(status, message, code) {
+  constructor(status, message, code, extra) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
     this.code = code;
+    this.extra = extra;
   }
 }
 

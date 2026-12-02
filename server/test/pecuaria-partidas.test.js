@@ -138,7 +138,7 @@ describe('mover', () => {
     await mover(agent, { loteOrigenId: A.id, cabezas: 9, destinoPotreroId: P3.id, modo: 'SUMAR', loteDestinoId: B.id });
     const m = await prisma.movimiento.findFirst({ orderBy: { id: 'desc' } });
     const antes = await prisma.cambioStock.count();
-    await agent.post(`${API}/movimientos/${m.id}/revertir`).expect(201);
+    await agent.post(`${API}/movimientos/${m.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect(await composicion(A.id)).toEqual([
       [eiA, 40, false],
       [pc, 5, false],
@@ -192,7 +192,7 @@ describe('eventos', () => {
       [eiA, 48, true],
       [pc, 6, true],
     ]);
-    await agent.post(`${API}/eventos-registro/${mas.eventos[0].id}/anular`).expect(200);
+    await agent.post(`${API}/eventos-registro/${mas.eventos[0].id}/anular`).send({ motivo: 'Prueba' }).expect(200);
     expect(await composicion(A.id)).toEqual([
       [eiA, 32, true],
       [pc, 4, true],

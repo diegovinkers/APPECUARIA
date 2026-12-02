@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { fotoActual } from '../src/pecuaria/lotes.js';
 import { useTestDatabase } from './helpers.js';
-import { auditoria, prepararCampo } from './pecuaria-helpers.js';
+import { auditoria, loteDelProceso, prepararCampo } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -56,9 +56,10 @@ async function stock(campoId) {
 }
 const SIEMPRE = { 'Vacas de cría': 250, Toros: 4 };
 
-// Las cabezas de hoy de un lote (por nombre), en su potrero.
-async function cabezasDe(nombre) {
-  const lote = await prisma.lote.findFirst({ where: { nombre } });
+// Las cabezas de hoy de un lote (por su nombre, el registro o la promesa de buscarlo), en su potrero.
+async function cabezasDe(x) {
+  x = await x;
+  const lote = await prisma.lote.findFirst({ where: typeof x === 'string' ? { nombre: x } : { id: x?.id ?? -1 } });
   if (!lote) return null;
   const linea = (await fotoActual(prisma, lote.potreroId))?.lineas.find((l) => l.loteId === lote.id);
   return { cabezas: linea?.cabezas ?? 0, activo: lote.activo, potreroId: lote.potreroId, id: lote.id };
@@ -161,9 +162,12 @@ describe('el servicio del ejemplo, paso a paso', () => {
       ],
     });
     await etapa(agent, proceso.id, 'DIAGNOSTICO', eco('2026-11-20', 85, 15));
+    // Las preñadas, en un lote nuevo en P8; las vacías, en otro en P9.
+    const prenadas = await loteDelProceso(proceso.id, 'PRENADAS', { potreroId: base.P8.id });
+    const engorde = await loteDelProceso(proceso.id, 'LIBRES', { potreroId: base.P9.id });
     expect(await cabezasDe('Vacas')).toMatchObject({ cabezas: 100, activo: true });
-    expect(await cabezasDe('Lote 1-a · preñadas')).toMatchObject({ cabezas: 85 });
-    expect(await cabezasDe('Lote 1-b · engorde')).toMatchObject({ cabezas: 15 });
+    expect(await cabezasDe(prenadas)).toMatchObject({ cabezas: 85 });
+    expect(await cabezasDe(engorde)).toMatchObject({ cabezas: 15 });
     await cuadra();
     f = await ficha(agent, proceso.id);
     expect(f.cronograma.find((i) => i.clave === 'DIAGNOSTICO')).toMatchObject({ avance: 'faltan 150 por ecografiar' });
@@ -172,15 +176,15 @@ describe('el servicio del ejemplo, paso a paso', () => {
 
     // Día 2: 80 preñadas y 20 vacías de las 100 que quedaban: se suman a las de ayer.
     await etapa(agent, proceso.id, 'DIAGNOSTICO', eco('2026-11-21', 80, 20));
-    expect(await cabezasDe('Lote 1-a · preñadas')).toMatchObject({ cabezas: 165 });
-    expect(await cabezasDe('Lote 1-b · engorde')).toMatchObject({ cabezas: 35 });
+    expect(await cabezasDe(prenadas)).toMatchObject({ cabezas: 165 });
+    expect(await cabezasDe(engorde)).toMatchObject({ cabezas: 35 });
     expect((await cabezasDe('Vacas')).activo).toBe(false);
     expect(await prisma.lote.count({ where: { raizId: base.Vacas.id } })).toBe(2);
     await cuadra();
     f = await ficha(agent, proceso.id);
     expect(f.embudo).toMatchObject({ servidas: 250, prenadas: 165, vacias: 35 });
-    expect(f.lotes.find((l) => l.nombre === 'Lote 1-a · preñadas')).toMatchObject({ rol: 'PRENADAS', cabezas: 165 });
-    expect(f.lotes.find((l) => l.nombre === 'Lote 1-b · engorde')).toMatchObject({ rol: 'LIBRES', destino: 'INVERNADA', cabezas: 35 });
+    expect(f.lotes.find((l) => l.loteId === prenadas.id)).toMatchObject({ rol: 'PRENADAS', cabezas: 165 });
+    expect(f.lotes.find((l) => l.loteId === engorde.id)).toMatchObject({ rol: 'LIBRES', destino: 'INVERNADA', cabezas: 35 });
     // Falta la tanda de P5.
     expect(f.cronograma.find((i) => i.clave === 'DIAGNOSTICO')).toMatchObject({ avance: 'faltan 50 por ecografiar' });
 

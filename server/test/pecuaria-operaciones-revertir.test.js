@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { auditoria } from './pecuaria-helpers.js';
+import { auditoria, AUTO } from './pecuaria-helpers.js';
 import { prepararOperaciones, stock, tipoPorClave } from './operaciones-helpers.js';
 
 useTestDatabase();
@@ -79,7 +79,7 @@ describe('revertir la operación entera', () => {
     await ctx.agent.post(`${API}/movimientos`).send({ loteOrigenId: parte.id, cabezas: 10, destinoPotreroId: ctx.P55.id, modo: 'NUEVO', mismoLote: true }).expect(201);
     const { body } = await revertir(ctx.agent, id, 409);
     expect(body.errors[0]).toMatch(/hubo otros cambios en 12/);
-    expect(await stock(ctx.P12.id)).toEqual([['Lote 1-a', 'Terneros', 105]]);
+    expect(await stock(ctx.P12.id)).toEqual([[AUTO, 'Terneros', 105]]);
   });
 
   it('las de un proceso no se revierten desde acá', async () => {

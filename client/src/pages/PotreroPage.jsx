@@ -248,7 +248,7 @@ export default function PotreroPage() {
           familiasJuntas(stock?.lineas).map((g) => (
             <div key={g.queda.loteId} className="mt-2 rounded-md border border-campo-300 bg-campo-50 p-3 text-sm">
               <p>
-                <strong>{[g.queda, ...g.suman].map((l) => l.lote).join(' y ')}</strong> son del mismo lote y están juntas acá.
+                <strong>{[g.queda, ...g.suman].map((l) => l.lote).join(' y ')}</strong> salieron del mismo lote y están juntos acá.
               </p>
               <button type="button" onClick={() => unir(g)} className="mt-2 rounded-md bg-boton px-3 py-1.5 font-medium text-white hover:bg-boton-hover">
                 Unirlas en {g.queda.lote}

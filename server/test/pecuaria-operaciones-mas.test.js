@@ -2,7 +2,7 @@
 // lo que el "+" necesita del servidor.
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
-import { auditoria } from './pecuaria-helpers.js';
+import { auditoria, AUTO, numeroDeLote } from './pecuaria-helpers.js';
 import { prepararOperaciones, stock, tipoPorClave } from './operaciones-helpers.js';
 import { useTestDatabase } from './helpers.js';
 
@@ -22,7 +22,7 @@ describe('la lista de potreros con la Manga', () => {
     const { body } = await mover(agent, { loteOrigenId: A.id, cabezas: 30, porManga: true });
     const lista = (await agent.get(`${API}/campos/${campo.id}/potreros?conManga=1`).expect(200)).body;
     expect(lista[0]).toMatchObject({ id: mangaEJ.id, nombre: 'Manga', tipo: 'MANGA', llevaPasto: false });
-    expect(lista[0].stock.lotes).toEqual([expect.objectContaining({ lote: 'Lote 1-a', cabezas: 30, operacionId: body.operacion.id })]);
+    expect(lista[0].stock.lotes).toEqual([expect.objectContaining({ lote: AUTO, cabezas: 30, operacionId: body.operacion.id })]);
     // Los potreros comunes traen operacionId null.
     expect(lista.find((p) => p.nombre === '8.1').stock.lotes[0].operacionId).toBeNull();
     // Sin conManga, como siempre.
@@ -136,7 +136,7 @@ describe('un evento por la Manga', () => {
     const feedlot = await prisma.campo.create({ data: { sigla: 'FL', nombre: 'Feedlot Ejemplo', tipo: 'CONFINAMIENTO', orden: 5 } });
     const terneros = await prisma.categoria.findFirst({ where: { nombre: 'Terneros' } });
     const corral = await prisma.potrero.create({ data: { campoId: feedlot.id, nombre: 'Corral 1', tipo: 'CORRAL' } });
-    const loteFl = await prisma.lote.create({ data: { nombre: 'Corral 1 · Terneros', campoId: feedlot.id, potreroId: corral.id, categoriaId: terneros.id } });
+    const loteFl = await prisma.lote.create({ data: { ...(await numeroDeLote()), nombre: 'Corral 1 · Terneros', campoId: feedlot.id, potreroId: corral.id, categoriaId: terneros.id } });
     await prisma.versionStock.create({
       data: { potreroId: corral.id, fecha: new Date('2026-11-01'), origen: 'PLANILLA', lineas: { create: [{ loteId: loteFl.id, categoriaId: terneros.id, cabezas: 10 }] } },
     });

@@ -147,7 +147,7 @@ export function sugerencias({ proceso = {}, anclas = [], lotes = [], plazos = PL
       agregar({ clave: 'FIN_SERVICIO', etapa: 'FIN_SERVICIO', nombre: `${p.FIN_SERVICIO.nombre} (repaso)`, fecha: fechaPlazo(repaso, p.FIN_SERVICIO), real: finReal });
       finServicio = finReal ?? fechaPlazo(repaso, p.FIN_SERVICIO);
     }
-    // Una ecografía por tanda (los lotes de cada tanda: "<lote> · IATF dd/mm").
+    // Una ecografía por tanda (los lotes de cada tanda, por su día).
     for (const t of tandas) {
       const diags = de(a, 'DIAGNOSTICO').filter((x) => t.loteIds.has(x.loteId));
       const falta = Math.max(t.cabezas - diagnosticadas(diags), 0);

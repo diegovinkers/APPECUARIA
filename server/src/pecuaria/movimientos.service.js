@@ -16,8 +16,8 @@ import { prisma } from '../db.js';
 import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { bloquearPotreros, crearLote, crearVersion, fotoActual, nombreDeParte, nombreLibre, nombreOcupado, simular } from './lotes.js';
-import { detallePotrero, fechaUY, nombreAutomaticoDe, parametrosCarga } from './stock.service.js';
+import { automaticoDe, bloquearPotreros, controlarApodo, crearLote, crearVersion, fotoActual, nombreLibre, nombreOcupado, simular } from './lotes.js';
+import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
 import { listPotrerosTodas } from './lugares.repository.js';
@@ -161,20 +161,18 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
     // servicio de procesos (la ruta pública no la acepta).
     if (m === n) throw badRequest(`Van todas sus cabezas (${n}): el lote entero no se aparta`);
     const raizId = lote.raizId ?? lote.id;
-    const raiz = lote.raizId ? await db.lote.findUnique({ where: { id: raizId }, select: { id: true, numero: true, campoId: true } }) : lote;
     const c = body.parteFamilia.categoriaId && body.parteFamilia.categoriaId !== lote.categoriaId ? await categoriaActiva(db, body.parteFamilia.categoriaId) : lote.categoria;
     categoriaDestino = { id: c.id, nombre: c.nombre };
-    // "Lote 12-a · vacías": la letra y el agregado; nunca el potrero (01/12).
-    loteDestino = { id: null, nombre: await nombreDeParte(db, raiz, body.parteFamilia.sufijo ?? null, destino.campoId), raizId };
+    // Un lote nuevo, con su número al registrar (02/12: sin letra ni agregado).
+    loteDestino = { id: null, nombre: 'Lote nuevo', raizId };
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else if (modo === 'NUEVO' && body.mismoLote) {
     if (m === n) throw badRequest(`Van todas sus cabezas (${n}): mové el lote entero`);
     // En la Manga se aparta: la parte queda ahí, en la misma operación.
     if (mismoPotrero && !esManga(destino)) throw badRequest('Para que siga siendo el mismo lote, la parte tiene que ir a otro potrero');
     const raizId = lote.raizId ?? lote.id;
-    const raiz = lote.raizId ? await db.lote.findUnique({ where: { id: raizId }, select: { id: true, numero: true, campoId: true } }) : lote;
     categoriaDestino = { id: lote.categoriaId, nombre: lote.categoria.nombre };
-    loteDestino = { id: null, nombre: await nombreDeParte(db, raiz, null, destino.campoId), raizId };
+    loteDestino = { id: null, nombre: 'Lote nuevo', raizId };
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: lote.categoriaId, categoria: lote.categoria.nombre, cabezas: m, pesoPromedioKg: pm });
   } else if (modo === 'NUEVO') {
     if (!body.nuevoLote?.categoriaId) throw badRequest('Elegí la categoría del lote nuevo');
@@ -182,8 +180,8 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
     categoriaDestino = { id: c.id, nombre: c.nombre };
     const nombre = body.nuevoLote.nombre?.trim();
     // El lote nuevo es de la estancia del destino (la misma, salvo entre campos).
-    if (nombre && (await nombreOcupado(db, destino.campoId, nombre))) throw badRequest(`Ya existe un lote "${nombre}" en ese campo`);
-    // Sin nombre, "Lote N": el número se asigna al registrar (la vista previa no gasta números).
+    if (nombre) await controlarApodo(db, destino.campoId, nombre);
+    // Sin nombre, "26-07": el número se asigna al registrar (la vista previa no gasta números).
     loteDestino = { id: null, nombre: nombre || 'Lote nuevo', nombreElegido: nombre };
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else {
@@ -325,8 +323,9 @@ export async function aplicar(
       campoId: destino.campoId,
       potrero: destino,
       categoria: plan.categoriaDestino,
-      nombre: plan.loteDestino.nombreElegido || (plan.loteDestino.raizId ? plan.loteDestino.nombre : undefined),
+      nombre: plan.loteDestino.nombreElegido || undefined,
       raizId: plan.loteDestino.raizId ?? null,
+      fecha,
     });
     plan.loteDestino.id = nuevo.id;
     plan.loteDestino.nombre = nuevo.nombre;
@@ -1346,9 +1345,10 @@ export async function historialLote(id, { puede = () => true } = {}) {
     loteId &&
     (await prisma.lote.findUnique({
       where: { id: loteId },
-      include: { categoria: { select: { nombre: true } }, potrero: { select: { id: true, nombre: true, tipo: true } } },
+      include: { categoria: { select: { nombre: true } }, potrero: { select: { id: true, nombre: true, tipo: true } }, zafra: { select: { nombre: true } } },
     }));
   if (!lote) throw notFound('Lote no encontrado');
+  const automatico = automaticoDe(lote);
   const foto = await fotoActual(prisma, lote.potreroId);
   const linea = foto.lineas.find((l) => l.loteId === lote.id);
   const movimientos = await aItems(
@@ -1359,10 +1359,11 @@ export async function historialLote(id, { puede = () => true } = {}) {
     lote: {
       id: lote.id,
       nombre: lote.nombre,
-      // El número fijo ("Lote 12"); con apodo se muestra al lado (01/12).
+      // La zafra y el número ("26-07"), fijos (02/12).
+      zafra: lote.zafra.nombre,
       numero: lote.numero,
-      // Con apodo: el nombre automático ("Lote 1-a" en una parte), para verlo al lado.
-      automatico: /^lote \d/i.test(lote.nombre) ? null : await nombreAutomaticoDe(lote),
+      // Con apodo: el nombre automático, para verlo al lado ("Vacas del bajo · 26-07").
+      automatico: lote.nombre === automatico ? null : automatico,
       activo: lote.activo,
       categoria: lote.categoria.nombre,
       potrero: lote.potrero,

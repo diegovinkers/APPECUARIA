@@ -73,13 +73,14 @@ describe('la ficha del lote', () => {
     });
 
   it('⋯ → Cambiar el nombre: guarda el apodo; vacío vuelve al automático', async () => {
-    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: 'Lote 12', numero: 12 } } });
+    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: '26-12', zafra: '26', numero: 12, automatico: null } } });
     api.editarLote.mockResolvedValue({ data: {} });
     await montar();
     await act(async () => contenedor.querySelector('[aria-label="Más opciones"]').click());
     await act(async () => botonTexto('Cambiar el nombre').click());
     const campo = contenedor.querySelector('input[aria-label="Nombre del lote"]');
-    expect(campo.value).toBe('Lote 12');
+    expect(campo.value).toBe('26-12');
+    expect(contenedor.textContent).toContain('vuelve al nombre automático (26-12)');
     await escribir(campo, 'Vacas del bajo');
     await act(async () => botonTexto('Guardar').click());
     expect(api.editarLote).toHaveBeenCalledWith('5', { nombre: 'Vacas del bajo' });
@@ -90,23 +91,17 @@ describe('la ficha del lote', () => {
     expect(api.editarLote).toHaveBeenLastCalledWith('5', { nombre: '' });
   });
 
-  it('con apodo, el número se ve al lado', async () => {
-    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: 'Vacas del bajo', numero: 12 } } });
+  it('con apodo, el nombre automático ("26-12") se ve al lado', async () => {
+    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: 'Vacas del bajo', zafra: '26', numero: 12, automatico: '26-12' } } });
     await montar();
     expect(contenedor.querySelector('h1').textContent).toContain('Vacas del bajo');
-    expect(contenedor.querySelector('h1').textContent).toContain('Lote 12');
+    expect(contenedor.querySelector('h1').textContent).toContain('· 26-12');
   });
 
-  it('una parte con apodo muestra su nombre automático con la letra', async () => {
-    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: 'Del bajo', numero: 1, automatico: 'Lote 1-a' } } });
+  it('con el nombre automático, no se repite al lado', async () => {
+    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: '26-12', zafra: '26', numero: 12, automatico: null } } });
     await montar();
-    expect(contenedor.querySelector('h1').textContent).toContain('· Lote 1-a');
-  });
-
-  it('con el nombre automático, el número no se repite', async () => {
-    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: 'Lote 12', numero: 12 } } });
-    await montar();
-    expect(contenedor.querySelector('h1').textContent).not.toContain('· Lote 12');
+    expect(contenedor.querySelector('h1').textContent).not.toContain('·');
   });
 
   it('sin familia no muestra el cuadro', async () => {

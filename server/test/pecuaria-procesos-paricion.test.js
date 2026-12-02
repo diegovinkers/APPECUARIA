@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { prepararCampo } from './pecuaria-helpers.js';
+import { AUTO, loteDelProceso, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -34,14 +34,15 @@ async function preparar() {
 }
 
 const cargar = async (agent, id, etapa, body, esperado = 201) => (await agent.post(`${API}/procesos/${id}/etapas/${etapa}`).send(body).expect(esperado)).body;
+// Ordenadas por categoría y cabezas (un lote nuevo tiene un número, no un nombre que diga qué es).
 const lineas = async (agent, potrero) =>
-  ((await agent.get(`${API}/potreros/${potrero.id}`).expect(200)).body.stock?.lineas ?? []).map((l) => [l.lote, l.categoria, l.cabezas]).sort((a, b) => a[0].localeCompare(b[0]));
+  ((await agent.get(`${API}/potreros/${potrero.id}`).expect(200)).body.stock?.lineas ?? []).map((l) => [l.lote, l.categoria, l.cabezas]).sort((a, b) => a[1].localeCompare(b[1]) || a[2] - b[2]);
 const parto = (lote, extra = {}) => ({ loteId: lote.id, madres: 6, machos: 3, hembras: 2, muertos: 1, ...extra });
 
 describe('parición sin el sexo de los terneros (24/11)', () => {
   // Diego: al parir se carga el total de terneros; el sexo y las caravanas,
   // después, en otro evento.
-  it('el total va a un solo lote "Terneros/as <mes>" (categoría Terneros/as, sin sexo), que se crea si falta', async () => {
+  it('el total va a un solo lote del mes (categoría Terneros/as, sin sexo), que se crea si falta', async () => {
     const { agent, proceso, P, Q, P12 } = await preparar();
     // Una instalación nueva la trae del seed; una base de antes (desarrollo,
     // Render) no: se borra para probar que la parición la crea.
@@ -51,8 +52,8 @@ describe('parición sin el sexo de los terneros (24/11)', () => {
     const categoria = await prisma.categoria.findUnique({ where: { nombre: 'Terneros/as' } });
     expect(categoria.sexo).toBeNull();
     expect(await lineas(agent, P12)).toEqual([
-      ['Lote 1-a · paridas oct', 'Vaquillonas preñadas', 6],
-      ['Lote 3 · oct-2026', 'Terneros/as', 6],
+      [AUTO, 'Terneros/as', 6],
+      [AUTO, 'Vaquillonas preñadas', 6],
       ['Lote P', 'Vaquillonas preñadas', 12],
       ['Lote Q', 'Vaquillonas preñadas', 20],
     ]);
@@ -63,7 +64,7 @@ describe('parición sin el sexo de los terneros (24/11)', () => {
 
     // Otra carga del mismo mes (otro lote de madres) se suma al mismo lote de terneros/as.
     await cargar(agent, proceso.id, 'PARICION', { fecha: '2026-10-20', lineas: [{ loteId: Q.id, madres: 5, terneros: 6 }] });
-    expect((await lineas(agent, P12)).filter(([, c]) => c === 'Terneros/as')).toEqual([['Lote 3 · oct-2026', 'Terneros/as', 12]]);
+    expect((await lineas(agent, P12)).filter(([, c]) => c === 'Terneros/as')).toEqual([[AUTO, 'Terneros/as', 12]]);
     expect(await prisma.categoria.count({ where: { nombre: 'Terneros/as' } })).toBe(1);
   });
 
@@ -79,18 +80,18 @@ describe('parición sin el sexo de los terneros (24/11)', () => {
 
 describe('parición', () => {
   // Fase 7: la madre no cambia de categoría (el estado va en el rol) y los
-  // terneros van al lote del mes en que nacieron ("Lote N · oct-2026").
+  // terneros van al lote del mes en que nacieron (cada uno con su número).
   it('una carga: las madres pasan a paridas del mes y los terneros entran con ellas', async () => {
     const { agent, proceso, P, P12 } = await preparar();
     const r = await cargar(agent, proceso.id, 'PARICION', { fecha: '2026-10-12', lineas: [parto(P)] });
     expect(await lineas(agent, P12)).toEqual([
-      ['Lote 1-a · paridas oct', 'Vaquillonas preñadas', 6],
-      ['Lote 3 · oct-2026', 'Terneros chicos', 3],
-      ['Lote 4 · oct-2026', 'Terneras chicas', 2],
+      [AUTO, 'Terneras chicas', 2],
+      [AUTO, 'Terneros chicos', 3],
+      [AUTO, 'Vaquillonas preñadas', 6],
       ['Lote P', 'Vaquillonas preñadas', 12],
       ['Lote Q', 'Vaquillonas preñadas', 20],
     ]);
-    const paridas = await prisma.lote.findFirst({ where: { nombre: 'Lote 1-a · paridas oct' } });
+    const paridas = await loteDelProceso(proceso.id, 'PARIDAS', { mes: '2026-10' });
     expect(paridas.raizId).toBe(P.id);
     const nacimientos = await prisma.movimiento.findMany({ where: { procesoId: proceso.id, modo: 'ENTRADA' } });
     expect(nacimientos.map((m) => m.cabezas).sort()).toEqual([2, 3]);
@@ -101,9 +102,9 @@ describe('parición', () => {
     expect(roles).toEqual([
       ['Lote P', 'PRENADAS', null],
       ['Lote Q', 'PRENADAS', null],
-      ['Lote 1-a · paridas oct', 'PARIDAS', '2026-10'],
-      ['Lote 3 · oct-2026', 'CRIAS', '2026-10'],
-      ['Lote 4 · oct-2026', 'CRIAS', '2026-10'],
+      [paridas.nombre, 'PARIDAS', '2026-10'],
+      [AUTO, 'CRIAS', '2026-10'],
+      [AUTO, 'CRIAS', '2026-10'],
     ]);
     expect(r.ficha.embudo).toMatchObject({ paridas: 6, ternerosVivos: 5, nacidosMuertos: 1 });
     expect(r.ficha.etapa).toBe('PARICION');
@@ -115,13 +116,13 @@ describe('parición', () => {
     await cargar(agent, proceso.id, 'PARICION', { fecha: '2026-10-20', lineas: [parto(P, { madres: 4, machos: 2, hembras: 2, muertos: 0 })] });
     await cargar(agent, proceso.id, 'PARICION', { fecha: '2026-11-05', lineas: [parto(P, { madres: 2, machos: 1, hembras: 1, muertos: 0 })] });
     expect(await lineas(agent, P12)).toEqual([
-      ['Lote 1-a · paridas oct', 'Vaquillonas preñadas', 10],
-      ['Lote 1-b · paridas nov', 'Vaquillonas preñadas', 2],
-      ['Lote 3 · oct-2026', 'Terneros chicos', 5],
-      ['Lote 4 · oct-2026', 'Terneras chicas', 4],
-      ['Lote 5 · nov-2026', 'Terneros chicos', 1],
-      ['Lote 6 · nov-2026', 'Terneras chicas', 1],
+      [AUTO, 'Terneras chicas', 1], // noviembre
+      [AUTO, 'Terneras chicas', 4], // octubre
+      [AUTO, 'Terneros chicos', 1], // noviembre
+      [AUTO, 'Terneros chicos', 5], // octubre
+      [AUTO, 'Vaquillonas preñadas', 2], // paridas de noviembre
       ['Lote P', 'Vaquillonas preñadas', 6],
+      [AUTO, 'Vaquillonas preñadas', 10], // paridas de octubre
       ['Lote Q', 'Vaquillonas preñadas', 20],
     ]);
   });
@@ -146,8 +147,8 @@ describe('parición', () => {
     await cargar(agent, proceso.id, 'PARICION', { fecha: '2026-10-12', lineas: [{ loteId: Q.id, madres: 20, machos: 10, hembras: 10 }] });
     const lq = (await lineas(agent, P12)).filter((l) => l[0] !== 'Lote P');
     expect(lq).toEqual([
-      ['Lote 3 · oct-2026', 'Terneros chicos', 10],
-      ['Lote 4 · oct-2026', 'Terneras chicas', 10],
+      [AUTO, 'Terneras chicas', 10],
+      [AUTO, 'Terneros chicos', 10],
       ['Lote Q', 'Vaquillonas preñadas', 20],
     ]);
     expect(await prisma.procesoLote.findFirst({ where: { procesoId: proceso.id, loteId: Q.id } })).toMatchObject({ rol: 'PARIDAS', mes: '2026-10' });
@@ -172,8 +173,8 @@ describe('abortos y fin de la parición', () => {
     expect((await cargar(agent, proceso.id, 'ABORTO', { fecha: '2026-10-01', aVacias: true, lineas: [{ loteId: P.id, cabezas: 2 }] }, 400)).errors[0]).toMatch(/elegí otro potrero/);
     const r = await cargar(agent, proceso.id, 'ABORTO', { fecha: '2026-10-01', aVacias: true, lineas: [{ loteId: P.id, cabezas: 2, potreroId: P13.id }] });
     expect((await lineas(agent, P12)).filter((l) => l[0].startsWith('Lote P'))).toEqual([['Lote P', 'Vaquillonas preñadas', 16]]);
-    expect((await lineas(agent, P13)).map((l) => [l[0], l[2]])).toEqual([['Lote 1-a · engorde', 2]]);
-    const engorde = await prisma.lote.findFirst({ where: { nombre: 'Lote 1-a · engorde' } });
+    expect((await lineas(agent, P13)).map((l) => [l[0], l[2]])).toEqual([[AUTO, 2]]);
+    const engorde = await ultimoLote({ potreroId: P13.id });
     expect(await prisma.procesoLote.findFirst({ where: { procesoId: proceso.id, loteId: engorde.id } })).toMatchObject({ rol: 'LIBRES', destino: 'INVERNADA' });
     expect(r.ficha.embudo.abortos).toBe(2);
     expect(r.ficha.pendientes).toEqual([]);

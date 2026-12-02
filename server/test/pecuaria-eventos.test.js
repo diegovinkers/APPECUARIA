@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { PECUARIA_TODO, loggedAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { auditoria, prepararCampo } from './pecuaria-helpers.js';
+import { auditoria, AUTO, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -54,8 +54,8 @@ describe('mover entre campos', () => {
       .send({ loteOrigenId: A.id, cabezas: 40, destinoPotreroId: O1.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } })
       .expect(201);
     expect(await lineas(agent, P1)).toEqual([['A', 'Terneros', 60]]);
-    expect(await lineas(agent, O1)).toEqual([['Lote 3', 'Terneros', 40]]);
-    const nuevo = await prisma.lote.findFirst({ where: { nombre: 'Lote 3' } });
+    expect(await lineas(agent, O1)).toEqual([[AUTO, 'Terneros', 40]]);
+    const nuevo = await ultimoLote({ potreroId: O1.id });
     expect(nuevo.campoId).toBe(otra.id);
   });
 

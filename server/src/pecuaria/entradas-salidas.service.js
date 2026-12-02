@@ -13,7 +13,7 @@ import { badRequest } from '../errors.js';
 import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, mangaDe } from './manga.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { crearLote, crearVersion, fotoActual, nombreOcupado } from './lotes.js';
+import { crearLote, crearVersion, fotoActual, nombreOcupado, pareceAutomatico } from './lotes.js';
 import { aItems, avisoManga, cabezasDeLaOperacion, datosOperacion, incluir } from './movimientos.service.js';
 import { enOperacion } from './operaciones.service.js';
 import { nombreEntrada } from './operaciones.js';
@@ -201,18 +201,18 @@ async function planEntrada(db, tipo, body, manga) {
     } else if (l.nuevoLote?.categoriaId) {
       const c = await categoriaActiva(db, l.nuevoLote.categoriaId);
       controlarSexo(tipo, c);
-      // Sin nombre, "Lote N" (+ agregado, el mes de una parición): el número se
-      // asigna al registrar, así la vista previa no gasta números (01/12).
+      // Sin nombre, "26-07": el número se asigna al registrar, así la vista
+      // previa no gasta números (02/12: sin agregados).
       const elegido = l.nuevoLote.nombre?.trim() || null;
       if (elegido) {
+        if (pareceAutomatico(elegido)) throw badRequest(`"${elegido}" parece el nombre de otro lote: dejalo vacío y la app le pone su número`);
         if (!(await libre(elegido))) throw badRequest(`Ya existe un lote "${elegido}" en este campo`);
         usados.add(elegido.toLowerCase());
       }
       const nombre = elegido ?? 'Lote nuevo';
-      const agregado = l.nuevoLote.agregado ?? null;
       // `nuevo` marca la línea hasta que el lote exista (al registrar).
       actuales.push({ loteId: null, nuevo: i, lote: nombre, categoriaId: c.id, categoria: c.nombre, orden: c.orden, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg ?? null });
-      lote = { id: null, nuevo: i, nombre, elegido, agregado };
+      lote = { id: null, nuevo: i, nombre, elegido };
       categoria = { id: c.id, nombre: c.nombre };
     } else {
       throw badRequest('Elegí a qué lote van los animales: uno que ya está en el potrero o uno nuevo');
@@ -303,7 +303,7 @@ export async function aplicarEntradaSalida(
   const creados = new Map(); // línea `nuevo` → id del lote creado
   for (const paso of plan.pasos) {
     if (paso.lote.id == null) {
-      const nuevo = await crearLote(tx, { campoId: plan.campoId, potrero: plan.potrero, categoria: paso.categoria, nombre: paso.lote.elegido ?? undefined, agregado: paso.lote.agregado });
+      const nuevo = await crearLote(tx, { campoId: plan.campoId, potrero: plan.potrero, categoria: paso.categoria, nombre: paso.lote.elegido ?? undefined, fecha });
       creados.set(paso.lote.nuevo, nuevo.id);
       paso.lote.id = nuevo.id;
       paso.lote.nombre = nuevo.nombre;

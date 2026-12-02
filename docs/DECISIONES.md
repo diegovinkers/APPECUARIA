@@ -312,7 +312,8 @@ Comparte la arquitectura del módulo Parcelas (§9): base propia sincronizada de
   - **Revertir:** registra el movimiento inverso, que deja los potreros como estaban antes. Nada se borra: quedan el original y la corrección. Solo se puede si después no hubo otros cambios en esos potreros.
   - **Paso 2, Solicitudes** (vuelve la bandeja, que estaba para después de la v1): la app propone cambios de categoría según reglas (por peso y por fecha fija primero; por edad cuando los lotes tengan su fecha de nacimiento) y el encargado los confirma o rechaza. Que solo el encargado pueda confirmar requiere adelantar una parte de los permisos: a decidir.
   - A averiguar con el encargado: con qué criterio cambia hoy de categoría (edad, peso, fecha fija) y qué cambios hace.
-- **Tres calendarios separados en el modelo:** ejercicio fiscal (1/7-30/6), zafra agrícola ("ZF 26/27") y zafra pecuaria (a definir con el encargado).
+- **Tres calendarios separados en el modelo:** ejercicio fiscal (1/7-30/6), zafra agrícola ("ZF 26/27") y zafra pecuaria. **Zafra pecuaria (Diego, 02/12/2026): del 1/7 al 30/6**, en la tabla `zafra`.
+- **Nombre de los lotes (Diego, 02/12/2026, reemplaza a "Lote N"):** la zafra en que se creó y un número que vuelve a 1 en cada zafra ("26-07"). Lo pone la app, no se repite ni cambia nunca, sin letras ni agregados. Al separar, el que se va es un lote nuevo con su número; al juntar, se suman al lote del destino. Detalle en `docs/PECUARIA.md` §10.
 - **Preguntas abiertas:** en CONTEXTO_SAPSA §8 ("Sobre la pecuaria") y al final de `docs/PECUARIA.md`.
 
 ## 11. Rediseño, permisos, estancias e IA (Diego, 18/11/2026)

@@ -10,7 +10,7 @@ import usersRoutes from '../src/users/users.routes.js';
 import rolesRoutes from '../src/roles/roles.routes.js';
 import asistenteRoutes from '../src/asistente/asistente.routes.js';
 import { BOB, PECUARIA_TODO, loggedAgent, rolConPermisos, superAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { dia, prepararCampo } from './pecuaria-helpers.js';
+import { dia, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -28,7 +28,7 @@ async function dosEstancias() {
   const { potrero: P2, lote: l2 } = await base.potrero('2', { hectareas: 40, lotes: [['B', 'Terneros', 50, 200]] });
   const otra = await prisma.campo.create({ data: { sigla: 'OT', nombre: 'Otra Estancia' } });
   const PO = await prisma.potrero.create({ data: { campoId: otra.id, nombre: 'O1', hectareas: 30 } });
-  const LO = await prisma.lote.create({ data: { campoId: otra.id, potreroId: PO.id, categoriaId: base.cat.Terneros, nombre: 'O1 · Terneros' } });
+  const LO = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: otra.id, potreroId: PO.id, categoriaId: base.cat.Terneros, nombre: 'O1 · Terneros' } });
   await prisma.versionStock.create({
     data: {
       potreroId: PO.id,

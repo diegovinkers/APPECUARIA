@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { analisisFeedlot, resumenCorral, sumarDias } from '../src/pecuaria/feedlot.service.js';
 import { useTestDatabase } from './helpers.js';
-import { dia, hoy, prepararCampo } from './pecuaria-helpers.js';
+import { dia, hoy, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -97,7 +97,7 @@ describe('GET potreros de un feedlot', () => {
     const C1 = await prisma.potrero.create({ data: { campoId: fx.id, nombre: 'C1', tipo: 'CORRAL', metrosComedero: 20, orden: 1 } });
     const C2 = await prisma.potrero.create({ data: { campoId: fx.id, nombre: 'C2', tipo: 'CORRAL', orden: 2 } });
     const F = await prisma.lote.create({
-      data: { campoId: fx.id, potreroId: C1.id, categoriaId: base.cat.Novillos, nombre: 'F', fechaEntrada: dia(sumarDias(hoy(), -30)), pesoEntradaKg: 300 },
+      data: { ...(await numeroDeLote()), campoId: fx.id, potreroId: C1.id, categoriaId: base.cat.Novillos, nombre: 'F', fechaEntrada: dia(sumarDias(hoy(), -30)), pesoEntradaKg: 300 },
     });
     await prisma.versionStock.create({
       data: { potreroId: C1.id, fecha: dia(hoy()), origen: 'PLANILLA', lineas: { create: [{ loteId: F.id, categoriaId: base.cat.Novillos, cabezas: 80, pesoPromedioKg: 300 }] } },

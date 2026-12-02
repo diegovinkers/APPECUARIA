@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { dia } from './pecuaria-helpers.js';
+import { dia, numeroDeLote } from './pecuaria-helpers.js';
 import { prepararOperaciones, tipoPorClave } from './operaciones-helpers.js';
 import { textoAvisoManga, tituloDe } from '../src/pecuaria/operaciones.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, siguientePaso } from '../src/pecuaria/operaciones.service.js';
@@ -45,7 +45,7 @@ describe('operación', () => {
     const { campo, cat, mangaEJ } = await prepararOperaciones();
     const usuario = await prisma.usuario.findFirst();
     const op = await prisma.$transaction((tx) => abrirOperacion(tx, { tipo: 'MANGA', campoId: campo.id, fecha: dia('2026-11-28'), usuarioId: null, porManga: true, estado: 'ABIERTA' }));
-    const lote = await prisma.lote.create({ data: { campoId: campo.id, potreroId: mangaEJ.id, categoriaId: cat.Terneros, nombre: 'T Manga', operacionId: op.id } });
+    const lote = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: campo.id, potreroId: mangaEJ.id, categoriaId: cat.Terneros, nombre: 'T Manga', operacionId: op.id } });
     await prisma.versionStock.create({ data: { potreroId: mangaEJ.id, fecha: dia('2026-11-28'), origen: 'MOVIMIENTO', lineas: { create: [{ loteId: lote.id, categoriaId: cat.Terneros, cabezas: 10 }] } } });
     expect(await prisma.$transaction((tx) => actualizarEstado(tx, op.id, usuario.id))).toEqual({ antes: 'ABIERTA', despues: 'ABIERTA' });
 
@@ -85,7 +85,7 @@ describe('enOperacion', () => {
   it('con operacionId usa esa y numera el paso siguiente', async () => {
     const { campo, cat, mangaEJ } = await prepararOperaciones();
     const op = await prisma.$transaction((tx) => abrirOperacion(tx, { tipo: 'MANGA', campoId: campo.id, fecha: dia('2026-11-28'), usuarioId: null, porManga: true, estado: 'ABIERTA', titulo: 'En la Manga' }));
-    const lote = await prisma.lote.create({ data: { campoId: campo.id, potreroId: mangaEJ.id, categoriaId: cat.Terneros, nombre: 'T Manga', operacionId: op.id } });
+    const lote = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: campo.id, potreroId: mangaEJ.id, categoriaId: cat.Terneros, nombre: 'T Manga', operacionId: op.id } });
     await prisma.versionStock.create({ data: { potreroId: mangaEJ.id, fecha: dia('2026-11-28'), origen: 'MOVIMIENTO', lineas: { create: [{ loteId: lote.id, categoriaId: cat.Terneros, cabezas: 10 }] } } });
     const tipo = await tipoPorClave('LOTE_ENTERO');
     await prisma.movimiento.create({ data: { campoId: campo.id, fecha: dia('2026-11-28'), loteDestinoId: lote.id, potreroDestinoId: mangaEJ.id, cabezas: 10, modo: 'ENTERO', tipoId: tipo.id, eventoId: op.id, paso: 1 } });

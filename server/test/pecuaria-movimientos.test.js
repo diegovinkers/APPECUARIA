@@ -3,7 +3,7 @@ import request from 'supertest';
 import app from '../src/app.js';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { auditoria, hoy, prepararCampo } from './pecuaria-helpers.js';
+import { auditoria, AUTO, hoy, prepararCampo } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -99,7 +99,7 @@ describe('formar un lote nuevo', () => {
   it('sin nombre, le pone uno automático; un nombre repetido en el campo es un error', async () => {
     const { agent, cat, P3, A } = await preparar();
     await mover(agent, { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat['Terneros'] } });
-    expect(await lineas(agent, P3)).toEqual([['Lote 3', 'Terneros', 10, 250]]);
+    expect(await lineas(agent, P3)).toEqual([[AUTO, 'Terneros', 10, 250]]);
 
     const res = await mover(
       agent,

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { prepararCampo } from './pecuaria-helpers.js';
+import { AUTO, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -54,11 +54,11 @@ describe('diagnóstico', () => {
     // La categoría de las preñadas no cambia (fase 6): el lote se queda con
     // ellas; las vacías van a engorde, con la categoría de invernar.
     expect(await lineas(agent, P8)).toEqual([['Lote V', 'Vaquillonas', 40]]);
-    expect(await lineas(agent, P13)).toEqual([['Lote 1-a · engorde', 'Vaquillonas invernar', 10]]);
+    expect(await lineas(agent, P13)).toEqual([[AUTO, 'Vaquillonas invernar', 10]]);
     const roles = (await lotesDelProceso(proceso.id)).map((pl) => [pl.lote.nombre, pl.rol, pl.destino]);
     expect(roles).toEqual([
       ['Lote V', 'PRENADAS', null],
-      ['Lote 1-a · engorde', 'LIBRES', 'INVERNADA'],
+      [AUTO, 'LIBRES', 'INVERNADA'],
     ]);
     expect(r.ficha.pendientes).toEqual([]);
     expect(r.ficha.embudo).toMatchObject({ servidas: 50, prenadas: 40, vacias: 10 });
@@ -96,14 +96,14 @@ describe('diagnóstico', () => {
       }),
     );
     // El lote se queda con nov y dic (en su potrero) y cambia de categoría al final.
-    expect(await lineas(agent, P12)).toEqual([['Lote 1-a · preñadas oct', 'Vaquillonas preñadas', 18]]);
+    expect(await lineas(agent, P12)).toEqual([[AUTO, 'Vaquillonas preñadas', 18]]);
     expect(await lineas(agent, P8)).toEqual([['Lote V', 'Vaquillonas preñadas', 22]]);
-    expect(await lineas(agent, P13)).toEqual([['Lote 1-b · engorde', 'Vaquillonas invernar', 10]]);
+    expect(await lineas(agent, P13)).toEqual([[AUTO, 'Vaquillonas invernar', 10]]);
     const pls = await lotesDelProceso(proceso.id);
     expect(pls.map((pl) => [pl.lote.nombre, pl.rol, pl.mes, pl.lote.raizId])).toEqual([
       ['Lote V', 'PRENADAS', null, null],
-      ['Lote 1-a · preñadas oct', 'PRENADAS', '2027-10', V.id],
-      ['Lote 1-b · engorde', 'LIBRES', null, V.id],
+      [AUTO, 'PRENADAS', '2027-10', V.id],
+      [AUTO, 'LIBRES', null, V.id],
     ]);
     const ancla = await prisma.eventoRegistro.findFirst({ where: { procesoId: proceso.id, etapa: 'DIAGNOSTICO' } });
     const movs = await prisma.movimiento.findMany({ where: { procesoId: proceso.id }, include: { evento: true } });
@@ -111,8 +111,8 @@ describe('diagnóstico', () => {
     expect(movs.every((m) => m.registroId === ancla.id && m.evento.tipo === 'PROCESO' && m.evento.grupoId === ancla.grupoId)).toBe(true);
     const f = (await agent.get(`${API}/procesos/${proceso.id}`).expect(200)).body;
     expect(f.etapas.find((e) => e.clave === 'DIAGNOSTICO').cargas[0].movimientos.map((m) => m.texto).slice(0, 2)).toEqual([
-      '18 → P12, lote Lote 1-a · preñadas oct (Vaquillonas preñadas)',
-      '10 → P13, lote Lote 1-b · engorde (Vaquillonas invernar)',
+      expect.stringMatching(/^18 → P12, lote \d{2}-\d{2} \(Vaquillonas preñadas\)$/),
+      expect.stringMatching(/^10 → P13, lote \d{2}-\d{2} \(Vaquillonas invernar\)$/),
     ]);
   });
 
@@ -137,7 +137,7 @@ describe('diagnóstico', () => {
     const { agent, proceso, V, P13 } = await preparar();
     const previa = (await agent.post(`${API}/procesos/${proceso.id}/etapas/DIAGNOSTICO/vista-previa`).send(diagnostico(V, vaciasA(V, { invernada: true, potreroId: P13.id }))).expect(200)).body;
     expect(previa.oracion).toMatch(/50 cabezas/);
-    expect(previa.pasos.map((p) => p.texto)).toEqual(['10 → P13, lote Lote 1-a · engorde (Vaquillonas invernar)', '10 vacías: a engorde, salen del proceso']);
+    expect(previa.pasos.map((p) => p.texto)).toEqual([expect.stringMatching(/^10 → P13, lote .+ \(Vaquillonas invernar\)$/), '10 vacías: a engorde, salen del proceso']);
     expect(await prisma.eventoRegistro.count({ where: { etapa: 'DIAGNOSTICO' } })).toBe(0);
     expect(await prisma.movimiento.count()).toBe(0);
   });
@@ -157,7 +157,7 @@ describe('decidir lo de las vacías (lo cargado antes de las reglas del campo)',
   async function conVaciasViejas() {
     const base = await preparar('IATF');
     await cargar(base.agent, base.proceso.id, 'DIAGNOSTICO', diagnostico(base.V, vaciasA(base.V, { reentore: true, potreroId: base.P13.id })));
-    const vacias = await prisma.lote.findFirst({ where: { nombre: 'Lote 1-a · vacías' } });
+    const vacias = await ultimoLote({ potreroId: base.P13.id });
     await prisma.procesoLote.update({ where: { procesoId_loteId: { procesoId: base.proceso.id, loteId: vacias.id } }, data: { destino: null } });
     return { ...base, vacias };
   }
@@ -165,7 +165,7 @@ describe('decidir lo de las vacías (lo cargado antes de las reglas del campo)',
   it('la ficha las muestra para decidir; la venta y "solo moverlas" ya no van', async () => {
     const { agent, proceso, vacias } = await conVaciasViejas();
     const f = (await agent.get(`${API}/procesos/${proceso.id}`).expect(200)).body;
-    expect(f.pendientes).toEqual([{ tipo: 'DECIDIR_VACIAS', loteId: vacias.id, lote: 'Lote 1-a · vacías', cabezas: 10 }]);
+    expect(f.pendientes).toEqual([{ tipo: 'DECIDIR_VACIAS', loteId: vacias.id, lote: vacias.nombre, cabezas: 10 }]);
     const r = await decidir(agent, proceso.id, { fecha: '2026-11-19', lineas: [{ loteId: vacias.id, destino: { venta: { guia: 'G-100', precioVentaUsd: 900, precioVentaPor: 'CABEZA' } } }] }, 400);
     expect(r.errors[0]).toMatch(/entore con toros o engorde/);
     await decidir(agent, proceso.id, { fecha: '2026-11-19', lineas: [{ loteId: vacias.id, destino: { salen: true } }] }, 400);
@@ -207,7 +207,7 @@ describe('revisión del diagnóstico', () => {
     await cargar(agent, proceso.id, 'DIAGNOSTICO', diagnostico(V, vaciasA(V, { reentore: true, potreroId: P13.id })));
     // Las preñadas se quedaron en Lote V; las vacías, en su parte en P13.
     const prenadas = V;
-    const vacias = await prisma.lote.findFirst({ where: { nombre: 'Lote 1-a · vacías' } });
+    const vacias = await ultimoLote({ potreroId: P13.id });
     // Sin elegir el lote: van al de preñadas de la familia (R1, ya no quedan con las vacías).
     const r = await cargar(agent, proceso.id, 'REVISION', { fecha: '2026-11-19', lineas: [{ loteId: vacias.id, aPrenadas: 2 }] });
     expect(r.ficha.embudo).toMatchObject({ prenadas: 42, vacias: 8 });

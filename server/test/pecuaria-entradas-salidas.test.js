@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { auditoria, prepararCampo } from './pecuaria-helpers.js';
+import { auditoria, AUTO, prepararCampo } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -121,10 +121,10 @@ describe('entradas', () => {
       loteOrigen: null,
       potreroOrigen: null,
       potreroDestino: { id: P3.id, nombre: 'P3' },
-      loteDestino: { nombre: 'Lote 3' },
+      loteDestino: { nombre: AUTO },
       categoriaDestino: 'Terneros',
     });
-    expect(await lineas(agent, P3)).toEqual([['Lote 3', 'Terneros', 80, 180]]);
+    expect(await lineas(agent, P3)).toEqual([[AUTO, 'Terneros', 80, 180]]);
   });
 
   it('una compra se puede sumar a un lote que ya está (promedia el peso)', async () => {
@@ -153,12 +153,12 @@ describe('entradas', () => {
     });
     expect(res.movimientos.map((m) => [m.cabezas, m.categoriaDestino, m.loteDestino.nombre, m.loteMadres?.nombre])).toEqual([
       [40, 'Terneros', 'Terneros al pie', 'Lote B'],
-      [35, 'Terneras', 'Lote 4', 'Lote B'],
+      [35, 'Terneras', AUTO, 'Lote B'],
     ]);
     // En el orden del catálogo de categorías.
     expect(await lineas(agent, P2)).toEqual([
       ['Terneros al pie', 'Terneros', 40, null],
-      ['Lote 4', 'Terneras', 35, null],
+      [AUTO, 'Terneras', 35, null],
       ['Lote B', 'Vacas', 100, 400],
     ]);
     // Cada línea es su propio movimiento: se revierte de a uno, el último primero.

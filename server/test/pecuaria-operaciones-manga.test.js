@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { BOB, PECUARIA_TODO, loggedAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { auditoria } from './pecuaria-helpers.js';
+import { auditoria, AUTO, ultimoLote } from './pecuaria-helpers.js';
 import { prepararOperaciones, stock, tipoPorClave } from './operaciones-helpers.js';
 
 useTestDatabase();
@@ -30,8 +30,8 @@ describe('entrar', () => {
     const { agent, A, P81, mangaEJ } = await prepararOperaciones();
     const { body } = await mover(agent, { loteOrigenId: A.id, cabezas: 40, porManga: true });
     expect(await stock(P81.id)).toEqual([['Terneros 8.1', 'Terneros', 80]]);
-    expect(await stock(mangaEJ.id)).toEqual([['Lote 1-a', 'Terneros', 40]]);
-    const parte = await prisma.lote.findFirst({ where: { nombre: 'Lote 1-a' } });
+    expect(await stock(mangaEJ.id)).toEqual([[AUTO, 'Terneros', 40]]);
+    const parte = await ultimoLote({ potreroId: mangaEJ.id });
     expect(parte).toMatchObject({ raizId: A.id, operacionId: body.operacion.id });
     expect((await prisma.lote.findUnique({ where: { id: A.id } })).operacionId).toBeNull();
   });
@@ -121,7 +121,7 @@ describe('desde la Manga', () => {
       ],
     });
     expect(tres.operacion).toMatchObject({ id, estado: 'CERRADA', titulo: 'Vacuna aftosa' });
-    expect(await stock(P12.id)).toEqual([['Lote 1-a', 'Terneros', 115]]);
+    expect(await stock(P12.id)).toEqual([[AUTO, 'Terneros', 115]]);
     expect(await stock(P81.id)).toEqual([['Terneros 8.1', 'Terneros', 5]]);
     expect(await stock(mangaEJ.id)).toEqual([]);
     const pasos = await prisma.movimiento.findMany({ where: { eventoId: id }, orderBy: { id: 'asc' } });
@@ -257,7 +257,7 @@ describe('salidas rápidas', () => {
     expect(sin.body.errors[0]).toBe('Escribí por qué no están');
     const { body } = await rapida(agent, a.operacion.id, { loteId: parte.id, como: 'NO_ESTA', cabezas: 1, motivo: 'No apareció' });
     expect(body.operacion).toMatchObject({ id: a.operacion.id, estado: 'ABIERTA' });
-    expect(await stock(mangaEJ.id)).toEqual([['Lote 1-a', 'Terneros', 79]]);
+    expect(await stock(mangaEJ.id)).toEqual([[AUTO, 'Terneros', 79]]);
     const reg = await prisma.eventoRegistro.findFirst({ where: { loteId: parte.id }, include: { tipo: true } });
     expect(reg).toMatchObject({ eventoId: a.operacion.id, datos: { contadas: 79, motivo: 'No apareció' } });
     expect(reg.tipo.clave).toBe('RECUENTO');

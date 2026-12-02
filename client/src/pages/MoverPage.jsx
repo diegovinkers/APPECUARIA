@@ -296,7 +296,7 @@ export default function MoverPage() {
           <h2 className="font-semibold">2. Van a la Manga{origen.campo?.nombre ? ` de ${origen.campo.nombre}` : ''}</h2>
           <p className="text-sm text-suelo-700">
             {operacionId ? `Se suman a la operación #${operacionId}.` : 'Empieza una operación nueva.'}{' '}
-            {n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}: siguen siendo el mismo lote.` : 'Va el lote entero.'}
+            {n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}: los que van forman un lote nuevo, con su número.` : 'Va el lote entero.'}
           </p>
           {sigue && <p className="text-sm text-suelo-600">Después: {textoSigue(sigue).replace(/^Ahora, /, '')}</p>}
         </section>
@@ -336,7 +336,7 @@ export default function MoverPage() {
               >
                 Sumar al lote <strong>{l.lote}</strong>
                 <span className="block text-xs text-suelo-600">
-                  {l.familiaId === lote.familiaId && <span className="text-campo-700">parte del mismo lote · </span>}
+                  {l.familiaId === lote.familiaId && <span className="text-campo-700">salió del mismo lote · </span>}
                   {l.categoria} · {formatNumero(l.cabezas)} cab
                   {l.categoriaId !== lote.categoriaId && (
                     <span className="text-amber-800"> — ojo: los {lote.categoria} que llegan pasan a ser {l.categoria}</span>
@@ -347,9 +347,9 @@ export default function MoverPage() {
 
             {!todos && !mismoPotrero && !destete && (
               <Opcion activa={modo === 'MISMO'} onElegir={() => setModo('MISMO')}>
-                Sigue siendo el mismo lote
+                Separar como lote nuevo
                 <span className="block text-xs text-suelo-600">
-                  {lote.categoria} · queda como <strong>{modo === 'MISMO' && previa ? previa.loteDestino : `${lote.lote} · ${destino.nombre}`}</strong>, parte de{' '}
+                  {lote.categoria} · lleva su propio número y queda anotado que sale de{' '}
                   {lote.lote}
                 </span>
               </Opcion>

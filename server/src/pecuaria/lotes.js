@@ -68,69 +68,73 @@ export async function nombreLibre(db, campoId, base) {
   }
 }
 
-// --- Nombres automáticos (diseño 2026-12-01-nombres-de-lote-y-ficha) ---
-// "Lote 12": un número fijo y global, sin el potrero ni la categoría (que se
-// muestran aparte, tomados del dato). Las partes de una familia: "Lote 12-a".
-// Un agregado que no es un lugar se suma: "Lote 12-a · vacías", "Lote 15 · sep-2027".
+// --- Nombres automáticos (plan 2026-12-02-lotes-por-zafra) ---
+// "26-07": la zafra en que se creó el lote (del 1/7 al 30/6, por la fecha del
+// hecho) y su número en esa zafra, que vuelve a 1 en cada zafra. Sin letras ni
+// agregados (el estado reproductivo está en el proceso). No cambia nunca: ni al
+// moverse, ni al cambiar de categoría, ni entre estancias. Una parte que se
+// separa es un lote nuevo, con su número (raizId guarda de cuál salió).
 
-// 1 → a … 26 → z, 27 → aa, 28 → ab…
-export function letraDeParte(n) {
-  let texto = '';
-  for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) texto = String.fromCharCode(97 + ((x - 1) % 26)) + texto;
-  return texto;
+const HOY_UY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo' });
+const dosCifras = (n) => String(n).padStart(2, '0');
+
+// La zafra de una fecha (un Date de un campo de fecha, o 'YYYY-MM-DD'; sin
+// fecha, hoy en Uruguay): { nombre: '26', inicio: '2026-07-01', fin: '2027-06-30' }.
+export function zafraDe(fecha = null) {
+  const dia = fecha == null ? HOY_UY.format(new Date()) : typeof fecha === 'string' ? fecha.slice(0, 10) : fecha.toISOString().slice(0, 10);
+  const [y, m] = dia.split('-').map(Number);
+  const anio = m >= 7 ? y : y - 1;
+  return { nombre: dosCifras(anio % 100), inicio: `${anio}-07-01`, fin: `${anio + 1}-06-30` };
 }
 
-const conAgregado = (base, agregado) => (agregado ? `${base} · ${agregado}` : base).slice(0, 80);
-export const nombreAuto = (numero, agregado = null) => conAgregado(`Lote ${numero}`, agregado);
+export const nombreAuto = (zafra, numero) => `${zafra}-${dosCifras(numero)}`;
+// El nombre automático de un lote leído con su zafra: { numero, zafra: { nombre } }.
+export const automaticoDe = (lote) => nombreAuto(lote.zafra.nombre, lote.numero);
 
-// El nombre de una parte nueva de la familia de `raiz` ({ id, numero, campoId }):
-// la primera letra que ninguna parte de la familia usa y que está libre en la estancia.
-// exceptoId: una parte que ya existe y busca su nombre (no cuenta como ocupada).
-export async function nombreDeParte(db, raiz, agregado = null, campoId = raiz.campoId, exceptoId = null) {
-  const partes = await db.lote.findMany({ where: { raizId: raiz.id, ...(exceptoId && { NOT: { id: exceptoId } }) }, select: { nombre: true } });
-  const usada = (base) => partes.some((p) => p.nombre === base || p.nombre.startsWith(`${base} ·`));
-  for (let i = 1; ; i++) {
-    const base = `Lote ${raiz.numero}-${letraDeParte(i)}`;
-    if (usada(base)) continue;
-    const nombre = conAgregado(base, agregado);
-    if (!(await nombreOcupado(db, campoId, nombre, exceptoId))) return nombre;
-  }
+// ¿Tiene forma de nombre automático? ("26-07", "26 - 7")
+export const pareceAutomatico = (nombre) => /^\d{2}\s*-\s*\d+$/.test(nombre.trim());
+
+// Un apodo (nombre puesto a mano) para un lote nuevo: libre en el campo y sin
+// forma de "26-07" (confundiría con otro lote).
+export async function controlarApodo(db, campoId, nombre) {
+  if (pareceAutomatico(nombre)) throw badRequest(`"${nombre}" parece el nombre de otro lote: dejalo vacío y la app le pone su número`);
+  if (await nombreOcupado(db, campoId, nombre)) throw badRequest(`Ya existe un lote "${nombre}" en este campo`);
 }
-
-// ¿Tiene forma de nombre automático? ("Lote 12", "lote 3-b · vacías")
-export const pareceAutomatico = (nombre) => /^lote \d+(-[a-z]+)?(\s|·|$)/i.test(nombre.trim());
 
 // Las vistas previas que hacen la carga de verdad y la deshacen (Simulacion)
-// corren dentro de simular(): ahí un lote nuevo no gasta un número (la
-// secuencia no vuelve atrás con la transacción) y se llama "Lote nuevo".
+// corren dentro de simular(): ahí un lote nuevo no gasta un número y se llama
+// "Lote nuevo" (lleva un número negativo, que se deshace con la transacción).
 const simulacion = new AsyncLocalStorage();
-export const simular = (fn) => simulacion.run(true, fn);
+export const simular = (fn) => simulacion.run({ n: 0 }, fn);
 
-// El número que sigue (sin crear el lote): para armar su nombre antes.
-async function siguienteNumero(db) {
-  const [{ n }] = await db.$queryRaw`SELECT nextval(pg_get_serial_sequence('"lote"', 'numero'))::int AS n`;
-  return n;
+// La zafra de la fecha (la crea si no existe) y el número que sigue en ella.
+// Es una sola sentencia: dos que crean lotes a la vez esperan uno al otro y no
+// repiten número (además, la base no deja repetir zafra + número).
+export async function zafraYNumero(db, fecha = null) {
+  const z = zafraDe(fecha);
+  const sim = simulacion.getStore();
+  if (sim) {
+    await db.$executeRaw`INSERT INTO zafra (nombre, inicio, fin) VALUES (${z.nombre}, ${z.inicio}::date, ${z.fin}::date) ON CONFLICT (nombre) DO NOTHING`;
+    const [{ id }] = await db.$queryRaw`SELECT id FROM zafra WHERE nombre = ${z.nombre}`;
+    sim.n += 1;
+    return { zafraId: id, numero: -sim.n, zafra: z.nombre };
+  }
+  const [{ id, numero }] = await db.$queryRaw`
+    INSERT INTO zafra (nombre, inicio, fin, ultimo_numero) VALUES (${z.nombre}, ${z.inicio}::date, ${z.fin}::date, 1)
+    ON CONFLICT (nombre) DO UPDATE SET ultimo_numero = zafra.ultimo_numero + 1
+    RETURNING id, ultimo_numero AS numero`;
+  return { zafraId: id, numero, zafra: z.nombre };
 }
 
-// Crea un lote. Con nombre: tiene que estar libre en el campo (un apodo, o el
-// de una parte ya armado). Sin nombre: "Lote N" (+ agregado). raizId: si es
-// una parte de otro lote (familia): lleva el número de la raíz.
-export async function crearLote(db, { campoId, potrero, categoria, nombre, raizId = null, agregado = null }) {
-  let elegido = nombre?.trim();
-  let numero;
-  if (raizId) {
-    const raiz = await db.lote.findUnique({ where: { id: raizId }, select: { id: true, numero: true, campoId: true } });
-    numero = raiz.numero;
-    if (!elegido) elegido = await nombreDeParte(db, raiz, agregado, campoId);
-  } else if (!elegido && simulacion.getStore()) {
-    numero = 0;
-    elegido = await nombreLibre(db, campoId, conAgregado('Lote nuevo', agregado));
-  } else if (!elegido) {
-    numero = await siguienteNumero(db);
-    elegido = await nombreLibre(db, campoId, nombreAuto(numero, agregado));
-  }
-  if (nombre?.trim() && (await nombreOcupado(db, campoId, elegido))) throw badRequest(`Ya existe un lote "${elegido}" en este campo`);
-  return db.lote.create({ data: { campoId, potreroId: potrero.id, categoriaId: categoria.id, nombre: elegido, raizId, ...(numero != null && { numero }) } });
+// Crea un lote con su zafra y su número, por la fecha del hecho (sin fecha,
+// hoy). Sin nombre: "26-07". Con nombre (un apodo): tiene que estar libre en el
+// campo. raizId: el lote del que se separó (si es una parte).
+export async function crearLote(db, { campoId, potrero, categoria, nombre, raizId = null, fecha = null }) {
+  const apodo = nombre?.trim();
+  if (apodo) await controlarApodo(db, campoId, apodo);
+  const { zafraId, numero, zafra } = await zafraYNumero(db, fecha);
+  const elegido = apodo || (numero < 0 ? await nombreLibre(db, campoId, 'Lote nuevo') : nombreAuto(zafra, numero));
+  return db.lote.create({ data: { campoId, potreroId: potrero.id, categoriaId: categoria.id, nombre: elegido, raizId, zafraId, numero } });
 }
 
 // Guarda una foto nueva del potrero con estas líneas (las de 0 cabezas no van).

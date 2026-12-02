@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { analisisFeedlot, columnasEtapas, etapaDeEncierre, problemaEtapas, resumenPorEtapas, sumarDias, ventaConEstimado } from '../src/pecuaria/feedlot.service.js';
 import { valorVenta } from '../src/pecuaria/calculos.js';
-import { auditoria, dia, hoy, prepararCampo } from './pecuaria-helpers.js';
+import { auditoria, dia, hoy, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 import { useTestDatabase } from './helpers.js';
 
 useTestDatabase();
@@ -184,7 +184,7 @@ async function preparar() {
   ]) {
     const c = await prisma.potrero.create({ data: { campoId: fx.id, nombre: `C${n}`, tipo: 'CORRAL', orden: n } });
     const l = await prisma.lote.create({
-      data: { campoId: fx.id, potreroId: c.id, categoriaId: cat[categoria], nombre, fechaEntrada: dias == null ? null : dia(sumarDias(hoy(), -dias)), pesoEntradaKg: peso },
+      data: { ...(await numeroDeLote()), campoId: fx.id, potreroId: c.id, categoriaId: cat[categoria], nombre, fechaEntrada: dias == null ? null : dia(sumarDias(hoy(), -dias)), pesoEntradaKg: peso },
     });
     await prisma.versionStock.create({
       data: { potreroId: c.id, fecha: dia(fechaDato), origen: 'PLANILLA', lineas: { create: [{ loteId: l.id, categoriaId: cat[categoria], cabezas, pesoPromedioKg: peso }] } },

@@ -539,12 +539,13 @@ model Lote {
   /// Dónde está ahora (o dónde estuvo por última vez, si está cerrado).
   potreroId     Int       @map("potrero_id")
   categoriaId   Int       @map("categoria_id")
-  /// "Lote 12", "Lote 12-a", o un apodo puesto a mano (diseño 2026-12-01).
+  /// "26-07" (la zafra y el número), o un apodo puesto a mano (plan 2026-12-02-lotes-por-zafra).
   nombre        String    @db.VarChar(80)
-  /// El número del lote: fijo y global (no cambia al moverse, al cambiar de
-  /// categoría ni entre estancias). Las partes de una familia llevan el de la raíz.
-  numero        Int       @default(autoincrement())
-  /// El nombre que tenía antes de pasar a "Lote N" (migración del 01/12).
+  /// La zafra en que se creó el lote (por la fecha del hecho) y su número en
+  /// esa zafra. Los pone la app, no se repiten y no cambian nunca.
+  zafraId       Int       @map("zafra_id")
+  numero        Int
+  /// El nombre que tenía en la planilla, antes de los nombres automáticos (migración del 01/12).
   nombreAnterior String?  @map("nombre_anterior") @db.VarChar(80)
   activo        Boolean   @default(true)
   idLoteCigam   String?   @map("id_lote_cigam") @db.VarChar(30)
@@ -576,12 +577,29 @@ model Lote {
   registros          EventoRegistro[]
   procesos           ProcesoLote[]
   toros              Toro[]
+  zafra              Zafra               @relation(fields: [zafraId], references: [id], onDelete: Restrict)
 
   @@unique([campoId, nombre])
+  @@unique([zafraId, numero])
   @@index([potreroId])
   @@index([raizId])
   @@index([operacionId])
   @@map("lote")
+}
+
+/// La zafra pecuaria: del 1/7 al 30/6 ("26" = 1/7/2026 a 30/6/2027). Lleva la
+/// cuenta de los números de lote: el próximo es ultimo_numero + 1.
+model Zafra {
+  id           Int      @id @default(autoincrement())
+  nombre       String   @unique @db.VarChar(10)
+  inicio       DateTime @db.Date
+  fin          DateTime @db.Date
+  ultimoNumero Int      @default(0) @map("ultimo_numero")
+  creadoEn     DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  lotes Lote[]
+
+  @@map("zafra")
 }
 
 /// Una línea del "libro del rodeo": animales que pasan de un lote a otro (o

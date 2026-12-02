@@ -5,7 +5,7 @@
 //   - las no aptas van al toro el mismo día (VACIAS con destino REENTORE);
 //   - los embriones usados (uno por transferida, nunca menos) y de cuáles;
 //   - el parto a los 276 días (PARICION_TE, editable);
-//   - los terneros a "Terneros/as Wagyu <mes>".
+//   - los terneros a su lote del mes, de la categoría "Terneros/as Wagyu".
 // Datos ficticios (Estancia Ejemplo). Las fechas van en el pasado.
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
@@ -15,7 +15,7 @@ import { gruposDelProceso } from '../src/pecuaria/procesos.tablero.js';
 import { embudo } from '../src/pecuaria/procesos.calculos.js';
 import { embrionesDeLaCarga, normalizarModalidad, tipoDelServicio } from '../src/pecuaria/procesos.modalidad.js';
 import { useTestDatabase } from './helpers.js';
-import { prepararCampo } from './pecuaria-helpers.js';
+import { loteDelProceso, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -106,8 +106,10 @@ async function enPotreros(campoId) {
   return r;
 }
 
-async function lote(nombre) {
-  const l = await prisma.lote.findFirst({ where: { nombre, activo: true }, include: { categoria: true } });
+// Un lote (el registro, o la promesa de buscarlo) con sus cabezas de hoy.
+async function lote(x) {
+  x = await x;
+  const l = x && (await prisma.lote.findFirst({ where: { id: x.id, activo: true }, include: { categoria: true } }));
   if (!l) return null;
   const linea = (await fotoActual(prisma, l.potreroId))?.lineas.find((x) => x.loteId === l.id);
   return { id: l.id, cabezas: linea?.cabezas ?? 0, potreroId: l.potreroId, categoria: l.categoria.nombre };
@@ -143,7 +145,7 @@ describe('transferencia de embriones de punta a punta', () => {
     const p = await crear(agent, te({ embriones: { usados: 82, detalle: 'Wagyu, partida 3' } }, { potreroId: P8.id }));
     expect(p.nombre).toBe('TE EJ');
     expect(await enPotreros(campo.id)).toMatchObject({ 'P1 Vacas de cría': 23, 'P8 Vacas de cría': 80 });
-    const transferidas = await lote('Lote 1-a · TE 01/08');
+    const transferidas = await lote(ultimoLote({ potreroId: P8.id }));
     expect(transferidas).toMatchObject({ cabezas: 80, potreroId: P8.id });
     expect(await rol(p.id, Receptoras.id)).toMatchObject({ rol: 'VACIAS', destino: 'REENTORE' });
     expect(await rol(p.id, transferidas.id)).toMatchObject({ rol: 'VIENTRES' });
@@ -212,7 +214,7 @@ describe('transferencia de embriones de punta a punta', () => {
 
     // 5. Parición: los terneros son Wagyu, a su propio lote del mes.
     await etapa(agent, p.id, 'PARICION', { fecha: '2026-05-06', lineas: [{ loteId: transferidas.id, madres: 48, terneros: 48 }] });
-    const wagyu = await lote('Lote 3 · may-2026');
+    const wagyu = await lote(loteDelProceso(p.id, 'CRIAS', { mes: '2026-05', potreroId: P8.id }));
     expect(wagyu).toMatchObject({ cabezas: 48, potreroId: P8.id, categoria: 'Terneros/as Wagyu' });
     expect(await prisma.categoria.findUnique({ where: { nombre: 'Terneros/as Wagyu' } })).toMatchObject({ sexo: null });
     // Otra parición del mismo mes (la otra tanda) va a su lote en su potrero.

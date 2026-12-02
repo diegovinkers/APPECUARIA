@@ -8,7 +8,7 @@ import { prisma } from '../src/db.js';
 import { lineaDelLote, textoDatos } from '../src/pecuaria/eventos.datos.js';
 import { analisisFeedlot, pesoReal } from '../src/pecuaria/feedlot.service.js';
 import { BOB, loggedAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { auditoria, dia, hoy, prepararCampo } from './pecuaria-helpers.js';
+import { auditoria, dia, hoy, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -199,7 +199,7 @@ describe('a quién: niveles, varios a la vez y sexo', () => {
     const { agent, tipos, cat, P1, A, B } = await preparar();
     const otro = await prisma.campo.create({ data: { sigla: 'OT', nombre: 'Otra' } });
     const p = await prisma.potrero.create({ data: { campoId: otro.id, nombre: 'X' } });
-    const l = await prisma.lote.create({ data: { campoId: otro.id, potreroId: p.id, categoriaId: cat.Vacas, nombre: 'Otro lote' } });
+    const l = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: otro.id, potreroId: p.id, categoriaId: cat.Vacas, nombre: 'Otro lote' } });
     await prisma.versionStock.create({ data: { potreroId: p.id, fecha: dia('2026-11-13'), origen: 'MANUAL', lineas: { create: [{ loteId: l.id, categoriaId: cat.Vacas, cabezas: 5 }] } } });
     expect((await anotar(agent, { tipoId: tipos.ENTORE.id, lineas: [{ loteId: A.id }, { loteId: l.id }] }, 400)).errors[0]).toMatch(/misma estancia/);
     expect((await anotar(agent, { tipoId: tipos.ENTORE.id, nivel: 'POTRERO', potreroIds: [P1.id], lineas: [{ loteId: B.id }] }, 400)).errors[0]).toMatch(
@@ -387,7 +387,7 @@ describe('la lista: Todo / Movimientos / Eventos', () => {
     await anotar(agent, { tipoId: tipos.VACUNA_AFTOSA.id, lineas: [{ loteId: A.id }] });
     const fx = await prisma.campo.create({ data: { sigla: 'FX', nombre: 'Feedlot X', tipo: 'CONFINAMIENTO' } });
     const c = await prisma.potrero.create({ data: { campoId: fx.id, nombre: 'Corral 1', tipo: 'CORRAL' } });
-    const l = await prisma.lote.create({ data: { campoId: fx.id, potreroId: c.id, categoriaId: cat.Novillos, nombre: 'C1' } });
+    const l = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: fx.id, potreroId: c.id, categoriaId: cat.Novillos, nombre: 'C1' } });
     await prisma.versionStock.create({ data: { potreroId: c.id, fecha: dia('2026-11-13'), origen: 'MANUAL', lineas: { create: [{ loteId: l.id, categoriaId: cat.Novillos, cabezas: 20 }] } } });
     await anotar(agent, { tipoId: tipos.TRATAMIENTO.id, lineas: [{ loteId: l.id }] });
 
@@ -429,7 +429,7 @@ describe('feedlot con pesada', () => {
     const fx = await prisma.campo.create({ data: { sigla: 'FX', nombre: 'Feedlot X', tipo: 'CONFINAMIENTO' } });
     const c = await prisma.potrero.create({ data: { campoId: fx.id, nombre: 'Corral 1', tipo: 'CORRAL' } });
     const hace30 = new Date(Date.parse(`${hoy()}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10);
-    const l = await prisma.lote.create({ data: { campoId: fx.id, potreroId: c.id, categoriaId: cat.Novillos, nombre: 'C1', fechaEntrada: dia(hace30), pesoEntradaKg: 300 } });
+    const l = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: fx.id, potreroId: c.id, categoriaId: cat.Novillos, nombre: 'C1', fechaEntrada: dia(hace30), pesoEntradaKg: 300 } });
     await prisma.versionStock.create({ data: { potreroId: c.id, fecha: dia(hace30), origen: 'MANUAL', lineas: { create: [{ loteId: l.id, categoriaId: cat.Novillos, cabezas: 50, pesoPromedioKg: 300 }] } } });
     await anotar(agent, { tipoId: tipos.PESADA.id, lineas: [{ loteId: l.id, pesoPromedioKg: 354 }] });
     const analisis = (await agent.get(`${API}/campos/${fx.id}/feedlot`).expect(200)).body;
@@ -484,7 +484,7 @@ describe('destete (en el "+")', () => {
     );
     const p3 = await potrero('P3', { hectareas: 10, lotes: [['Toros', 'Novillos', 3, 600]] });
     expect((await mover(agent, { ...base, loteMadresId: p3.lote.Toros.id }, 400)).errors[0]).toMatch(/tiene que estar en P1/);
-    const machos = await prisma.lote.create({ data: { campoId: madres.campoId, potreroId: P1.id, categoriaId: cat.Novillos, nombre: 'Machos' } });
+    const machos = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: madres.campoId, potreroId: P1.id, categoriaId: cat.Novillos, nombre: 'Machos' } });
     expect((await mover(agent, { ...base, loteMadresId: machos.id }, 400)).errors[0]).toMatch(/tiene que ser de hembras/);
   });
 });

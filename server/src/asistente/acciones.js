@@ -98,7 +98,7 @@ export const ACCIONES = [
     descripcion:
       'Propone mover animales de un potrero a otro de la MISMA estancia, o cambiar la categoría de un lote. No registra nada: arma la propuesta para que la persona toque Confirmar. ' +
       'Necesita el id del lote de origen y el del potrero de destino (salen de buscar_potreros o ficha_potrero). ' +
-      'Cómo quedan los animales en el destino ("como"): "automatico" (por defecto: si van todas las cabezas, el lote entero; si va una parte y en el destino hay otra parte del mismo lote, se suma a ella; si no, sigue siendo el mismo lote repartido), ' +
+      'Cómo quedan los animales en el destino ("como"): "automatico" (por defecto: si van todas las cabezas, el lote entero; si va una parte y en el destino hay otra parte del mismo lote, se suma a ella; si no, la parte que se va es un lote nuevo, con su número, que queda vinculado al de origen), ' +
       '"sumar" a un lote que ya está en el destino (loteDestinoId), "lote_nuevo" (un lote aparte, con su categoría y nombre) o "cambio_categoria" (todo el lote cambia de categoría y se queda en su potrero: no hace falta destino). ' +
       'Para mover a otra estancia usá proponer_entre_campos.',
     entrada: z.object({

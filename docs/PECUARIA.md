@@ -208,6 +208,19 @@ Ejemplo de control (ficticio): inicio 01/12/2026 → fin del entore 01/03/2027 �
 
 Seguimiento animal por animal (la caravana queda como dato opcional), genética detallada, destete temporario, notificaciones push, ovinos e IA. Los formularios de evento quedan reutilizables para un bot futuro (con confirmación humana y control de costo).
 
+## 10. Nombres de lote: zafra + número (decidido por Diego, 02/12/2026)
+
+Reemplaza a "Lote N" / "Lote N-a" (01/12). Plan: `docs/superpowers/plans/2026-12-02-lotes-por-zafra.md`.
+
+- **El nombre es "26-07":** la zafra en que se creó el lote y un número que vuelve a 1 en cada zafra. La zafra va del **1/7 al 30/6** ("26" = 1/7/2026 a 30/6/2027) y sale de la fecha del hecho, no del día de carga.
+- **Lo pone la app, nunca se repite y no cambia nunca:** ni al mover, ni al cambiar de categoría, ni entre estancias. La base no deja repetir zafra + número (tabla `zafra` con la cuenta).
+- **Sin letras ni agregados** ("· vacías", "· IATF 10/11", "· sep-2027"): el estado reproductivo se ve en el proceso.
+- **Separar:** el que se queda conserva su número; el que se va es un lote nuevo, con el número que sigue (también en la ecografía, la parición y en la Manga). La app guarda de qué lote salió (`raiz_id`).
+- **Juntar:** como antes, los animales se suman al lote del destino, que conserva su número.
+- **Apodo:** opcional, desde la ficha del lote; no puede tener forma de "26-07". Vacío vuelve al automático.
+- **Lo ya cargado (migración `lotes_por_zafra`):** zafra 26; los lotes originales numerados por orden de creación y después las partes; los apodos no se tocan; todo en un bloque (si falla, no cambia nada).
+- **Grietas conocidas:** el "26" dice cuándo se creó el lote, no la edad de los animales (eso llega con la zafra de los animales, más adelante); cada parte que va a la Manga y vuelve gasta un número.
+
 ## Anexo: potreros por campo (hoja 13.11.2026)
 
 Generado desde la planilla el 17/11/2026. Has "1" = relleno (ver trampa 3).

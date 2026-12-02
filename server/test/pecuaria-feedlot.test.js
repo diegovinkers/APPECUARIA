@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { analisisFeedlot, diasEntre, sumarDias } from '../src/pecuaria/feedlot.service.js';
 import { BOB, loggedAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { auditoria, dia, hoy, prepararCampo } from './pecuaria-helpers.js';
+import { auditoria, dia, hoy, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -106,7 +106,7 @@ async function preparar() {
   const C2 = await prisma.potrero.create({ data: { campoId: fx.id, nombre: 'C2', tipo: 'CORRAL', orden: 2 } });
   const entro = sumarDias(hoy(), -30);
   const F = await prisma.lote.create({
-    data: { campoId: fx.id, potreroId: C1.id, categoriaId: base.cat.Novillos, nombre: 'F', fechaEntrada: dia(entro), pesoEntradaKg: 300 },
+    data: { ...(await numeroDeLote()), campoId: fx.id, potreroId: C1.id, categoriaId: base.cat.Novillos, nombre: 'F', fechaEntrada: dia(entro), pesoEntradaKg: 300 },
   });
   await prisma.versionStock.create({
     data: { potreroId: C1.id, fecha: dia('2026-11-12'), origen: 'PLANILLA', lineas: { create: [{ loteId: F.id, categoriaId: base.cat.Novillos, cabezas: 80, pesoPromedioKg: 300 }] } },

@@ -4,7 +4,7 @@ import { prisma } from '../db.js';
 import { badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, kilosLinea, problemaArea } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { crearLote, crearVersion, nombreAuto, nombreDeParte, nombreLibre, nombreOcupado, pareceAutomatico } from './lotes.js';
+import { automaticoDe, crearLote, crearVersion, nombreOcupado, pareceAutomatico } from './lotes.js';
 import { listarEventos, textosDeVersiones } from './eventos.service.js';
 import { pastoDeMovimientos, pastoDePotrero } from './pasto.service.js';
 import { llevaPasto } from './pasto.js';
@@ -543,7 +543,7 @@ export async function guardarStock(id, { fecha, lineas, nota }, usuarioId) {
         if (l.cabezas === 0) await tx.lote.update({ where: { id: loteId }, data: { activo: false } });
       } else {
         if (l.cabezas === 0) continue;
-        const nuevo = await crearLote(tx, { campoId: potrero.campoId, potrero, categoria: c, nombre: l.nombreLote });
+        const nuevo = await crearLote(tx, { campoId: potrero.campoId, potrero, categoria: c, nombre: l.nombreLote, fecha: dia });
         loteId = nuevo.id;
         nombreLote = nuevo.nombre;
       }
@@ -624,33 +624,22 @@ const loteEditable = (l) => ({
   pesoEntradaKg: l.pesoEntradaKg == null ? null : Number(l.pesoEntradaKg),
 });
 
-// El nombre automático de un lote que ya existe (para volver de un apodo).
-export async function nombreAutomaticoDe(lote) {
-  if (lote.raizId) {
-    const raiz = await prisma.lote.findUnique({ where: { id: lote.raizId }, select: { id: true, numero: true, campoId: true } });
-    // Su propio nombre no cuenta como ocupado (sigue siendo él).
-    return nombreDeParte(prisma, raiz, null, lote.campoId, lote.id);
-  }
-  const auto = nombreAuto(lote.numero);
-  const ocupado = await nombreOcupado(prisma, lote.campoId, auto, lote.id);
-  return ocupado ? nombreLibre(prisma, lote.campoId, auto) : auto;
-}
-
 // Edita un lote: el nombre y, en el feedlot, la fecha y el peso de entrada al
 // corral. Devuelve { antes, despues, lote } (antes y despues: lo editable).
 export async function editarLote(id, { nombre, fechaEntrada, pesoEntradaKg }) {
   const loteId = parseId(id);
-  const lote = loteId && (await prisma.lote.findUnique({ where: { id: loteId } }));
+  const lote = loteId && (await prisma.lote.findUnique({ where: { id: loteId }, include: { zafra: { select: { nombre: true } } } }));
   if (!lote) throw notFound('Lote no encontrado');
-  // Vacío: el nombre automático (01/12). La raíz, "Lote N"; una parte, la primera letra libre de su familia.
-  if (nombre === '') nombre = await nombreAutomaticoDe(lote);
-  // Un apodo como "Lote 9" confundiría con el lote 9 de verdad (solo vale el
-  // suyo, o el nombre que ya tiene: "Lote 1-a · vacías").
-  else if (nombre !== undefined && pareceAutomatico(nombre) && nombre.toLowerCase() !== lote.nombre.toLowerCase()) {
-    const automatico = await nombreAutomaticoDe(lote);
-    if (nombre.toLowerCase() !== automatico.toLowerCase()) {
+  const automatico = automaticoDe(lote);
+  // Vacío: vuelve a su nombre automático ("26-07"), que es solo suyo.
+  if (nombre === '') nombre = automatico;
+  // Un apodo como "26-09" confundiría con el lote 26-09 de verdad (solo vale el suyo).
+  else if (nombre !== undefined && pareceAutomatico(nombre)) {
+    const [zafra, numero] = nombre.split('-').map((x) => x.trim());
+    if (zafra !== lote.zafra.nombre || Number(numero) !== lote.numero) {
       throw badRequest(`"${nombre}" parece el nombre de otro lote: elegí otro apodo (o dejalo vacío para volver a "${automatico}")`);
     }
+    nombre = automatico;
   }
   if (nombre !== undefined && (await nombreOcupado(prisma, lote.campoId, nombre, lote.id))) {
     throw conflict(`Ya existe un lote "${nombre}" en este campo`);

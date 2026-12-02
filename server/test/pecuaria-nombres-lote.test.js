@@ -112,7 +112,8 @@ describe('los nombres automáticos', () => {
 const MIGRACION = readdirSync(new URL('../prisma/migrations/', import.meta.url)).find((d) => d.endsWith('_lote_nombres'));
 async function correrMigracion() {
   const sql = readFileSync(new URL(`../prisma/migrations/${MIGRACION}/migration.sql`, import.meta.url), 'utf8');
-  for (const s of sql.split(/;\s*(?:\n|$)/).filter((x) => x.replace(/--.*$/gm, '').trim())) await prisma.$executeRawUnsafe(s);
+  // Es un solo bloque (DO): una sola sentencia.
+  await prisma.$executeRawUnsafe(sql);
 }
 
 describe('la migración de los nombres', () => {
@@ -150,6 +151,26 @@ describe('la migración con un "Lote N" puesto a mano', () => {
     await correrMigracion();
     expect(await nombreDe(A.id)).toBe('Lote 1');
     expect((await prisma.lote.findUnique({ where: { id: X.id } })).nombre).toBe('Lote 2');
+  });
+});
+
+describe('la migración si algo falla a mitad de camino', () => {
+  it('no deja nada a medias: ni nombres provisorios ni nombres viejos perdidos', async () => {
+    const { cat, campo, P1, A } = await preparar();
+    await prisma.lote.update({ where: { id: A.id }, data: { nombre: 'P1 · Terneros' } });
+    await prisma.lote.create({ data: { campoId: campo.id, potreroId: P1.id, categoriaId: cat.Terneros, nombre: 'P1 · Terneros (2)' } });
+    // Una regla de mentira hace fallar la última pasada (cuando A pasa a "Lote 1").
+    await prisma.$executeRawUnsafe(`ALTER TABLE lote ADD CONSTRAINT prueba_falla CHECK (nombre <> 'Lote 1')`);
+    try {
+      await expect(correrMigracion()).rejects.toThrow();
+    } finally {
+      await prisma.$executeRawUnsafe('ALTER TABLE lote DROP CONSTRAINT prueba_falla');
+    }
+    const lotes = await prisma.lote.findMany({ orderBy: { id: 'asc' } });
+    expect(lotes.map((l) => [l.nombre, l.nombreAnterior])).toEqual([
+      ['P1 · Terneros', null],
+      ['P1 · Terneros (2)', null],
+    ]);
   });
 });
 

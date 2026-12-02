@@ -368,6 +368,7 @@ model Potrero {
   usos               PotreroUso[]
   versionesStock     VersionStock[]
   lotes              Lote[]
+  lotesNacidos       Lote[]           @relation("LoteNacimiento")
   movimientosOrigen  Movimiento[]     @relation("MovimientoPotreroOrigen")
   movimientosDestino Movimiento[]     @relation("MovimientoPotreroDestino")
   sesionesBaston     SesionBaston[]
@@ -555,41 +556,48 @@ model VersionStockLinea {
 /// activo = false: se vació (se movió todo o se juntó con otro).
 /// En CIGAM equivale a un lote de manejo.
 model Lote {
-  id             Int       @id @default(autoincrement())
-  campoId        Int       @map("campo_id")
+  id                  Int       @id @default(autoincrement())
+  campoId             Int       @map("campo_id")
   /// Dónde está ahora (o dónde estuvo por última vez, si está cerrado).
-  potreroId      Int       @map("potrero_id")
-  categoriaId    Int       @map("categoria_id")
+  potreroId           Int       @map("potrero_id")
+  categoriaId         Int       @map("categoria_id")
   /// "26-07" (la zafra y el número), o un apodo puesto a mano (plan 2026-12-02-lotes-por-zafra).
-  nombre         String    @db.VarChar(80)
+  /// Lotes en grupos (plan 2026-12-02-lotes-grupos): cada renglón es un GRUPO
+  /// (un lugar, una categoría, un estado en los procesos) y el LOTE es la raíz
+  /// (raiz_id null). Un grupo copia el nombre, la zafra y el número de su lote.
+  nombre              String    @db.VarChar(80)
   /// La zafra en que se creó el lote (por la fecha del hecho) y su número en
   /// esa zafra. Los pone la app, no se repiten y no cambian nunca.
-  zafraId        Int       @map("zafra_id")
-  numero         Int
+  zafraId             Int       @map("zafra_id")
+  numero              Int
   /// El nombre que tenía en la planilla, antes de los nombres automáticos (migración del 01/12).
-  nombreAnterior String?   @map("nombre_anterior") @db.VarChar(80)
-  activo         Boolean   @default(true)
-  idLoteCigam    String?   @map("id_lote_cigam") @db.VarChar(30)
+  nombreAnterior      String?   @map("nombre_anterior") @db.VarChar(80)
+  activo              Boolean   @default(true)
+  idLoteCigam         String?   @map("id_lote_cigam") @db.VarChar(30)
   /// Familia de lotes (docs/LOGISTICA_MOVIMIENTOS.md §2): si este lote es una
   /// parte que se apartó de otro ("sigue siendo el mismo lote"), el lote
   /// original. Las partes de una familia comparten la raíz; la raíz no tiene.
-  raizId         Int?      @map("raiz_id")
+  raizId              Int?      @map("raiz_id")
+  /// Un lote de terneros: el potrero de parición donde nació (uno por potrero
+  /// y zafra; los nacimientos de después van a sus grupos).
+  potreroNacimientoId Int?      @map("potrero_nacimiento_id")
   /// Feedlot: cuándo entró al corral ("fecha inicio" de la hoja de corrales)
   /// y con cuánto peso promedio ("kg inicio"). Sirven para los días de
   /// encierre, el peso estimado y la salida probable (feedlot.service.js).
-  fechaEntrada   DateTime? @map("fecha_entrada") @db.Date
-  pesoEntradaKg  Decimal?  @map("peso_entrada_kg") @db.Decimal(7, 2)
+  fechaEntrada        DateTime? @map("fecha_entrada") @db.Date
+  pesoEntradaKg       Decimal?  @map("peso_entrada_kg") @db.Decimal(7, 2)
   /// Operaciones (diseño 2026-11-30-operaciones §5.2): mientras el lote está
   /// en una Manga, la operación a la que pertenece. Se borra cuando sale.
-  operacionId    Int?      @map("operacion_id")
-  creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
-  actualizadoEn  DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  operacionId         Int?      @map("operacion_id")
+  creadoEn            DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn       DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   operacion          EventoMovimiento?   @relation("LoteOperacion", fields: [operacionId], references: [id], onDelete: Restrict)
   raiz               Lote?               @relation("LoteFamilia", fields: [raizId], references: [id], onDelete: Restrict)
   partes             Lote[]              @relation("LoteFamilia")
   campo              Campo               @relation(fields: [campoId], references: [id], onDelete: Restrict)
   potrero            Potrero             @relation(fields: [potreroId], references: [id], onDelete: Restrict)
+  potreroNacimiento  Potrero?            @relation("LoteNacimiento", fields: [potreroNacimientoId], references: [id], onDelete: Restrict)
   categoria          Categoria           @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
   lineas             VersionStockLinea[]
   movimientosOrigen  Movimiento[]        @relation("MovimientoLoteOrigen")
@@ -602,13 +610,35 @@ model Lote {
   cambiosStock       CambioStock[]
   partidaInicial     Partida?            @relation("PartidaLoteInicial")
   apartes            Aparte[]
+  madres             LoteMadres[]        @relation("LoteMadresTerneros")
+  hijos              LoteMadres[]        @relation("LoteMadresMadres")
 
-  @@unique([campoId, nombre])
-  @@unique([zafraId, numero])
+  // El nombre (por estancia) y la zafra + número son únicos solo entre los
+  // lotes (raiz_id null): índices parciales de la migración lotes_en_grupos.
+  @@index([campoId, nombre])
+  @@index([zafraId, numero])
+  @@index([potreroNacimientoId])
   @@index([potreroId])
   @@index([raizId])
   @@index([operacionId])
   @@map("lote")
+}
+
+/// De qué lotes de madres viene un lote de terneros (plan 2026-12-02-lotes-grupos,
+/// regla 8): los lotes de vacas que había en el potrero de parición cuando
+/// nacieron. Uno solo = exacto; más de uno = "origen mixto" (no se reparte).
+model LoteMadres {
+  id           Int      @id @default(autoincrement())
+  loteId       Int      @map("lote_id")
+  loteMadresId Int      @map("lote_madres_id")
+  creadoEn     DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  lote   Lote @relation("LoteMadresTerneros", fields: [loteId], references: [id], onDelete: Restrict)
+  madres Lote @relation("LoteMadresMadres", fields: [loteMadresId], references: [id], onDelete: Restrict)
+
+  @@unique([loteId, loteMadresId])
+  @@index([loteMadresId])
+  @@map("lote_madres")
 }
 
 /// La zafra pecuaria: del 1/7 al 30/6 ("26" = 1/7/2026 a 30/6/2027). Lleva la

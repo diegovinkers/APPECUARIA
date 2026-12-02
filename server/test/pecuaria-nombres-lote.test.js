@@ -1,7 +1,7 @@
 // Nombres de lote por zafra (02/12, plan 2026-12-02-lotes-por-zafra): "26-07",
 // la zafra en que se creó (1/7 al 30/6, por la fecha del hecho) y un número que
 // vuelve a 1 en cada zafra. Nunca se repite ni cambia. Una parte que se separa
-// es un lote nuevo, con su número. Lo ya cargado pasa a "26-NN".
+// es un grupo del mismo lote, con su número (plan 2026-12-02-lotes-grupos). Lo ya cargado pasa a "26-NN".
 // Datos ficticios (Estancia Ejemplo).
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -62,17 +62,18 @@ describe('los lotes nuevos', () => {
     expect(nuevo.zafra.nombre).toBe(Z);
   });
 
-  it('una parte que se separa es un lote nuevo con su número; el que se queda conserva el suyo', async () => {
+  it('una parte que se separa es un grupo del mismo lote: lleva su número y no gasta uno nuevo (02/12)', async () => {
     const { agent, P2, P3, A } = await preparar();
     await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true }).expect(201);
-    expect(await ultimo()).toMatchObject({ nombre: `${Z}-02`, numero: 2, raizId: A.id });
+    expect(await ultimo()).toMatchObject({ nombre: `${Z}-01`, numero: 1, raizId: A.id });
     await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 3, destinoPotreroId: P3.id, modo: 'NUEVO', mismoLote: true }).expect(201);
-    expect(await ultimo()).toMatchObject({ nombre: `${Z}-03`, raizId: A.id });
-    // Por la Manga, lo que va también es un lote nuevo, sin letra ni "· Manga".
+    expect(await ultimo()).toMatchObject({ nombre: `${Z}-01`, raizId: A.id });
+    // Por la Manga, lo que va también es un grupo del mismo lote.
     await asegurarMangas(prisma, () => {});
     await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 20, porManga: true }).expect(201);
-    expect((await ultimo()).nombre).toBe(`${Z}-04`);
+    expect((await ultimo()).nombre).toBe(`${Z}-01`);
     expect(await nombreDe(A.id)).toBe(`${Z}-01`);
+    expect(await prisma.zafra.findUnique({ where: { nombre: Z } })).toMatchObject({ ultimoNumero: 1 });
   });
 
   it('la zafra sale de la fecha del hecho y el número vuelve a 1 en cada zafra', async () => {
@@ -200,7 +201,7 @@ async function antesDeLaMigracion(fn) {
       async (tx) => {
         for (const s of [
           'ALTER TABLE "lote" DROP CONSTRAINT "lote_zafra_id_fkey"',
-          'DROP INDEX "lote_zafra_id_numero_key"',
+          'DROP INDEX IF EXISTS "lote_zafra_id_numero_key"', // desde lotes_en_grupos ya no está (los índices nuevos caen con la columna)
           'ALTER TABLE "lote" DROP COLUMN "zafra_id"',
           // La partida (migración `partidas`, posterior) también apunta a la zafra.
           'ALTER TABLE "partida" DROP CONSTRAINT "partida_zafra_id_fkey"',

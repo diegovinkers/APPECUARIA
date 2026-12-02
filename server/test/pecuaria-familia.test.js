@@ -1,10 +1,11 @@
 // Fase 1 de docs/LOGISTICA_MOVIMIENTOS.md: el lote repartido entre potreros
 // ("familia de lotes"). Mover parte de un lote con mismoLote: la parte sigue
-// siendo del mismo lote (misma categoría, misma raíz), con su propio número.
+// siendo del mismo lote (misma categoría, misma raíz) y lleva su número
+// (plan 2026-12-02-lotes-grupos: es un grupo del lote).
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { BOB, loggedAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { AUTO, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
+import { prepararCampo, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -23,26 +24,26 @@ const lineas = async (agent, potrero) =>
   (await agent.get(`/api/pecuaria/potreros/${potrero.id}`).expect(200)).body.stock?.lineas ?? [];
 
 describe('mover parte de un lote: "sigue siendo el mismo lote"', () => {
-  it('la parte toma la categoría y un nombre automático, y recuerda de qué lote salió', async () => {
+  it('la parte toma la categoría y el nombre del lote, y recuerda de qué lote es', async () => {
     const { agent, cat, A, P1, P2 } = await preparar();
     // nuevoLote se ignora: la categoría es la del lote.
     const { body } = await parte(agent, { loteOrigenId: A.id, cabezas: 30, destinoPotreroId: P2.id, nuevoLote: { categoriaId: cat.Vacas } }).expect(201);
-    expect(body.movimiento).toMatchObject({ loteDestino: AUTO, categoriaDestino: 'Terneros', cabezas: 30 });
+    expect(body.movimiento).toMatchObject({ loteDestino: 'A', categoriaDestino: 'Terneros', cabezas: 30 });
     const p = await ultimoLote({ potreroId: P2.id });
-    expect(p).toMatchObject({ raizId: A.id, categoriaId: cat.Terneros, potreroId: P2.id });
+    expect(p).toMatchObject({ raizId: A.id, nombre: 'A', categoriaId: cat.Terneros, potreroId: P2.id });
     expect((await lineas(agent, P1)).map((l) => [l.lote, l.cabezas])).toEqual([['A', 70]]);
     const [enP2] = await lineas(agent, P2);
     expect(enP2).toMatchObject({ lote: p.nombre, cabezas: 30, pesoPromedioKg: 180, familiaId: A.id });
   });
 
-  it('una parte de una parte sigue colgando del lote original, con su propio número', async () => {
+  it('una parte de una parte sigue colgando del lote original, con su nombre', async () => {
     const { agent, A, P2, P3 } = await preparar();
     await parte(agent, { loteOrigenId: A.id, cabezas: 30, destinoPotreroId: P2.id }).expect(201);
     const enP2 = await ultimoLote({ potreroId: P2.id });
     await parte(agent, { loteOrigenId: enP2.id, cabezas: 10, destinoPotreroId: P3.id }).expect(201);
     const enP3 = await ultimoLote({ potreroId: P3.id });
-    expect(enP3).toMatchObject({ raizId: A.id, nombre: AUTO });
-    expect(enP3.nombre).not.toBe(enP2.nombre);
+    expect(enP3).toMatchObject({ raizId: A.id, nombre: 'A' });
+    expect(enP2.nombre).toBe('A');
   });
 
   it('con todas las cabezas o al mismo potrero, no', async () => {

@@ -656,7 +656,14 @@ export async function editarLote(id, { nombre, fechaEntrada, pesoEntradaKg }) {
     ...(fechaEntrada !== undefined && { fechaEntrada: fechaEntrada == null ? null : aFecha(fechaEntrada) }),
     ...(pesoEntradaKg !== undefined && { pesoEntradaKg }),
   };
-  const despues = await prisma.lote.update({ where: { id: lote.id }, data });
+  const despues = await prisma.$transaction(async (tx) => {
+    // El nombre es del lote: se cambia en la raíz y en todos sus grupos.
+    if (nombre !== undefined) {
+      const raiz = lote.raizId ?? lote.id;
+      await tx.lote.updateMany({ where: { OR: [{ id: raiz }, { raizId: raiz }] }, data: { nombre } });
+    }
+    return tx.lote.update({ where: { id: lote.id }, data });
+  });
   return { antes: loteEditable(lote), despues: loteEditable(despues), lote: despues };
 }
 

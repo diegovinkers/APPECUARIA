@@ -53,11 +53,26 @@ export async function fotoActual(db, potreroId) {
 }
 
 // ¿Hay otro lote en el campo con ese nombre? (sin distinguir mayúsculas)
+// Solo cuentan los lotes (la raíz): sus grupos llevan el mismo nombre
+// (plan 2026-12-02-lotes-grupos). exceptoId: el lote (o uno de sus grupos) que se renombra.
 export async function nombreOcupado(db, campoId, nombre, exceptoId = null) {
+  const propio = exceptoId ? await loteDe(db, exceptoId) : null;
   return db.lote.findFirst({
-    where: { campoId, nombre: { equals: nombre, mode: 'insensitive' }, ...(exceptoId && { NOT: { id: exceptoId } }) },
+    where: { campoId, raizId: null, nombre: { equals: nombre, mode: 'insensitive' }, ...(propio && { NOT: { id: propio } }) },
     select: { id: true },
   });
+}
+
+// --- Lotes en grupos (plan 2026-12-02-lotes-grupos) ---
+// Cada renglón de la tabla lote es un GRUPO: un lugar, una categoría y un
+// estado en los procesos. El LOTE es la raíz (raiz_id null): el número, la
+// zafra y el apodo. Un grupo copia los tres, así se muestra como su lote.
+
+// El id del lote (la raíz) de un grupo: un id, o un renglón con { id, raizId }.
+export async function loteDe(db, grupo) {
+  if (grupo && typeof grupo === 'object') return grupo.raizId ?? grupo.id;
+  const g = await db.lote.findUnique({ where: { id: grupo }, select: { raizId: true } });
+  return g?.raizId ?? grupo;
 }
 
 // Un nombre automático libre: "10.3 · Terneros", o "10.3 · Terneros (2)" si ya existe.
@@ -74,7 +89,7 @@ export async function nombreLibre(db, campoId, base) {
 // hecho) y su número en esa zafra, que vuelve a 1 en cada zafra. Sin letras ni
 // agregados (el estado reproductivo está en el proceso). No cambia nunca: ni al
 // moverse, ni al cambiar de categoría, ni entre estancias. Una parte que se
-// separa es un lote nuevo, con su número (raizId guarda de cuál salió).
+// separa es un grupo del mismo lote, con su número (plan 2026-12-02-lotes-grupos).
 
 const HOY_UY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Montevideo' });
 const dosCifras = (n) => String(n).padStart(2, '0');
@@ -127,10 +142,19 @@ export async function zafraYNumero(db, fecha = null) {
   return { zafraId: id, numero, zafra: z.nombre };
 }
 
+// Un grupo nuevo de un lote (otro lugar, otra categoría u otro estado): no
+// gasta número; lleva el nombre, la zafra y el número de su lote.
+export async function crearGrupo(db, { lote: loteId, campoId, potrero, categoria }) {
+  const lote = await db.lote.findUnique({ where: { id: loteId }, select: { id: true, raizId: true, nombre: true, zafraId: true, numero: true } });
+  if (!lote || lote.raizId != null) throw new Error(`crearGrupo: ${loteId} no es un lote`);
+  return db.lote.create({ data: { campoId, potreroId: potrero.id, categoriaId: categoria.id, nombre: lote.nombre, raizId: lote.id, zafraId: lote.zafraId, numero: lote.numero } });
+}
+
 // Crea un lote con su zafra y su número, por la fecha del hecho (sin fecha,
 // hoy). Sin nombre: "26-07". Con nombre (un apodo): tiene que estar libre en el
-// campo. raizId: el lote del que se separó (si es una parte).
+// campo. raizId: si es un grupo de un lote que ya existe (crearGrupo: no gasta número).
 export async function crearLote(db, { campoId, potrero, categoria, nombre, raizId = null, fecha = null }) {
+  if (raizId != null) return crearGrupo(db, { lote: raizId, campoId, potrero, categoria });
   const apodo = nombre?.trim();
   if (apodo) await controlarApodo(db, campoId, apodo);
   const { zafraId, numero, zafra } = await zafraYNumero(db, fecha);

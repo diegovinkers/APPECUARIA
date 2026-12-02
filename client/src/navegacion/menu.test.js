@@ -14,7 +14,7 @@ const panel = (user) => Object.fromEntries(menuPara(user).panel.map((g) => [g.gr
 describe('menuPara', () => {
   it('el superadmin ve todo: lo diario, el panel completo y todo el "+"', () => {
     const m = menuPara(superadmin);
-    expect(claves(m.principal)).toEqual(['resumen', 'potreros', 'registro', 'operaciones']);
+    expect(claves(m.principal)).toEqual(['resumen', 'potreros', 'operaciones', 'registro']);
     expect(panel(superadmin)).toEqual({
       Campo: ['pecuaria', 'parcelas'],
       Pecuaria: ['importar', 'configuracion'],
@@ -32,7 +32,7 @@ describe('menuPara', () => {
 
   it('el capataz: ve y registra, pero no importa ni configura', () => {
     expect(panel(capataz)).toEqual({ Campo: ['pecuaria', 'parcelas'] });
-    expect(claves(menuPara(capataz).principal)).toEqual(['resumen', 'potreros', 'registro', 'operaciones']);
+    expect(claves(menuPara(capataz).principal)).toEqual(['resumen', 'potreros', 'operaciones', 'registro']);
     // Mover entre campos, solo quien ve todas las estancias (Diego, 01/12).
     expect(claves(menuPara(capataz).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'entreCampos' && c !== 'correccion'));
   });
@@ -43,7 +43,7 @@ describe('menuPara', () => {
   });
 
   it('Dirección: mira, sin el "+"', () => {
-    expect(claves(menuPara(direccion).principal)).toEqual(['resumen', 'potreros', 'registro', 'operaciones']);
+    expect(claves(menuPara(direccion).principal)).toEqual(['resumen', 'potreros', 'operaciones', 'registro']);
     expect(menuPara(direccion).registrar).toEqual([]);
   });
 

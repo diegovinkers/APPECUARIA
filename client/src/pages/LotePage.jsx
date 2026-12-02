@@ -196,7 +196,7 @@ export default function LotePage() {
 
   if (!datos) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-6">
+      <main className="w-full px-4 lg:px-6 py-6">
         <ErrorList errors={errors} />
         {!errors.length && <EsqueletoFicha testId="esqueleto-ficha" />}
       </main>
@@ -211,7 +211,7 @@ export default function LotePage() {
   // La entrada al corral se ve en un corral, o si ya tiene datos (un lote que salió del feedlot).
   const conEntrada = lote.potrero.tipo === 'CORRAL' || lote.fechaEntrada || lote.pesoEntradaKg != null;
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
+    <main className="w-full px-4 lg:px-6 py-6 sm:py-10">
       <div className="flex items-center justify-between gap-2">
         <Link to="/pecuaria/historial" className="text-sm text-campo-600 hover:underline">
           ← Historial

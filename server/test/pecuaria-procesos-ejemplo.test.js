@@ -213,7 +213,7 @@ describe('bajas (fase 8)', () => {
     expect(m).toMatchObject({ cabezas: 2, causaId: causa.id });
     expect(m.tipo.clave).toBe('MUERTE');
     // Una muerte de un proceso no se revierte desde Registro.
-    await agent.post(`${API}/movimientos/${m.id}/revertir`).expect(400);
+    await agent.post(`${API}/movimientos/${m.id}/revertir`).send({ motivo: 'Prueba' }).expect(400);
     const grupo = r.ficha.etapas.find((e) => e.clave === 'BAJA').cargas[0].grupoId;
     await agent.post(`${API}/procesos/${proceso.id}/cargas/${grupo}/anular`).expect(200);
     expect((await stock(campo.id)).porCategoria['Vacas de cría']).toBe(200);

@@ -74,7 +74,7 @@ export function ConfigProcesos() {
       <ErrorList errors={errors} />
       <Notice tone="ok">{aviso}</Notice>
       <h3 className="mb-2 font-semibold">Plazos y avisos</h3>
-      <ul className="space-y-3">
+      <ul className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         {etapas.map((e) => (
           <li key={e.clave} className="rounded-md border border-suelo-200 bg-superficie p-3" data-testid={`etapa-${e.clave}`}>
             <input value={e.nombre} onChange={(x) => cambiarEtapa(e.clave, 'nombre', x.target.value)} aria-label={`Nombre de la etapa ${e.clave}`} className={`${inputClass} font-medium`} />

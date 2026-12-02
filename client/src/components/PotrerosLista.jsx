@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { UsoBadge, aprox, cabezasPorCategoria, formatDiaMes, formatNumero } from './pecuaria';
 import { PastoMarca } from './PastoSelector';
-import { diasCortos, ordenDescanso, ordenPasto } from './pasto';
+import { diasCortos, ordenDescanso, ordenPasto, textoDescanso } from './pasto';
 import { porEstanciaYPlanilla } from '../hooks/usePotreros';
 import { TituloOrdenable, celda } from './tabla';
 import PanelFiltros, { DestinoBotonFiltros } from './PanelFiltros';
@@ -35,51 +35,67 @@ const PASTOS = [
 ];
 const hoyISO = () => new Date().toLocaleDateString('sv-SE');
 
-// Columnas de la tabla: [clave, título, derecha, valor para ordenar, solo en la compu].
-// Las de números se ordenan primero de mayor a menor. En el celular la tabla
-// tiene que entrar sin scroll de costado: las "solo en la compu" se esconden y
-// su dato va como segunda línea, chica, debajo del nombre del potrero.
+// Columnas de la tabla: [clave, título, derecha, valor para ordenar, dónde se ve].
+// Las de números se ordenan primero de mayor a menor. Ninguna tabla tiene
+// scroll de costado (pedido de Diego, 02/12; lista aprobada en
+// docs/superpowers/specs/2026-12-02-mejoras-diseno-propuesta.md §1):
+//   'ambos'  siempre;
+//   'tablet' de la tablet para arriba (en el celular su dato va debajo del nombre);
+//   'ancha'  solo si la tabla tiene lugar (la compu con los filtros cerrados):
+//            se mide la caja de la tabla, no la pantalla (consulta de contenedor).
+// Cuando falta lugar se sacan, en orden: Categorías (pasa debajo del nombre),
+// Uso (debajo del nombre) y Pasto (la letra, al lado del uso; el descanso va
+// en Cab. de un potrero vacío).
 const COLUMNAS = [
-  ['potrero', 'Potrero', false, null, false],
-  ['uso', 'Uso', false, (p) => p.usoActual?.nombre ?? null, true],
-  ['hectareas', 'ha', true, (p) => (p.hectareasAConfirmar ? null : p.hectareas), false],
-  ['cabezas', 'Cabezas', true, (p) => p.stock?.cabezas ?? 0, false],
-  ['categorias', 'Categorías', false, (p) => (p.stock?.cabezas ? cabezasPorCategoria(p.stock.lotes) : null), true],
-  // Pasto (26/11): el último anotado y los días de descanso (o con ganado). En
-  // el celular, el pasto va como una marca en el renglón del uso y el descanso
-  // en la celda de cabezas de un potrero vacío.
-  ['pasto', 'Pasto', false, (p) => ordenPasto(p.pasto), true],
-  ['descanso', 'Descanso', true, (p) => ordenDescanso(p.descanso), true],
-  ['peso', 'Peso prom.', true, (p) => pesoPromedio(p), false],
-  ['kgHa', 'kg/ha', true, (p) => (p.stock?.kilosCompletos && p.stock?.cabezas ? (p.stock.kgPvHa ?? null) : null), false],
+  ['potrero', 'Potrero', false, null, 'ambos'],
+  ['uso', 'Uso', false, (p) => p.usoActual?.nombre ?? null, 'tablet'],
+  ['hectareas', 'ha', true, (p) => (p.hectareasAConfirmar ? null : p.hectareas), 'ambos'],
+  ['cabezas', 'Cabezas', true, (p) => p.stock?.cabezas ?? 0, 'ambos'],
+  ['categorias', 'Categorías', false, (p) => (p.stock?.cabezas ? cabezasPorCategoria(p.stock.lotes) : null), 'ancha'],
+  // Pasto (26/11) y descanso en una sola columna compacta (fase 2 del diseño,
+  // 02/12): "M 12 d" (descansa) o "M en uso 4 d". Ordena por la altura y, a
+  // igual altura, primero el que descansa hace más.
+  ['pasto', 'Pasto', false, (p) => ordenPastoYDescanso(p), 'tablet'],
+  ['peso', 'Peso prom.', true, (p) => pesoPromedio(p), 'ambos'],
+  ['kgHa', 'kg/ha', true, (p) => (p.stock?.kilosCompletos && p.stock?.cabezas ? (p.stock.kgPvHa ?? null) : null), 'ambos'],
   // cab/ha va al final, con la barra de carga (reemplazó a UG/ha: pedido de Diego, 24/11).
-  ['cabHa', 'cab/ha', true, (p) => (p.stock?.cabezas ? (p.stock.cabHa ?? null) : null), false],
+  ['cabHa', 'cab/ha', true, (p) => (p.stock?.cabezas ? (p.stock.cabHa ?? null) : null), 'ambos'],
 ];
-// En el celular, títulos cortos para que entren.
+// Títulos cortos donde el lugar es poco (celular y tablet).
 const TITULO_CORTO = { cabezas: 'Cab.', peso: 'Peso' };
-const SOLO_COMPU = 'hidden md:table-cell';
+// La caja de la tabla es un contenedor (@container): "ancha" = 62rem o más.
+const VISTA = { ambos: '', tablet: 'hidden md:table-cell', ancha: 'hidden @min-[62rem]:table-cell' };
+const SOLO_COMPU = VISTA.tablet;
+const SOLO_ANCHA = VISTA.ancha;
+// Lo que va debajo del nombre cuando su columna no está.
+const SIN_ANCHA = '@min-[62rem]:hidden';
 // Las filas, todas del mismo alto y con todo centrado (pedido de Diego, 19/11):
 // en el celular tres líneas (nombre, uso y qué hay; lo que no entra se corta
-// con "…"), en la compu una.
+// con "…"), en la tablet dos (nombre y qué hay) y con la tabla ancha una.
 const celdaFila = celda.replace('align-top', 'align-middle');
-const ALTO_FILA = 'h-[4.5rem] md:h-10';
-// En el celular la tabla tiene ancho fijo: Cabezas y cab/ha con su ancho, y
-// Potrero lo que queda (así el "…" corta adentro de la celda).
-const ANCHO_CELULAR = {
-  hectareas: 'w-11 md:w-auto',
-  cabezas: 'w-[3.25rem] md:w-auto',
-  peso: 'w-11 md:w-auto',
-  kgHa: 'w-12 md:w-auto',
-  cabHa: 'w-[3.25rem] md:w-auto',
+const ALTO_FILA = 'h-[4.5rem] md:h-12 @min-[62rem]:h-10';
+// La tabla tiene ancho fijo en todos los tamaños (table-fixed): las columnas
+// de números con su ancho, y Potrero (y Categorías, si está) lo que queda; lo
+// que no entra se corta con "…" adentro de la celda, nunca con scroll.
+const ANCHO = {
+  potrero: '@min-[62rem]:w-40',
+  uso: 'md:w-28 @min-[62rem]:w-32',
+  hectareas: 'w-11 md:w-16 @min-[62rem]:w-20',
+  cabezas: 'w-[3.25rem] md:w-16 @min-[62rem]:w-20',
+  pasto: 'md:w-24 @min-[62rem]:w-36',
+  peso: 'w-11 md:w-14 @min-[62rem]:w-20',
+  kgHa: 'w-12 md:w-14 @min-[62rem]:w-20',
+  cabHa: 'w-[3.25rem] md:w-24 @min-[62rem]:w-28',
 };
+// Ordenan de mayor a menor la primera vez (descanso: las direcciones viejas ?orden=descanso).
 const NUMERICAS = new Set(['hectareas', 'cabezas', 'peso', 'kgHa', 'cabHa', 'descanso']);
 
 // Mientras carga (27/11): la misma tabla, vacía, con barras grises (también
 // al tirar para actualizar). Sirve también para Corrales (forma parecida).
 export function EsqueletoPotreros() {
-  const columnas = COLUMNAS.map(([clave, , derecha, , soloCompu]) => ({
+  const columnas = COLUMNAS.map(([clave, , derecha, , vista]) => ({
     clave,
-    clase: soloCompu ? SOLO_COMPU : (ANCHO_CELULAR[clave] ?? ''),
+    clase: `${VISTA[vista]} ${ANCHO[clave] ?? ''}`,
     derecha,
     dosLineas: clave === 'potrero',
   }));
@@ -87,6 +103,26 @@ export function EsqueletoPotreros() {
 }
 // Las direcciones viejas (?orden=carga, ?orden=ugHa) siguen andando.
 const ALIAS_ORDEN = { nombre: 'potrero', carga: 'cabHa', ugHa: 'cabHa' };
+// Órdenes que no tienen columna propia: los días de descanso (antes tenían su
+// columna; ?orden=descanso sigue andando).
+const ORDEN_EXTRA = { descanso: (p) => ordenDescanso(p.descanso) };
+
+// La columna Pasto ordena por la altura (Bajo < Medio < Alto) y, a igual
+// altura, primero el que descansa hace más. Sin pasto ni descanso, null.
+export function ordenPastoYDescanso(p) {
+  const altura = ordenPasto(p.pasto);
+  const descanso = p.llevaPasto === false ? null : ordenDescanso(p.descanso);
+  if (altura == null && descanso == null) return null;
+  return (altura ?? 0) * 100_000 - Math.max(-99_999, Math.min(99_999, descanso ?? -99_999)) / 1_000_000;
+}
+
+// El texto de la columna Pasto al pasar el mouse: la altura con su fecha y el descanso.
+function tituloPasto(p) {
+  const partes = [];
+  if (p.pasto) partes.push(`Pasto ${p.pasto.altura.toLowerCase()}, anotado el ${formatDiaMes(p.pasto.fecha, hoyISO())}`);
+  if (p.llevaPasto !== false && p.descanso) partes.push(textoDescanso(p.descanso));
+  return partes.join(' · ') || undefined;
+}
 
 // Lo que hay en el potrero, para la línea de abajo del celular: con una sola
 // categoría, el nombre (el número ya está en Cabezas); con varias, cuántas de
@@ -115,7 +151,7 @@ const incompleto = (p) => !esLaManga(p) && (p.hectareasAConfirmar || (p.stock &&
 export function ordenarPotreros(lista, { col, dir }) {
   const porNombre = porEstanciaYPlanilla;
   const signo = dir === 'asc' ? 1 : -1;
-  const valor = COLUMNAS.find(([c]) => c === col)?.[3];
+  const valor = COLUMNAS.find(([c]) => c === col)?.[3] ?? ORDEN_EXTRA[col];
   if (!valor) return [...lista].sort((a, b) => porNombre(a, b) * signo);
   return [...lista].sort((a, b) => {
     const x = valor(a);
@@ -264,20 +300,20 @@ export default function PotrerosLista({ potreros, todas = false }) {
         <p className="rounded-lg border border-dashed border-suelo-300 p-6 text-center text-suelo-600">Ningún potrero cumple esos filtros.</p>
       ) : (
         // La caja ocupa el alto libre; la tabla scrollea adentro (títulos y Total fijos).
-        <div className="flex min-h-0 flex-1 flex-col" data-testid="caja-potreros">
-          <div className="min-h-0 overflow-auto rounded-lg border border-suelo-300 bg-superficie" data-testid="tabla-potreros">
-            <table className="w-full table-fixed border-separate border-spacing-0 text-left text-[15px] md:min-w-[44rem] md:table-auto">
+        <div className="@container flex min-h-0 flex-1 flex-col" data-testid="caja-potreros">
+          <div className="min-h-0 overflow-y-auto overflow-x-hidden rounded-lg border border-suelo-300 bg-superficie" data-testid="tabla-potreros">
+            <table className="w-full table-fixed border-separate border-spacing-0 text-left text-[15px]">
               <thead className="text-xs text-suelo-600">
                 <tr>
-                  {COLUMNAS.map(([c, titulo, derecha, , soloCompu], i) => (
+                  {COLUMNAS.map(([c, titulo, derecha, , vista], i) => (
                     <TituloOrdenable
                       key={c}
                       col={c}
                       titulo={
                         TITULO_CORTO[c] ? (
                           <>
-                            <span className="hidden md:inline">{titulo}</span>
-                            <span className="md:hidden">{TITULO_CORTO[c]}</span>
+                            <span className="hidden @min-[62rem]:inline">{titulo}</span>
+                            <span className="@min-[62rem]:hidden">{TITULO_CORTO[c]}</span>
                           </>
                         ) : (
                           titulo
@@ -287,7 +323,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
                       onOrdenar={ordenarPor}
                       derecha={derecha}
                       fija={i === 0}
-                      className={soloCompu ? SOLO_COMPU : (ANCHO_CELULAR[c] ?? '')}
+                      className={`${VISTA[vista]} ${ANCHO[c] ?? ''} overflow-hidden`}
                     />
                   ))}
                 </tr>
@@ -308,11 +344,12 @@ export default function PotrerosLista({ potreros, todas = false }) {
                       {nombreCategoria && ` · ${nombreCategoria}`}
                     </span>
                   </td>
-                  <td className={`${pie} ${SOLO_COMPU} z-10 whitespace-nowrap font-normal text-suelo-600`}>{visibles.length} de {potreros.length} potreros</td>
+                  <td className={`${pie} ${SOLO_COMPU} z-10 truncate whitespace-nowrap font-normal text-suelo-600`} title={`${visibles.length} de ${potreros.length} potreros`}>
+                    {visibles.length} de {potreros.length}
+                  </td>
                   <td className={`${pie} z-10 text-right tabular-nums`}>{formatNumero(resumen.hectareas)}</td>
                   <td className={`${pie} z-10 text-right tabular-nums`}>{formatNumero(resumen.cabezas)}</td>
-                  <td className={`${pie} ${SOLO_COMPU} z-10 font-normal text-suelo-600`}>{nombreCategoria ?? 'cabezas'}</td>
-                  <td className={`${pie} ${SOLO_COMPU} z-10`} />
+                  <td className={`${pie} ${SOLO_ANCHA} z-10 truncate font-normal text-suelo-600`}>{nombreCategoria ?? 'cabezas'}</td>
                   <td className={`${pie} ${SOLO_COMPU} z-10`} />
                   <td className={`${pie} z-10 text-right tabular-nums`}>{resumen.peso == null ? '—' : formatNumero(resumen.peso, 0)}</td>
                   <td className={`${pie} z-10`} />
@@ -330,8 +367,8 @@ export default function PotrerosLista({ potreros, todas = false }) {
 
 // Abajo de la tabla, cerca del pulgar (pedido de Diego, 24/11): el buscador
 // ocupa el ancho y el botón Filtros va a la derecha. Con pocas filas (o
-// ninguna) queda igual abajo de todo (mt-auto). En la compu el panel está fijo
-// a la izquierda y el botón no aparece. También la usa la tabla de Corrales.
+// ninguna) queda igual abajo de todo (mt-auto). También la usa la tabla de
+// Corrales.
 export function BarraBuscar({ valor, onCambiar, placeholder }) {
   return (
     <div className="mt-auto flex shrink-0 items-center gap-2 pt-2 acostado:hidden" data-testid="barra-potreros">
@@ -405,9 +442,10 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
   const celda = celdaFila;
   return (
     <tr onClick={onAbrir} className={`${ALTO_FILA} cursor-pointer hover:[&>td]:bg-campo-50 ${vacio ? 'text-suelo-500' : ''}`}>
-      <td className={`${celda} ${fondo} sticky left-0 z-[5] font-semibold md:whitespace-nowrap`}>
-        {/* Arriba el nombre; abajo, en el celular, el uso y qué hay. Lo que no entra se corta con "…". */}
-        <div className="flex min-w-0 items-center gap-1.5">
+      <td className={`${celda} ${fondo} sticky left-0 z-[5] overflow-hidden font-semibold`}>
+        {/* Arriba el nombre; abajo, el uso (en el celular) y qué hay (si no
+            está la columna Categorías). Lo que no entra se corta con "…". */}
+        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
           <Link to={`/pecuaria/potreros/${p.id}`} onClick={(e) => e.stopPropagation()} className="shrink-0 text-campo-700 hover:underline">
             {todas && p.campo?.sigla && <span className="mr-1 font-normal text-suelo-500">{p.campo.sigla}</span>}
             {p.nombre}
@@ -415,15 +453,15 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
           {p.tipo === 'CORRAL' && <span className="shrink-0 text-xs font-medium text-amber-800">corral</span>}
         </div>
         {/* Debajo, en renglones propios: el uso y lo que hay (pedido de Diego, 19/11). */}
-        <div className="mt-0.5 text-xs font-normal leading-4 text-suelo-600 md:hidden" data-testid="linea-celular">
-          <div className="flex min-w-0 items-center gap-1">
+        <div className={`mt-0.5 text-xs font-normal leading-4 text-suelo-600 ${SIN_ANCHA}`} data-testid="linea-celular">
+          <div className="flex min-w-0 items-center gap-1 md:hidden">
             <UsoBadge uso={usoDe(p)} chico />
             {p.pasto && <PastoMarca valor={p.pasto.altura} corta />}
           </div>
-          <span className="mt-0.5 block truncate">{vacio ? (p.usoActual?.grupo === 'OTRO' ? '' : 'vacío') : categoriasCortas(p.stock.lotes)}</span>
+          <span className="mt-0.5 block truncate md:mt-0">{vacio ? (p.usoActual?.grupo === 'OTRO' ? '' : 'vacío') : categoriasCortas(p.stock.lotes)}</span>
         </div>
       </td>
-      <td className={`${celda} ${fondo} ${SOLO_COMPU} whitespace-nowrap`}>
+      <td className={`${celda} ${fondo} ${SOLO_COMPU} overflow-hidden whitespace-nowrap`}>
         <UsoBadge uso={usoDe(p)} />
       </td>
       {/* Hectáreas, también en el celular (pedido de Diego, 24/11): ahí sin decimales. */}
@@ -432,14 +470,14 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
           '—'
         ) : p.hectareasAConfirmar ? (
           <span className="text-xs text-amber-800">
-            <span className="hidden md:inline">a confirmar</span>
-            <span className="md:hidden">?</span>
+            <span className="hidden @min-[62rem]:inline">a confirmar</span>
+            <span className="@min-[62rem]:hidden">?</span>
           </span>
         ) : p.areaUtilizable != null ? (
           // Con área utilizable: "40 de 50" (la carga se calcula sobre 40). En el celular, "de 50" abajo.
           <span title="Área utilizable de las hectáreas del potrero">
             <Ha valor={p.areaUtilizable} />{' '}
-            <span className="block text-xs text-suelo-500 md:inline">
+            <span className="block text-xs text-suelo-500 @min-[62rem]:inline">
               de <Ha valor={p.hectareas} />
             </span>
           </span>
@@ -451,7 +489,7 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
         {!vacio ? (
           formatNumero(cabezas)
         ) : p.llevaPasto !== false && p.descanso && !p.descanso.conGanado ? (
-          // Vacío: en el celular, cuánto hace que descansa (en la compu va en su columna).
+          // Vacío: en el celular, cuánto hace que descansa (desde la tablet va en la columna Pasto).
           <>
             <span className="hidden md:inline">—</span>
             <span className="block text-xs font-normal leading-4 text-campo-700 md:hidden" title="Días de descanso" data-testid="descanso-celular">
@@ -464,8 +502,8 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
           '—'
         )}
       </td>
-      <td className={`${celda} ${fondo} ${SOLO_COMPU} min-w-[10rem]`}>
-        <div className="max-w-[16rem] truncate" title={vacio ? undefined : [cabezasPorCategoria(p.stock.lotes), p.stock.partidasTexto].filter(Boolean).join(' · ')}>
+      <td className={`${celda} ${fondo} ${SOLO_ANCHA} overflow-hidden`}>
+        <div className="truncate" title={vacio ? undefined : [cabezasPorCategoria(p.stock.lotes), p.stock.partidasTexto].filter(Boolean).join(' · ')}>
           {vacio ? <span className="text-suelo-400">vacío</span> : cabezasPorCategoria(p.stock.lotes)}
           {/* De qué partidas son ("30 del 26 y 10 del 27"); nada si no se sabe. */}
           {!vacio && p.stock.partidasTexto && (
@@ -476,27 +514,18 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
           )}
         </div>
       </td>
-      <td className={`${celda} ${fondo} ${SOLO_COMPU} whitespace-nowrap`} data-testid="celda-pasto">
-        {p.pasto ? (
-          // La fecha, al pasar el mouse; a la vista solo en pantallas anchas (si no, la tabla no entra).
-          <span className="flex items-center gap-1.5" title={`Anotado el ${formatDiaMes(p.pasto.fecha, hoyISO())}`}>
-            <PastoMarca valor={p.pasto.altura} title={`Pasto ${p.pasto.altura.toLowerCase()}, anotado el ${formatDiaMes(p.pasto.fecha, hoyISO())}`} />
-            <span className="hidden text-xs text-suelo-500 2xl:inline">{formatDiaMes(p.pasto.fecha, hoyISO())}</span>
-          </span>
-        ) : (
-          <span className="text-suelo-400">—</span>
-        )}
-      </td>
-      <td className={`${celda} ${fondo} ${SOLO_COMPU} whitespace-nowrap text-right text-xs`} data-testid="celda-descanso">
-        {/* Corto, para que la tabla entre sin scroll de costado: vacío, los días
-            de descanso en verde; con ganado, "en uso" y los días. */}
-        {!p.descanso || p.llevaPasto === false ? (
-          <span className="text-suelo-400">—</span>
-        ) : p.descanso.conGanado ? (
-          <span className="text-suelo-500" title="Días con ganado">en uso {diasCortos(p.descanso)}</span>
-        ) : (
-          <span className="font-medium text-campo-700" title="Días de descanso">{diasCortos(p.descanso)}</span>
-        )}
+      {/* Pasto y descanso juntos, compactos (fase 2 del diseño, 02/12): la letra
+          y los días (en verde si descansa; "en uso" si tiene ganado). La fecha
+          del pasto, al pasar el mouse. Con la tabla angosta, los días debajo. */}
+      <td className={`${celda} ${fondo} ${SOLO_COMPU} overflow-hidden whitespace-nowrap`} data-testid="celda-pasto" title={tituloPasto(p)}>
+        <span className="flex flex-col items-start gap-0.5 @min-[62rem]:flex-row @min-[62rem]:items-center @min-[62rem]:gap-1.5">
+          {p.pasto ? <PastoMarca valor={p.pasto.altura} corta title={tituloPasto(p)} /> : !p.descanso || p.llevaPasto === false ? <span className="text-suelo-400">—</span> : null}
+          {p.llevaPasto !== false && p.descanso && (
+            <span className={`text-xs leading-4 ${p.descanso.conGanado ? 'text-suelo-500' : 'font-medium text-campo-700'}`} data-testid="descanso">
+              {p.descanso.conGanado ? `en uso ${diasCortos(p.descanso)}` : diasCortos(p.descanso)}
+            </span>
+          )}
+        </span>
       </td>
       <td className={`${celda} ${fondo} whitespace-nowrap text-right tabular-nums`}>
         {pesoPromedio(p) == null ? '—' : aprox(p.stock.kilosEstimados, formatNumero(pesoPromedio(p), 0))}
@@ -519,12 +548,12 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
   );
 }
 
-// Hectáreas: con dos decimales en la compu y sin decimales en el celular.
+// Hectáreas: con dos decimales con la tabla ancha y sin decimales si no.
 function Ha({ valor }) {
   return (
     <>
-      <span className="hidden md:inline">{formatNumero(valor, 2)}</span>
-      <span className="md:hidden">{formatNumero(valor, 0)}</span>
+      <span className="hidden @min-[62rem]:inline">{formatNumero(valor, 2)}</span>
+      <span className="@min-[62rem]:hidden">{formatNumero(valor, 0)}</span>
     </>
   );
 }

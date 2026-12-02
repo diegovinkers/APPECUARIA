@@ -128,7 +128,7 @@ describe('anular', () => {
   it('una carga del proceso no se anula desde Eventos', async () => {
     const { agent, proceso } = await preparar({ parir: false });
     const inicio = await prisma.eventoRegistro.findFirst({ where: { procesoId: proceso.id, etapa: 'INICIO' } });
-    expect((await agent.post(`${API}/eventos-registro/grupo/${inicio.grupoId}/anular`).expect(400)).body.errors[0]).toMatch(/desde el proceso/);
+    expect((await agent.post(`${API}/eventos-registro/grupo/${inicio.grupoId}/anular`).send({ motivo: 'Prueba' }).expect(400)).body.errors[0]).toMatch(/desde el proceso/);
   });
 
   it('anular el proceso con cargas que movieron animales no se puede', async () => {

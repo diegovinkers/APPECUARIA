@@ -126,7 +126,7 @@ describe('el aparte', () => {
     expect((await agent.get(`${API}/lotes/${parte.id}`).expect(200)).body.actual.aparte).toMatchObject({ tamano: 'PUNTA', heredado: true });
     // Revertir el movimiento anula sus apartes (el heredado).
     const mParte = await prisma.movimiento.findFirst({ where: { loteDestinoId: parte.id } });
-    await agent.post(`${API}/movimientos/${mParte.id}/revertir`).send({}).expect(201);
+    await agent.post(`${API}/movimientos/${mParte.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect(await prisma.aparte.count({ where: { loteId: parte.id, anuladoEn: null } })).toBe(0);
     expect(r.body.movimiento.id).toBeGreaterThan(0);
     // Suelto: anotar y anular (vuelve el de antes).

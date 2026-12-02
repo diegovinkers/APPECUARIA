@@ -55,7 +55,8 @@ app.use(servirFront(FRONT_DIR).router);
 app.use((req, res) => res.status(404).json({ errors: ['Ruta no encontrada'] }));
 
 // Todas las respuestas de error tienen la forma { errors: string[] } (y a
-// veces un `code` fijo para el front). Express 5 manda acá también los
+// veces un `code` fijo para el front, y lo que el front necesita para
+// reaccionar: `primero`, la operación que hay que revertir antes). Express 5 manda acá también los
 // errores de los handlers async.
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
@@ -66,7 +67,7 @@ app.use((error, req, res, next) => {
     return res.status(413).json({ errors: ['El archivo es demasiado grande'] });
   }
   if (error instanceof HttpError) {
-    return res.status(error.status).json({ errors: [error.message], ...(error.code && { code: error.code }) });
+    return res.status(error.status).json({ errors: [error.message], ...(error.code && { code: error.code }), ...error.extra });
   }
   console.error(error);
   res.status(500).json({ errors: ['Error interno. Probá de nuevo.'] });

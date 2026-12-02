@@ -11,7 +11,7 @@ import { aprox, formatDiaMes, formatFecha, formatNumero } from './pecuaria';
 import { celda } from './tabla';
 import { altura } from './pasto';
 import Icono from './Icono';
-import { ICONO_EVENTO } from '../navegacion/eventos';
+import { iconoEvento } from '../navegacion/eventos';
 
 export const FILAS_INICIALES = 15;
 const SOLO_COMPU = 'hidden md:table-cell';
@@ -52,7 +52,7 @@ const ancho = (clave) => (clave === 'cabezas' ? 'w-14' : clave === 'cabHa' ? 'w-
 
 const esEvento = (f) => f.clase === 'EVENTO';
 // El ícono del tipo: los de la hoja de eventos y, si no, vacuna o el genérico.
-const iconoDe = (clave) => ICONO_EVENTO[clave] ?? (clave?.startsWith('VACUNA') ? 'vacuna' : 'eventos');
+const iconoDe = iconoEvento;
 // La consulta "md" de la app (index.css): 768 px de ancho y más de 500 de alto.
 const COMPU = '(min-width: 768px) and (min-height: 501px)';
 // La fila desplegada ocupa justo las columnas que se ven: con table-fixed, un

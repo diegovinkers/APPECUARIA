@@ -269,7 +269,7 @@ describe('recuento', () => {
     const res = await anotar(agent, { tipoId: tipos.RECUENTO.id, lineas: [{ loteId: N.id, contadas: 0, motivo: 'Se habían vendido' }] });
     expect(await lineas(agent, P3)).toEqual([]);
     expect((await prisma.lote.findUnique({ where: { id: N.id } })).activo).toBe(false);
-    await agent.post(`${API}/eventos-registro/${res.eventos[0].id}/anular`).expect(200);
+    await agent.post(`${API}/eventos-registro/${res.eventos[0].id}/anular`).send({ motivo: 'Prueba' }).expect(200);
     expect(await lineas(agent, P3)).toEqual([['Lote N', 30, null]]);
     expect((await prisma.lote.findUnique({ where: { id: N.id } })).activo).toBe(true);
   });
@@ -279,19 +279,19 @@ describe('anular', () => {
   it('un evento sin efecto en el stock se anula (y no dos veces)', async () => {
     const { agent, tipos, A } = await preparar();
     const { eventos } = await anotar(agent, { tipoId: tipos.VACUNA_AFTOSA.id, lineas: [{ loteId: A.id }] });
-    const res = (await agent.post(`${API}/eventos-registro/${eventos[0].id}/anular`).expect(200)).body;
+    const res = (await agent.post(`${API}/eventos-registro/${eventos[0].id}/anular`).send({ motivo: 'Prueba' }).expect(200)).body;
     expect(res.eventos[0]).toMatchObject({ anulado: true, puedeAnular: false, anuladoPor: 'Alice Test' });
-    expect((await agent.post(`${API}/eventos-registro/${eventos[0].id}/anular`).expect(409)).body.errors[0]).toMatch(/ya está anulado/);
+    expect((await agent.post(`${API}/eventos-registro/${eventos[0].id}/anular`).send({ motivo: 'Prueba' }).expect(409)).body.errors[0]).toMatch(/ya está anulado/);
     const [fila] = await auditoria('EVENTO_ANULADO');
     expect(fila.detalle).toMatchObject({ tipo: 'Vacuna aftosa', registros: [eventos[0].id], cambiaStock: false });
-    await agent.post(`${API}/eventos-registro/999999/anular`).expect(404);
+    await agent.post(`${API}/eventos-registro/999999/anular`).send({ motivo: 'Prueba' }).expect(404);
   });
 
   it('una pesada se anula si después no hubo otro cambio en el potrero: el stock vuelve a como estaba', async () => {
     const { agent, tipos, P1, A, V } = await preparar();
     const { eventos } = await anotar(agent, { tipoId: tipos.PESADA.id, lineas: [{ loteId: A.id, pesoPromedioKg: 262 }, { loteId: V.id, pesoPromedioKg: 430 }] });
     // Anular uno anula los dos del mismo potrero (dejaron una sola versión).
-    const res = (await agent.post(`${API}/eventos-registro/${eventos[0].id}/anular`).expect(200)).body;
+    const res = (await agent.post(`${API}/eventos-registro/${eventos[0].id}/anular`).send({ motivo: 'Prueba' }).expect(200)).body;
     expect(res.eventos).toHaveLength(2);
     expect(await lineas(agent, P1)).toEqual([
       ['Lote A', 100, 250],
@@ -310,16 +310,19 @@ describe('anular', () => {
       .expect(201);
     const lista = (await agent.get(`${API}/lotes/${A.id}`).expect(200)).body.eventos;
     expect(lista[0].puedeAnular).toBe(false);
-    expect((await agent.post(`${API}/eventos-registro/${eventos[0].id}/anular`).expect(409)).body.errors[0]).toMatch(/hubo otros cambios en P1/);
+    // Dice cuál va primero: el movimiento de después (regla b de la fase 4 del diseño).
+    const { body } = await agent.post(`${API}/eventos-registro/${eventos[0].id}/anular`).send({ motivo: 'Prueba' }).expect(409);
+    expect(body.code).toBe('HAY_UNA_POSTERIOR');
+    expect(body.errors[0]).toMatch(/Primero hay que revertir la operación #\d+ del/);
   });
 
   it('una carga entera (una campaña) se anula junta', async () => {
     const { agent, tipos, campo } = await preparar();
     const { grupoId, eventos } = await anotar(agent, { tipoId: tipos.VACUNA_CARBUNCLO.id, nivel: 'CAMPO', campoId: campo.id });
-    const res = (await agent.post(`${API}/eventos-registro/grupo/${grupoId}/anular`).expect(200)).body;
+    const res = (await agent.post(`${API}/eventos-registro/grupo/${grupoId}/anular`).send({ motivo: 'Prueba' }).expect(200)).body;
     expect(res.eventos).toHaveLength(eventos.length);
     expect(await prisma.eventoRegistro.count({ where: { anulado: true } })).toBe(eventos.length);
-    await agent.post(`${API}/eventos-registro/grupo/no-existe/anular`).expect(404);
+    await agent.post(`${API}/eventos-registro/grupo/no-existe/anular`).send({ motivo: 'Prueba' }).expect(404);
   });
 
   it('anular pide el permiso de revertir (ANULAR)', async () => {
@@ -327,7 +330,7 @@ describe('anular', () => {
     const { eventos } = await anotar(agent, { tipoId: tipos.ENTORE.id, lineas: [{ loteId: A.id }] });
     await usuarioCon(BOB, { permisos: ['pecuaria:VER', 'pecuaria:CREAR'], todas: true });
     const bob = await loggedAgent(BOB);
-    await bob.post(`${API}/eventos-registro/${eventos[0].id}/anular`).expect(403);
+    await bob.post(`${API}/eventos-registro/${eventos[0].id}/anular`).send({ motivo: 'Prueba' }).expect(403);
   });
 });
 
@@ -340,8 +343,8 @@ describe('alcance por estancia', () => {
     const bob = await loggedAgent(BOB);
     await bob.post(`${API}/eventos-registro`).send({ tipoId: tipos.ENTORE.id, lineas: [{ loteId: A.id }] }).expect(404);
     await bob.post(`${API}/eventos-registro/vista-previa`).send({ tipoId: tipos.ENTORE.id, nivel: 'CAMPO', campoId: campo.id }).expect(404);
-    await bob.post(`${API}/eventos-registro/${eventos[0].id}/anular`).expect(404);
-    await bob.post(`${API}/eventos-registro/grupo/${eventos[0].grupoId}/anular`).expect(404);
+    await bob.post(`${API}/eventos-registro/${eventos[0].id}/anular`).send({ motivo: 'Prueba' }).expect(404);
+    await bob.post(`${API}/eventos-registro/grupo/${eventos[0].grupoId}/anular`).send({ motivo: 'Prueba' }).expect(404);
     const lista = (await bob.get(`${API}/movimientos`).query({ ver: 'todo' }).expect(200)).body;
     expect(lista.eventos).toEqual([]);
   });
@@ -465,7 +468,7 @@ describe('destete (en el "+")', () => {
     const [fila] = await auditoria('MOVIMIENTO_REGISTRADO');
     expect(fila.detalle).toMatchObject({ tipo: 'Destete', loteMadres: 'Vacas paridas' });
     // Se revierte como cualquier movimiento.
-    await agent.post(`${API}/movimientos/${lista[0].id}/revertir`).expect(201);
+    await agent.post(`${API}/movimientos/${lista[0].id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
   });
 
   it('una parte puede formar un lote nuevo; la categoría al llegar es opcional', async () => {

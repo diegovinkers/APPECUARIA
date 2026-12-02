@@ -86,8 +86,7 @@ const TONO = {
 };
 
 // Los eventos del "+" (24/11): los tipos del catálogo se piden la primera vez
-// que se abre la pestaña Eventos. Arriba, fijo, "Pasto de los potreros" (26/11):
-// no es un tipo del catálogo (no se le hace nada a los animales).
+// que se abre la pestaña Eventos.
 function EventosDelMas({ contexto, onElegir }) {
   const [tipos, setTipos] = useState(null);
   const [errors, setErrors] = useState([]);
@@ -96,38 +95,18 @@ function EventosDelMas({ contexto, onElegir }) {
       .then(({ data }) => setTipos(data))
       .catch((error) => setErrors(getErrorMessages(error, 'No se pudieron cargar los eventos')));
   }, []);
+  // Del potrero (fase 5 del diseño, 02/12): pasto (26/11) y lluvia (30/11) no
+  // son tipos del catálogo (no se les hace nada a los animales); van arriba,
+  // con el mismo botón que los eventos.
+  const delPotrero = [
+    { clave: 'PASTO', texto: 'Pasto', icono: 'pasto', onElegir: () => onElegir(rutaPasto(contexto)) },
+    { clave: 'LLUVIA', texto: 'Lluvia', icono: 'lluvia', onElegir: () => onElegir(rutaLluvia(contexto)) },
+  ];
   return (
     <>
-      <button
-        type="button"
-        onClick={() => onElegir(rutaPasto(contexto))}
-        className="mb-3 flex min-h-12 w-full shrink-0 items-center gap-3 rounded-lg border border-suelo-300 px-3 py-2 text-left hover:border-campo-500 hover:bg-campo-50"
-      >
-        <span className="text-campo-600">
-          <Icono nombre="pasto" className="h-6 w-6" />
-        </span>
-        <span>
-          <span className="block font-medium">Pasto de los potreros</span>
-          <span className="block text-xs text-suelo-500">Bajo, medio o alto, sin mover ganado</span>
-        </span>
-      </button>
-      {/* Lluvia (30/11): un número para toda la estancia, corrigiendo los potreros que se quiera. */}
-      <button
-        type="button"
-        onClick={() => onElegir(rutaLluvia(contexto))}
-        className="mb-3 flex min-h-12 w-full shrink-0 items-center gap-3 rounded-lg border border-suelo-300 px-3 py-2 text-left hover:border-campo-500 hover:bg-campo-50"
-      >
-        <span className="text-campo-600">
-          <Icono nombre="lluvia" className="h-6 w-6" />
-        </span>
-        <span>
-          <span className="block font-medium">Lluvia</span>
-          <span className="block text-xs text-suelo-500">Cuánto llovió, para toda la estancia</span>
-        </span>
-      </button>
       <ErrorList errors={errors} />
       {!tipos && !errors.length && <EsqueletoLista testId="esqueleto-eventos" />}
-      {tipos && <ListaEventos tipos={tipos} onElegir={(t) => onElegir(rutaEvento(t.id, contexto))} />}
+      {tipos && <ListaEventos tipos={tipos} delPotrero={delPotrero} onElegir={(t) => onElegir(rutaEvento(t.id, contexto))} />}
     </>
   );
 }
@@ -241,7 +220,7 @@ function textoManga(p) {
 
 const VISTAS = [
   { clave: 'mover', texto: 'Movimientos', ayuda: 'Cambian de lugar, entran o salen.' },
-  { clave: 'eventos', texto: 'Eventos', ayuda: 'Les hiciste algo y siguen donde estaban.' },
+  { clave: 'eventos', texto: 'Eventos', ayuda: 'Pesar, vacunar, contar, anotar pasto o lluvia. Los animales no cambian de lugar.' },
   { clave: 'procesos', texto: 'Procesos', ayuda: 'Empezar una inseminación, un entore o una transferencia.' },
 ];
 

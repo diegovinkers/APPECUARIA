@@ -56,7 +56,7 @@ describe('mover parte de un lote: "sigue siendo el mismo lote"', () => {
   it('revertir el movimiento cierra la parte y devuelve las cabezas', async () => {
     const { agent, A, P1, P2 } = await preparar();
     const { body } = await parte(agent, { loteOrigenId: A.id, cabezas: 30, destinoPotreroId: P2.id }).expect(201);
-    await agent.post(`/api/pecuaria/movimientos/${body.movimiento.id}/revertir`).expect(201);
+    await agent.post(`/api/pecuaria/movimientos/${body.movimiento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect((await lineas(agent, P1)).map((l) => [l.lote, l.cabezas])).toEqual([['A', 100]]);
     expect(await lineas(agent, P2)).toEqual([]);
     expect((await ultimoLote({ raizId: A.id })).activo).toBe(false);

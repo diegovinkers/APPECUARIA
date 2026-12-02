@@ -16,11 +16,12 @@ export const SOLO_SUPERADMIN = 'superadmin';
 export const PRINCIPAL = [
   { clave: 'resumen', texto: 'Resumen', ruta: '/pecuaria/resumen', icono: 'resumen', requiere: 'pecuaria:VER' },
   { clave: 'potreros', texto: 'Potreros', ruta: '/pecuaria/potreros', icono: 'potreros', requiere: 'pecuaria:VER' },
-  // Registro (20/11): pestañas Movimientos y Eventos (pages/pecuaria/RegistroPage.jsx).
-  { clave: 'registro', texto: 'Historial', ruta: '/pecuaria/historial', icono: 'registro', requiere: 'pecuaria:VER' },
   // Operaciones (01/12, operaciones fase 4): en el lugar de Procesos, que pasó
-  // a ser su pestaña (/pecuaria/procesos redirige).
+  // a ser su pestaña (/pecuaria/procesos redirige). Desde la fase 5 del diseño
+  // (02/12) va al lado del "+", y Historial a la derecha de todo.
   { clave: 'operaciones', texto: 'Operaciones', ruta: '/pecuaria/operaciones', icono: 'procesos', requiere: 'pecuaria:VER' },
+  // Historial (20/11 "Registro"): pestañas Movimientos y Eventos (pages/pecuaria/RegistroPage.jsx).
+  { clave: 'registro', texto: 'Historial', ruta: '/pecuaria/historial', icono: 'registro', requiere: 'pecuaria:VER' },
 ];
 
 // Panel izquierdo, por grupos. Un grupo sin ítems visibles no se muestra.

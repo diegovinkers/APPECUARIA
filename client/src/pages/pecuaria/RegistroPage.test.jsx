@@ -13,7 +13,7 @@ vi.mock('../../hooks/usePotreros', () => ({ default: () => ({ errors: [], potrer
 // La lista se prueba aparte: acá solo importa qué pestaña recibe.
 vi.mock('../../components/MovimientosLista', () => ({
   default: ({ ver }) => <p data-testid="lista">{ver}</p>,
-  EsqueletoHistorial: ({ ver }) => <p data-testid="esqueleto">{ver}</p>,
+  EsqueletoHistorial: ({ todas }) => <p data-testid="esqueleto">{todas ? 'todas' : 'una estancia'}</p>,
 }));
 
 const { default: RegistroPage } = await import('./RegistroPage.jsx');
@@ -72,10 +72,10 @@ describe('Historial (antes Registro): pestañas Movimientos y Eventos (20/11)', 
     expect(lista()).toBe('eventos');
   });
 
-  it('mientras llegan los potreros, el esqueleto de la tabla de la pestaña (27/11), con las pestañas abajo', () => {
+  it('mientras llegan los potreros, el esqueleto de la tabla (las dos pestañas tienen las mismas columnas), con las pestañas abajo', () => {
     cargados.potreros = null;
     montar('/pecuaria/historial?ver=eventos');
-    expect(contenedor.querySelector('[data-testid="esqueleto"]').textContent).toBe('eventos');
+    expect(contenedor.querySelector('[data-testid="esqueleto"]').textContent).toBe('una estancia');
     expect(contenedor.querySelector('[data-testid="lista"]')).toBeNull();
     expect(pestania('Eventos').getAttribute('aria-current')).toBe('page');
   });

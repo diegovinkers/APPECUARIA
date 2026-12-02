@@ -36,9 +36,13 @@ const ANIMALES = [
   ['vacios', 'Vacíos'],
 ];
 
-const SOLO_COMPU = 'hidden md:table-cell';
+// Sin scroll de costado (pedido de Diego, 02/12): la caja de la tabla es un
+// contenedor y las columnas "de la compu" aparecen solo si la tabla tiene
+// lugar (62rem o más: la compu con los filtros cerrados). Si no, va el diseño
+// del celular, con los datos en la segunda línea.
+const SOLO_COMPU = 'hidden @min-[62rem]:table-cell';
 const celdaFila = celda.replace('align-top', 'align-middle');
-const ALTO_FILA = 'h-[4.5rem] md:h-10';
+const ALTO_FILA = 'h-[4.5rem] @min-[62rem]:h-10';
 const segunda = 'block text-xs font-normal leading-4 text-suelo-500';
 const ordenNatural = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
@@ -53,18 +57,18 @@ const colorSalida = (f) => (f?.atrasado ? 'font-semibold text-amber-900' : f?.sa
 // Columnas: clave, título, corto (en el celular), derecha, valor para ordenar,
 // solo en la compu, orden por defecto, ancho en el celular.
 const COLUMNAS = [
-  { c: 'corral', titulo: 'Corral', dir: 'asc' },
+  { c: 'corral', titulo: 'Corral', dir: 'asc', ancha: '@min-[62rem]:w-40' },
   { c: 'categorias', titulo: 'Categorías', compu: true, valor: (p) => (p.stock?.cabezas ? cabezasPorCategoria(p.stock.lotes) : null), dir: 'asc' },
-  { c: 'cabezas', titulo: 'Cabezas', corto: 'Cab.', derecha: true, valor: (p) => p.stock?.cabezas ?? 0, ancho: 'w-[3.25rem]' },
-  { c: 'dias', titulo: 'Días', derecha: true, valor: (p) => fl(p)?.diasEncierre ?? null, ancho: 'w-[3.75rem]' },
-  { c: 'pesoEntrada', titulo: 'Peso entrada', compu: true, derecha: true, valor: (p) => fl(p)?.pesoEntradaKg ?? null },
-  { c: 'pesoHoy', titulo: 'Peso hoy', derecha: true, valor: (p) => fl(p)?.pesoHoyKg ?? null, ancho: 'w-[4.25rem]' },
-  { c: 'gmd', titulo: 'GMD', compu: true, derecha: true, valor: (p) => fl(p)?.gmdKg ?? null },
-  { c: 'ganados', titulo: 'kg ganados', compu: true, derecha: true, valor: (p) => fl(p)?.kgGanadosCab ?? null },
-  { c: 'salida', titulo: 'Salida', compu: true, derecha: true, valor: (p) => fl(p)?.diasParaSalida ?? null, dir: 'asc' },
+  { c: 'cabezas', titulo: 'Cabezas', corto: 'Cab.', derecha: true, valor: (p) => p.stock?.cabezas ?? 0, ancho: 'w-[3.25rem]', ancha: '@min-[62rem]:w-20' },
+  { c: 'dias', titulo: 'Días', derecha: true, valor: (p) => fl(p)?.diasEncierre ?? null, ancho: 'w-[3.75rem]', ancha: '@min-[62rem]:w-16' },
+  { c: 'pesoEntrada', titulo: 'Peso entrada', compu: true, derecha: true, valor: (p) => fl(p)?.pesoEntradaKg ?? null, ancha: '@min-[62rem]:w-24' },
+  { c: 'pesoHoy', titulo: 'Peso hoy', derecha: true, valor: (p) => fl(p)?.pesoHoyKg ?? null, ancho: 'w-[4.25rem]', ancha: '@min-[62rem]:w-20' },
+  { c: 'gmd', titulo: 'GMD', compu: true, derecha: true, valor: (p) => fl(p)?.gmdKg ?? null, ancha: '@min-[62rem]:w-16' },
+  { c: 'ganados', titulo: 'kg ganados', compu: true, derecha: true, valor: (p) => fl(p)?.kgGanadosCab ?? null, ancha: '@min-[62rem]:w-24' },
+  { c: 'salida', titulo: 'Salida', compu: true, derecha: true, valor: (p) => fl(p)?.diasParaSalida ?? null, dir: 'asc', ancha: '@min-[62rem]:w-36' },
   // Los más apretados primero.
-  { c: 'cm', titulo: 'cm/cab', derecha: true, valor: (p) => fl(p)?.cmPorCabeza ?? null, dir: 'asc', ancho: 'w-[3.25rem]' },
-  { c: 'valor', titulo: 'Valor', compu: true, derecha: true, valor: (p) => fl(p)?.valorUsd ?? null },
+  { c: 'cm', titulo: 'cm/cab', derecha: true, valor: (p) => fl(p)?.cmPorCabeza ?? null, dir: 'asc', ancho: 'w-[3.25rem]', ancha: '@min-[62rem]:w-24' },
+  { c: 'valor', titulo: 'Valor', compu: true, derecha: true, valor: (p) => fl(p)?.valorUsd ?? null, ancha: '@min-[62rem]:w-20' },
 ];
 const dirPorDefecto = (c) => COLUMNAS.find((x) => x.c === c)?.dir ?? 'desc';
 
@@ -214,9 +218,9 @@ export default function CorralesLista({ potreros, todas = false }) {
       {visibles.length === 0 ? (
         <p className="rounded-lg border border-dashed border-suelo-300 p-6 text-center text-suelo-600">Ningún corral cumple esos filtros.</p>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col" data-testid="caja-potreros">
-          <div className="min-h-0 overflow-auto rounded-lg border border-suelo-300 bg-superficie" data-testid="tabla-corrales">
-            <table className="w-full table-fixed border-separate border-spacing-0 text-left text-[15px] md:min-w-[52rem] md:table-auto">
+        <div className="@container flex min-h-0 flex-1 flex-col" data-testid="caja-potreros">
+          <div className="min-h-0 overflow-y-auto overflow-x-hidden rounded-lg border border-suelo-300 bg-superficie" data-testid="tabla-corrales">
+            <table className="w-full table-fixed border-separate border-spacing-0 text-left text-[15px]">
               <thead className="text-xs text-suelo-600">
                 <tr>
                   {COLUMNAS.map((x, i) => (
@@ -226,8 +230,8 @@ export default function CorralesLista({ potreros, todas = false }) {
                       titulo={
                         x.corto ? (
                           <>
-                            <span className="hidden md:inline">{x.titulo}</span>
-                            <span className="md:hidden">{x.corto}</span>
+                            <span className="hidden @min-[62rem]:inline">{x.titulo}</span>
+                            <span className="@min-[62rem]:hidden">{x.corto}</span>
                           </>
                         ) : (
                           x.titulo
@@ -237,7 +241,7 @@ export default function CorralesLista({ potreros, todas = false }) {
                       onOrdenar={ordenarPor}
                       derecha={x.derecha}
                       fija={i === 0}
-                      className={x.compu ? SOLO_COMPU : x.ancho ? `${x.ancho} md:w-auto` : ''}
+                      className={`${x.compu ? SOLO_COMPU : (x.ancho ?? '')} ${x.ancha ?? ''} overflow-hidden`}
                     />
                   ))}
                 </tr>
@@ -270,7 +274,7 @@ export default function CorralesLista({ potreros, todas = false }) {
             </table>
           </div>
           {cmObjetivo && (
-            <p className="mt-1 hidden text-xs text-suelo-500 md:block">
+            <p className="mt-1 hidden text-xs text-suelo-500 @min-[62rem]:block">
               Peso hoy y GMD con "≈": estimados (peso de entrada o de la última pesada + días × ganancia esperada). cm/cab en ámbar: menos de {formatNumero(cmObjetivo)} cm por cabeza
               (se cambia en Configuración → Feedlot).
             </p>
@@ -293,34 +297,34 @@ function CorralFila({ potrero: p, todas, par, onAbrir }) {
   const etapa = d && NOMBRE_ETAPA[d.etapa];
   return (
     <tr onClick={onAbrir} className={`${ALTO_FILA} cursor-pointer hover:[&>td]:bg-campo-50 ${vacio ? 'text-suelo-500' : ''}`} data-testid="fila-corral">
-      <td className={`${c} sticky left-0 z-[5] font-semibold md:whitespace-nowrap`}>
-        <div className="flex min-w-0 items-center gap-1.5">
+      <td className={`${c} sticky left-0 z-[5] overflow-hidden font-semibold`}>
+        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
           <Link to={`/pecuaria/potreros/${p.id}`} onClick={(e) => e.stopPropagation()} className="shrink-0 text-campo-700 hover:underline">
             {todas && p.campo?.sigla && <span className="mr-1 font-normal text-suelo-500">{p.campo.sigla}</span>}
             {p.nombre}
           </Link>
-          {etapa && <span className={`hidden text-xs font-medium md:inline ${d.etapa === 'PARA_SALIR' ? 'text-amber-800' : 'text-suelo-500'}`}>{etapa}</span>}
+          {etapa && <span className={`hidden text-xs font-medium @min-[62rem]:inline ${d.etapa === 'PARA_SALIR' ? 'text-amber-800' : 'text-suelo-500'}`}>{etapa}</span>}
         </div>
         {/* En el celular: lo que hay y la etapa, en renglones propios. */}
-        <div className="mt-0.5 text-xs font-normal leading-4 text-suelo-600 md:hidden" data-testid="linea-celular">
+        <div className="mt-0.5 text-xs font-normal leading-4 text-suelo-600 @min-[62rem]:hidden" data-testid="linea-celular">
           <span className="block truncate">{vacio ? 'vacío' : categoriasCortas(p.stock.lotes)}</span>
           {etapa && <span className={`block truncate ${d.etapa === 'PARA_SALIR' ? 'text-amber-800' : ''}`}>{etapa}</span>}
         </div>
       </td>
-      <td className={`${c} ${SOLO_COMPU} min-w-[10rem]`}>
-        <div className="max-w-[16rem] truncate" title={vacio ? undefined : cabezasPorCategoria(p.stock.lotes)}>
+      <td className={`${c} ${SOLO_COMPU} overflow-hidden`}>
+        <div className="truncate" title={vacio ? undefined : cabezasPorCategoria(p.stock.lotes)}>
           {vacio ? <span className="text-suelo-400">vacío</span> : cabezasPorCategoria(p.stock.lotes)}
         </div>
       </td>
       <td className={`${n} font-semibold`}>{vacio ? '—' : formatNumero(cabezas)}</td>
       <td className={n} title={d?.fechaEntrada ? `Entraron el ${formatFecha(d.fechaEntrada)}` : undefined}>
         {d?.diasEncierre == null ? '—' : formatNumero(d.diasEncierre)}
-        {d?.salidaProbable && <span className={`${segunda} whitespace-normal md:hidden ${colorSalida(d)}`}>{textoSalida(d)}</span>}
+        {d?.salidaProbable && <span className={`${segunda} whitespace-normal @min-[62rem]:hidden ${colorSalida(d)}`}>{textoSalida(d)}</span>}
       </td>
       <td className={`${n} ${SOLO_COMPU}`}>{d?.pesoEntradaKg == null ? '—' : formatNumero(d.pesoEntradaKg, 0)}</td>
       <td className={n}>
         {d?.pesoHoyKg == null ? '—' : aprox(d.pesoHoyAprox, formatNumero(d.pesoHoyKg, 0))}
-        {d?.gmdKg != null && <span className={`${segunda} md:hidden`}>{textoGmd(d)}</span>}
+        {d?.gmdKg != null && <span className={`${segunda} @min-[62rem]:hidden`}>{textoGmd(d)}</span>}
       </td>
       <td className={`${n} ${SOLO_COMPU}`} title={d?.gmdKg == null ? undefined : d.gmdReal ? 'De las pesadas' : 'La esperada (sin pesadas)'}>
         {d?.gmdKg == null ? '—' : aprox(!d.gmdReal, formatNumero(d.gmdKg, 2))}
@@ -350,11 +354,11 @@ function CmComedero({ d }) {
   const lleno = d.cmObjetivo > 0 ? Math.min(100, (d.cmPorCabeza / d.cmObjetivo) * 100) : 100;
   return (
     <span
-      className="flex flex-col items-end gap-1.5 md:flex-row md:items-center md:justify-end"
+      className="flex flex-col items-end gap-1.5 @min-[62rem]:flex-row @min-[62rem]:items-center @min-[62rem]:justify-end"
       title={d.cmObjetivo ? `Objetivo: ${formatNumero(d.cmObjetivo)} cm por cabeza` : undefined}
     >
       <span className={d.apretado ? 'font-semibold text-amber-800' : ''}>{formatNumero(d.cmPorCabeza)}</span>
-      <span className="block h-1.5 w-full max-w-12 overflow-hidden rounded-full bg-suelo-200/70 md:w-10" aria-hidden="true" data-testid="barra-comedero">
+      <span className="block h-1.5 w-full max-w-12 overflow-hidden rounded-full bg-suelo-200/70 @min-[62rem]:w-10" aria-hidden="true" data-testid="barra-comedero">
         <span className={`block h-full rounded-full ${d.apretado ? 'bg-amber-500' : 'bg-campo-500'}`} style={{ width: `${lleno}%` }} />
       </span>
     </span>

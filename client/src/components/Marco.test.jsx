@@ -114,11 +114,11 @@ afterEach(() => {
 });
 
 describe('Marco: barras y panel', () => {
-  it('la barra de abajo: Resumen · Potreros · + · Historial · Operaciones (Operaciones va donde estaba Procesos, 01/12)', () => {
+  it('la barra de abajo: Resumen · Potreros · + · Operaciones · Historial (Historial a la derecha de todo, fase 5 del diseño)', () => {
     montar();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
     const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
-    expect(partes).toEqual(['Resumen', 'Potreros', 'Registrar', 'Historial', 'Operaciones']);
+    expect(partes).toEqual(['Resumen', 'Potreros', 'Registrar', 'Operaciones', 'Historial']);
   });
 
   it('el superadmin ve Usuarios en el menú; el capataz no', () => {
@@ -142,7 +142,7 @@ describe('Marco: barras y panel', () => {
     montar();
     expect(boton('Registrar')).toBeUndefined();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
-    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Resumen', 'Potreros', 'Historial', 'Operaciones', 'Menú']);
+    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Resumen', 'Potreros', 'Operaciones', 'Historial', 'Menú']);
   });
 
   it('con una sola estancia, la muestra fija (sin selector)', () => {
@@ -356,6 +356,46 @@ describe('Marco: barras y panel', () => {
     expect(panel.className).toContain('-translate-x-full');
     click(boton('Abrir los filtros'));
     expect(contenedor.querySelector('aside[aria-label="Filtros"]').className).toContain('translate-x-0');
+  });
+
+  it('en la compu el panel también arranca cerrado y se abre y se cierra con la flechita (02/12)', () => {
+    act(() =>
+      root.render(
+        <MemoryRouter initialEntries={['/con-filtros']}>
+          <Routes>
+            <Route element={<Marco />}>
+              <Route
+                path="/con-filtros"
+                element={
+                  <PanelFiltros activos={1}>
+                    <p>Filtro de prueba</p>
+                  </PanelFiltros>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    const panel = () => contenedor.querySelector('aside[aria-label="Filtros"]');
+    const flechita = () => contenedor.querySelector('[data-testid="flechita-filtros"]');
+    // Cerrado: en la compu no ocupa lugar (lg:hidden); la tabla va a todo el ancho.
+    expect(panel().className).toMatch(/-translate-x-full lg:hidden/);
+    expect(flechita().getAttribute('aria-expanded')).toBe('false');
+    // La flechita se ve en todos los tamaños (antes era solo del celular).
+    expect(flechita().className).not.toContain('lg:hidden');
+    click(flechita());
+    // Abierto: al costado, empujando la tabla (lg:static), y la flechita queda
+    // pegada al panel para cerrarlo.
+    expect(panel().className).toContain('translate-x-0');
+    expect(panel().className).toContain('lg:static');
+    expect(flechita().getAttribute('aria-label')).toBe('Cerrar los filtros');
+    expect(flechita().className).toContain('lg:left-72');
+    // La cruz del panel también cierra en la compu.
+    const cruz = [...panel().querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Cerrar');
+    expect(cruz.className).not.toContain('lg:hidden');
+    click(flechita());
+    expect(panel().className).toMatch(/-translate-x-full lg:hidden/);
   });
 
   it('ocupa justo la pantalla: lo que scrollea es el contenido, no la página', () => {
@@ -654,17 +694,27 @@ describe('Marco: el "+" también anota eventos (24/11)', () => {
     expect(hoja().textContent).toContain('Mover de potrero');
   });
 
-  it('Eventos: Pesada y Recuento grandes, después los grupos; sin los inactivos ni los que mueven', async () => {
+  it('Eventos (fase 5 del diseño): "Del potrero" (Pasto, Lluvia) y "De los animales" por grupos; todos los botones iguales, con ícono', async () => {
     montar();
     await abrirEventos();
     expect(hoja().textContent).not.toContain('Mover de potrero');
-    expect([...hoja().querySelectorAll('.grid button')].map((b) => b.textContent.trim())).toEqual(['Pesada', 'Recuento']);
-    const grupos = [...hoja().querySelectorAll('section')].map((g) => [g.querySelector('p').textContent, [...g.querySelectorAll('button')].map((b) => b.textContent)]);
+    expect(hoja().textContent).toContain('Pesar, vacunar, contar, anotar pasto o lluvia. Los animales no cambian de lugar.');
+    expect(hoja().textContent).not.toContain('Les hiciste algo');
+    const nombres = (el) => [...el.querySelectorAll('[data-testid="boton-evento"]')].map((b) => b.textContent.trim());
+    expect(nombres(hoja().querySelector('[data-testid="del-potrero"]'))).toEqual(['Pasto', 'Lluvia']);
+    const grupos = [...hoja().querySelectorAll('[data-testid="grupo-eventos"]')].map((g) => [g.querySelector('p').textContent, nombres(g)]);
     expect(grupos).toEqual([
+      ['Control', ['Pesada', 'Recuento']],
       ['Sanidad', ['Vacuna aftosa']],
       ['Reproducción (hembras)', ['Ecografía']],
       ['Otros', ['Baño']],
     ]);
+    // Un solo formato: todos con su ícono, en grillas de 3 (4 desde la tablet).
+    const botones = [...hoja().querySelectorAll('[data-testid="boton-evento"]')];
+    expect(botones.every((b) => b.querySelector('svg[data-icono]'))).toBe(true);
+    expect(botones.map((b) => b.querySelector('svg').dataset.icono)).toEqual(['pasto', 'lluvia', 'pesada', 'recuento', 'vacuna', 'ecografia', 'eventos']);
+    expect(new Set(botones.map((b) => b.className)).size).toBe(1);
+    expect(botones[0].parentElement.className).toMatch(/grid-cols-3 .*md:grid-cols-4/);
     expect(hoja().textContent).not.toContain('Dosificación');
     expect(hoja().textContent).not.toContain('Sumar a otro lote');
   });
@@ -680,7 +730,6 @@ describe('Marco: el "+" también anota eventos (24/11)', () => {
     const lluvia = () => [...hoja().querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Lluvia'));
     montar();
     await abrirEventos();
-    expect(lluvia().textContent).toContain('Cuánto llovió, para toda la estancia');
     click(lluvia());
     expect(donde()).toBe('/pecuaria/lluvia/nueva');
     act(() => root.unmount());

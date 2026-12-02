@@ -87,16 +87,16 @@ describe('mover entre campos', () => {
       .post('/api/pecuaria/movimientos/entre-campos')
       .send({ loteOrigenId: A.id, cabezas: 100, destinoPotreroId: O1.id, modo: 'ENTERO' })
       .expect(201);
-    const res = await agent.post(`/api/pecuaria/movimientos/${body.movimiento.id}/revertir`).expect(400);
+    const res = await agent.post(`/api/pecuaria/movimientos/${body.movimiento.id}/revertir`).send({ motivo: 'Prueba' }).expect(400);
     expect(res.body.errors[0]).toMatch(/revertí la operación entera/);
 
-    await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).expect(201);
+    await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect(await lineas(agent, P1)).toEqual([['A', 'Terneros', 100]]);
     expect(await lineas(agent, O1)).toEqual([]);
     expect((await prisma.lote.findUnique({ where: { id: A.id } })).campoId).toBe(campo.id);
     // La reversión también se ve en las dos estancias.
     expect((await lista(agent, otra)).map((m) => m.modo)).toEqual(['REVERSION', 'REVERSION', 'ENTERO', 'ENTERO']);
-    await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).expect(409);
+    await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).send({ motivo: 'Prueba' }).expect(409);
     const [a] = await auditoria('EVENTO_REVERTIDO');
     expect(a.detalle).toMatchObject({ revierteA: body.evento.id, tipoOriginal: 'ENTRE_CAMPOS' });
   });
@@ -212,7 +212,7 @@ describe('movimiento múltiple', () => {
     const datos = await preparar();
     const { agent, cat, P1, P2, P3, A } = datos;
     const { body } = await agent.post('/api/pecuaria/movimientos/multiple').send(cadena(datos, cat)).expect(201);
-    await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).expect(201);
+    await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect(await lineas(agent, P1)).toEqual([['A', 'Terneros', 100]]);
     expect(await lineas(agent, P2)).toEqual([['B', 'Vacas', 80]]);
     expect(await lineas(agent, P3)).toEqual([]);
@@ -227,8 +227,8 @@ describe('movimiento múltiple', () => {
     const otro = r2.body;
     const B = await prisma.lote.findFirst({ where: { nombre: 'B' } });
     await agent.post('/api/pecuaria/movimientos').send({ loteOrigenId: B.id, cabezas: 10, destinoPotreroId: P1.id, modo: 'SUMAR', loteDestinoId: A.id }).expect(201);
-    const res = await agent.post(`/api/pecuaria/eventos/${otro.evento.id}/revertir`).expect(409);
-    expect(res.body.errors[0]).toMatch(/hubo otros cambios/);
+    const res = await agent.post(`/api/pecuaria/eventos/${otro.evento.id}/revertir`).send({ motivo: 'Prueba' }).expect(409);
+    expect(res.body.errors[0]).toMatch(/Primero hay que revertir la operación #[0-9]+ del/);
   });
 
   it('el capataz (sin revertir) registra el múltiple pero no lo revierte', async () => {
@@ -236,6 +236,6 @@ describe('movimiento múltiple', () => {
     await usuarioCon(ENCARGADO, { permisos: ['pecuaria:VER', 'pecuaria:CREAR'], campoIds: [datos.campo.id] });
     const capataz = await loggedAgent(ENCARGADO);
     const { body } = await capataz.post('/api/pecuaria/movimientos/multiple').send(cadena(datos, datos.cat)).expect(201);
-    await capataz.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).expect(403);
+    await capataz.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).send({ motivo: 'Prueba' }).expect(403);
   });
 });

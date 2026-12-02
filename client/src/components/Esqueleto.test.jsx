@@ -26,10 +26,10 @@ describe('esqueletos mientras carga (27/11)', () => {
     expect(esqueleto.getAttribute('role')).toBe('status');
     expect(esqueleto.textContent).toBe('Cargando…');
     const ths = [...esqueleto.querySelectorAll('thead th')];
-    expect(ths).toHaveLength(10);
+    expect(ths).toHaveLength(9);
     // En el celular: Potrero, ha, Cab., Peso, kg/ha y cab/ha.
     expect(ths.filter((th) => !/(^|\s)hidden(\s|$)/.test(th.className))).toHaveLength(6);
-    expect(esqueleto.querySelector('tbody tr').className).toMatch(/h-\[4\.5rem\] md:h-10/);
+    expect(esqueleto.querySelector('tbody tr').className).toMatch(/h-\[4\.5rem\] md:h-12 @min-\[62rem\]:h-10/);
   });
 
   it('Resumen y Procesos: bloques grises, que dicen "Cargando…" al lector de pantalla', () => {

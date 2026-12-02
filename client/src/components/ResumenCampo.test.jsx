@@ -69,7 +69,8 @@ describe('filtros de Potreros', () => {
     const grupos = contenedor.querySelector('[aria-label="Grupo de uso de suelo"]');
     expect(grupos.className).toContain('flex-wrap');
     expect(grupos.className).not.toContain('overflow-x-auto');
-    expect(contenedor.textContent).toContain('1 de 2 potreros');
+    // El Total dice "1 de 2" (fase 2 del diseño: sin la palabra, así entra).
+    expect(contenedor.textContent).toContain('Total filtrado · 1 de 2');
   });
 });
 

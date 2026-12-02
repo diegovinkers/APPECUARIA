@@ -755,6 +755,8 @@ model EventoMovimiento {
   campoId        Int             @map("campo_id")
   fecha          DateTime        @db.Date
   nota           String?         @db.VarChar(255)
+  /// En una REVERSION: por qué se revirtió (o se anuló el último paso). Obligatorio desde el 02/12/2026.
+  motivo         String?         @db.VarChar(255)
   /// Si es una reversión: el evento que deshace.
   revierteAId    Int?            @unique @map("revierte_a_id")
   /// Procesos: la carga de una etapa que hizo estos movimientos (los anclas de
@@ -926,6 +928,8 @@ model EventoRegistro {
   anulado            Boolean         @default(false)
   anuladoEn          DateTime?       @map("anulado_en") @db.Timestamptz(3)
   anuladoPorId       Int?            @map("anulado_por_id")
+  /// Por qué se anuló (obligatorio desde el 02/12/2026).
+  motivoAnulacion    String?         @map("motivo_anulacion") @db.VarChar(255)
   /// Si cambió el stock: la versión que lo dejó como estaba al anular.
   versionAnulacionId Int?            @map("version_anulacion_id")
   /// Procesos: si es el ancla de una etapa (INICIO, DIAGNOSTICO, PARICION...).

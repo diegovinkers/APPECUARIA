@@ -884,3 +884,28 @@ export const lluviaSchema = z.object({
     .max(300, 'Son demasiados potreros de una vez'),
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
 });
+
+// Revertir y anular (fase 4 de las mejoras de diseño, 02/12/2026): el motivo
+// es obligatorio y queda guardado (quién, cuándo y por qué).
+const motivoObligatorio = z
+  .string({ error: 'Escribí por qué' })
+  .trim()
+  .min(3, 'Escribí por qué (al menos 3 letras)')
+  .max(255, 'El motivo no puede superar los 255 caracteres');
+// paso: "Anular el último paso" manda el que la pantalla cree que es el último.
+export const revertirSchema = z.object({ motivo: motivoObligatorio, paso: z.number().int().positive().optional() });
+
+// Corregir sin revertir (regla d): el peso de una pesada o de un movimiento,
+// el conteo de un recuento. Queda un registro nuevo que dice qué corrige.
+const pesoCorregido = z
+  .number({ error: 'Escribí el peso' })
+  .positive('El peso tiene que ser mayor que cero')
+  .max(2000, 'El peso es demasiado alto');
+export const corregirSchema = z
+  .object({
+    motivo: motivoObligatorio,
+    pesoPromedioKg: pesoCorregido.optional(),
+    contadas: z.number({ error: 'Escribí cuántas se contaron' }).int('Las cabezas tienen que ser un número entero').min(0, 'No pueden ser menos de 0').optional(),
+  })
+  .refine((b) => (b.pesoPromedioKg != null) !== (b.contadas != null), 'Escribí el peso o el conteo nuevo');
+export const corregirPesoSchema = z.object({ motivo: motivoObligatorio, pesoPromedioKg: pesoCorregido });

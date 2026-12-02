@@ -20,7 +20,7 @@ async function preparar() {
 }
 
 const mover = async (agent, body, esperado = 201) => (await agent.post('/api/pecuaria/movimientos').send(body).expect(esperado)).body;
-const revertir = (agent, id, esperado = 201) => agent.post(`/api/pecuaria/movimientos/${id}/revertir`).expect(esperado);
+const revertir = (agent, id, esperado = 201) => agent.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(esperado);
 const lista = async (agent, campo, query = '') => (await agent.get(`/api/pecuaria/campos/${campo.id}/movimientos${query}`).expect(200)).body;
 const lineas = async (agent, potrero) =>
   (await agent.get(`/api/pecuaria/potreros/${potrero.id}`).expect(200)).body.stock?.lineas.map((l) => [l.lote, l.categoria, l.cabezas, l.pesoPromedioKg]) ?? [];
@@ -163,7 +163,7 @@ describe('revertir un movimiento', () => {
     const m2 = (await mover(agent, { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } })).movimiento;
 
     const despues = await revertir(agent, m1.id, 409);
-    expect(despues.body.errors[0]).toMatch(/hubo otros cambios en P1/);
+    expect(despues.body.errors[0]).toMatch(/Primero hay que revertir la operación #[0-9]+ del/);
 
     const { body } = await revertir(agent, m2.id);
     expect((await revertir(agent, m2.id, 409)).body.errors[0]).toMatch(/ya fue revertido/);

@@ -210,7 +210,7 @@ describe('reversión de entradas y salidas', () => {
   it('revertir una venta del lote entero lo vuelve a abrir con sus animales', async () => {
     const { agent, tipos, P2, B } = await preparar();
     const { movimientos } = await registrar(agent, { tipoId: tipos.VENTA.id, loteId: B.id, cabezas: 100, guia: 'B-1' });
-    const rev = (await agent.post(`${API}/movimientos/${movimientos[0].id}/revertir`).expect(201)).body;
+    const rev = (await agent.post(`${API}/movimientos/${movimientos[0].id}/revertir`).send({ motivo: 'Prueba' }).expect(201)).body;
     expect(rev.movimiento).toMatchObject({ modo: 'REVERSION', potreroDestino: { id: P2.id }, potreroOrigen: null });
     expect(await lineas(agent, P2)).toEqual([['Lote B', 'Vacas', 100, 400]]);
     expect((await prisma.lote.findUnique({ where: { id: B.id } })).activo).toBe(true);
@@ -224,7 +224,7 @@ describe('reversión de entradas y salidas', () => {
       potreroId: P3.id,
       lineas: [{ cabezas: 10, nuevoLote: { categoriaId: cat.Vacas } }],
     });
-    await agent.post(`${API}/movimientos/${movimientos[0].id}/revertir`).expect(201);
+    await agent.post(`${API}/movimientos/${movimientos[0].id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect(await lineas(agent, P3)).toEqual([]);
     expect((await prisma.lote.findUnique({ where: { id: movimientos[0].loteDestino.id } })).activo).toBe(false);
   });

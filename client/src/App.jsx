@@ -18,6 +18,7 @@ import RegistrarPage from './pages/RegistrarPage';
 import RolesPage from './pages/RolesPage';
 import UsersPage from './pages/UsersPage';
 import RegistroPage from './pages/pecuaria/RegistroPage';
+import HistorialDetallePage from './pages/pecuaria/HistorialDetallePage';
 import MoverEntreCamposPage from './pages/pecuaria/MoverEntreCamposPage';
 import MovimientoMultiplePage from './pages/pecuaria/MovimientoMultiplePage';
 import EventoPage from './pages/pecuaria/EventoPage';
@@ -58,6 +59,9 @@ export default function App() {
                   <Route path="/pecuaria/resumen" element={<ResumenPage />} />
                   <Route path="/pecuaria/potreros" element={<PotrerosPage />} />
                   <Route path="/pecuaria/historial" element={<RegistroPage />} />
+                  {/* El detalle de una fila de Historial (fase 4 del diseño, 02/12). */}
+                  <Route path="/pecuaria/historial/operacion/:id" element={<HistorialDetallePage />} />
+                  <Route path="/pecuaria/historial/carga/:grupoId" element={<HistorialDetallePage />} />
                   {/* "Registro" pasó a llamarse "Historial" (25/11): la dirección vieja sigue andando. */}
                   <Route path="/pecuaria/registro" element={<RedirigirA ruta="/pecuaria/historial" />} />
                   {/* Operaciones (fase 4) reemplaza a Procesos en la barra de abajo; Procesos es su pestaña. */}

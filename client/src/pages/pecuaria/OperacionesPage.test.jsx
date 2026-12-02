@@ -213,17 +213,57 @@ describe('la ficha de una operación', () => {
     expect(api.salidaRapida).toHaveBeenCalledWith(45, { loteId: 7, como: 'NO_ESTA', cabezas: 2, motivo: 'no aparecieron' });
   });
 
-  it('anular el último paso y revertir toda la operación, con confirmación', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+  it('anular el último paso y revertir toda la operación: la ventana de la app pide el motivo (fase 4 del diseño)', async () => {
+    const confirmar = vi.spyOn(window, 'confirm');
     api.anularUltimoPaso.mockResolvedValue({ data: {} });
     api.revertirOperacion.mockResolvedValue({ data: {} });
     await montar('/pecuaria/operaciones/45');
+    const ventana = () => contenedor.querySelector('[data-testid="confirmar-con-motivo"]');
+    const motivo = async (texto) =>
+      act(async () => {
+        const t = ventana().querySelector('textarea');
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, texto);
+        t.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const enVentana = (texto) => [...ventana().querySelectorAll('button')].find((b) => b.textContent === texto);
+
     await click(boton('Anular el último paso'));
-    // Manda cuál es el último paso que se ve (un doble toque no anula dos).
-    expect(api.anularUltimoPaso).toHaveBeenCalledWith(45, 2);
+    expect(ventana().textContent).toContain('Se deshace el paso 2: Vacuna aftosa');
+    // Sin motivo no se puede.
+    expect(enVentana('Anular el paso').disabled).toBe(true);
+    await motivo('Se cargó dos veces');
+    await click(enVentana('Anular el paso'));
+    // Manda cuál es el último paso que se ve (un doble toque no anula dos) y el motivo.
+    expect(api.anularUltimoPaso).toHaveBeenCalledWith(45, 2, 'Se cargó dos veces');
+    expect(ventana()).toBeNull();
+    expect(contenedor.textContent).toContain('Se anuló el último paso.');
+
     await click(boton('Revertir toda la operación'));
-    expect(api.revertirOperacion).toHaveBeenCalledWith(45);
-    window.confirm.mockRestore();
+    expect(ventana().textContent).toContain('Todos sus pasos vuelven a como estaban.');
+    await motivo('Era otro lote');
+    await click(enVentana('Revertir'));
+    expect(api.revertirOperacion).toHaveBeenCalledWith(45, 'Era otro lote');
+    // Nunca el cartel del navegador.
+    expect(confirmar).not.toHaveBeenCalled();
+  });
+
+  it('si no se puede (hubo otra después), la ventana dice cuál va primero, con el enlace', async () => {
+    api.revertirOperacion.mockRejectedValue({
+      response: { data: { errors: ['Primero hay que revertir la operación #50 del 29/11/2026 (Pesada), que cambió estos animales después.'], code: 'HAY_UNA_POSTERIOR', primero: { id: 50, tipo: 'MANGA', titulo: 'Pesada', fecha: '2026-11-29' } } },
+    });
+    await montar('/pecuaria/operaciones/45');
+    await click(boton('Revertir toda la operación'));
+    const ventana = contenedor.querySelector('[data-testid="confirmar-con-motivo"]');
+    await act(async () => {
+      const t = ventana.querySelector('textarea');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'Prueba');
+      t.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click([...ventana.querySelectorAll('button')].find((b) => b.textContent === 'Revertir'));
+    expect(ventana.textContent).toContain('Primero hay que revertir la operación #50');
+    const enlace = ventana.querySelector('[data-testid="va-primero"] a');
+    expect(enlace.getAttribute('href')).toBe('/pecuaria/historial/operacion/50');
+    expect(enlace.textContent).toBe('Ir a la que va primero: Pesada · 29/11/2026');
   });
 
   it('la ecografía de un proceso por la Manga: sin deshacer acá, se anula desde el proceso (fase 5)', async () => {

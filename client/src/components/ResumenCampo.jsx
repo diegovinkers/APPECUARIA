@@ -220,7 +220,7 @@ export function CargaPorGrupo({ porGrupo }) {
   const grupos = (porGrupo ?? []).filter((g) => g.potreros > 0 && g.cabezas > 0);
   if (!grupos.length) return null;
   return (
-    <ul className="divide-y divide-suelo-200 overflow-hidden rounded-xl border border-suelo-200 bg-superficie" data-testid="carga-por-grupo">
+    <ul className="divide-y divide-suelo-200 overflow-hidden rounded-xl border border-suelo-200 bg-superficie lg:grid lg:grid-cols-2 lg:gap-px lg:divide-y-0 lg:bg-suelo-200 2xl:grid-cols-4 [&>li]:bg-superficie" data-testid="carga-por-grupo">
       {grupos.map((g) => (
         <li key={g.grupo}>
           <Link to={aPotreros({ grupo: g.grupo })} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-campo-50">

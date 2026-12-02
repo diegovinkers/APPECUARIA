@@ -76,7 +76,7 @@ describe('historial del potrero con carga y variación', () => {
         .send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { nombre: 'Terneros de P1', categoriaId: cat.Terneros } })
         .expect(201)
     ).body;
-    await agent.post(`${API}/movimientos/${movimiento.id}/revertir`).expect(201);
+    await agent.post(`${API}/movimientos/${movimiento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     // Después, uno que queda.
     await agent
       .post(`${API}/movimientos`)
@@ -217,7 +217,7 @@ describe('las filas del historial: movimientos y eventos juntos', () => {
   it('un evento anulado sigue en las filas, marcado', async () => {
     const { agent, tipos, P1, A } = await preparar();
     const { body } = await agent.post(`${API}/eventos-registro`).send({ tipoId: tipos.VACUNA_AFTOSA.id, lineas: [{ loteId: A.id }] }).expect(201);
-    await agent.post(`${API}/eventos-registro/grupo/${body.grupoId}/anular`).send({}).expect(200);
+    await agent.post(`${API}/eventos-registro/grupo/${body.grupoId}/anular`).send({ motivo: 'Prueba' }).expect(200);
     const evento = (await historial(agent, P1)).filas.find((f) => f.clase === 'EVENTO');
     expect(evento).toMatchObject({ anulado: true, tipo: { clave: 'VACUNA_AFTOSA' } });
   });

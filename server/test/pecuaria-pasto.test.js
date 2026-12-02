@@ -132,7 +132,7 @@ describe('pasto al mover', () => {
   it('revertir el movimiento anula sus lecturas', async () => {
     const { agent, A, P2 } = await preparar();
     const { body } = await mover(agent, { loteOrigenId: A.id, cabezas: 100, destinoPotreroId: P2.id, pastoOrigen: 'BAJO', pastoDestino: 'ALTO' }).expect(201);
-    await agent.post(`/api/pecuaria/movimientos/${body.movimiento.id}/revertir`).expect(201);
+    await agent.post(`/api/pecuaria/movimientos/${body.movimiento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect((await lecturas()).map((l) => l.anulada)).toEqual([true, true]);
     expect((await agent.get(`/api/pecuaria/potreros/${P2.id}`).expect(200)).body.pasto).toBeNull();
   });
@@ -154,7 +154,7 @@ describe('pasto al mover', () => {
       ['SALIDA', 'BAJO'],
       ['ENTRADA', 'MEDIO'],
     ]);
-    await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).expect(201);
+    await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect((await lecturas()).every((l) => l.anulada)).toBe(true);
   });
 });

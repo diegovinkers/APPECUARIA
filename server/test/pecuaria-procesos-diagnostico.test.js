@@ -146,8 +146,8 @@ describe('diagnóstico', () => {
     const { agent, proceso, V, P13 } = await preparar();
     await cargar(agent, proceso.id, 'DIAGNOSTICO', diagnostico(V, vaciasA(V, { invernada: true, potreroId: P13.id })));
     const m = await prisma.movimiento.findFirst({ where: { procesoId: proceso.id } });
-    expect((await agent.post(`${API}/movimientos/${m.id}/revertir`).expect(400)).body.errors[0]).toMatch(/parte del proceso/);
-    expect((await agent.post(`${API}/eventos/${m.eventoId}/revertir`).expect(400)).body.errors[0]).toMatch(/parte del proceso/);
+    expect((await agent.post(`${API}/movimientos/${m.id}/revertir`).send({ motivo: 'Prueba' }).expect(400)).body.errors[0]).toMatch(/parte del proceso/);
+    expect((await agent.post(`${API}/eventos/${m.eventoId}/revertir`).send({ motivo: 'Prueba' }).expect(400)).body.errors[0]).toMatch(/parte del proceso/);
   });
 });
 

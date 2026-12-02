@@ -2,7 +2,8 @@
 import { expect } from 'vitest';
 import { prisma } from '../src/db.js';
 import { seedPecuaria } from '../src/seed/seed.js';
-import { zafraYNumero } from '../src/pecuaria/lotes.js';
+import { crearVersion, zafraYNumero } from '../src/pecuaria/lotes.js';
+import { controlarInvariantes } from '../src/pecuaria/invariantes.js';
 import { ALICE, PECUARIA_TODO, loggedAgent, usuarioCon } from './helpers.js';
 
 export const dia = (iso) => new Date(`${iso}T00:00:00Z`);
@@ -64,20 +65,18 @@ export async function prepararCampo() {
       });
     }
     if (lotes.length) {
-      await prisma.versionStock.create({
-        data: {
-          potreroId: p.id,
-          fecha: dia(fecha),
-          origen: 'PLANILLA',
-          lineas: {
-            create: lotes.map(([nombreLote, categoria, cabezas, peso]) => ({
-              loteId: lote[nombreLote].id,
-              categoriaId: cat[categoria],
-              cabezas,
-              pesoPromedioKg: peso,
-            })),
-          },
-        },
+      // Como la planilla: por crearVersion (cada lote, su existencia inicial).
+      await crearVersion(prisma, {
+        potreroId: p.id,
+        fecha: dia(fecha),
+        origen: 'PLANILLA',
+        usuarioId: null,
+        lineas: lotes.map(([nombreLote, categoria, cabezas, peso]) => ({
+          loteId: lote[nombreLote].id,
+          categoriaId: cat[categoria],
+          cabezas,
+          pesoPromedioKg: peso,
+        })),
       });
     }
     return { potrero: p, lote };
@@ -87,3 +86,9 @@ export async function prepararCampo() {
 }
 
 export const auditoria = (accion) => prisma.auditoria.findMany({ where: { accion }, orderBy: { id: 'asc' } });
+
+// Las invariantes del stock con partidas (src/pecuaria/invariantes.js): la
+// prueba de punta a punta del plan 2026-12-02-partidas-fase1.
+export async function sinErroresDeStock() {
+  expect((await controlarInvariantes(prisma)).errores).toEqual([]);
+}

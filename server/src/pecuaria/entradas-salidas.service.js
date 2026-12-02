@@ -13,7 +13,10 @@ import { badRequest } from '../errors.js';
 import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, mangaDe } from './manga.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { crearLote, crearVersion, fotoActual, nombreOcupado, pareceAutomatico } from './lotes.js';
+import { crearLote, crearVersion, fotoActual, nombreOcupado, pareceAutomatico, zafraDe } from './lotes.js';
+import { comoPedido, composicionDelLote, partidaDeEntrada } from './partidas.js';
+import { repartir } from './composicion.js';
+import { controlarCorrigeA } from './corrige.js';
 import { aItems, avisoManga, cabezasDeLaOperacion, datosOperacion, incluir } from './movimientos.service.js';
 import { enOperacion } from './operaciones.service.js';
 import { nombreEntrada } from './operaciones.js';
@@ -295,6 +298,7 @@ export async function aplicarEntradaSalida(
     procesoId,
     registroId,
     paso,
+    corrigeAId: await controlarCorrigeA(tx, 'movimiento', body.corrigeAId),
     usuarioId,
   };
   const version = { fecha, origen: 'MOVIMIENTO', usuarioId, nota: plan.nota };
@@ -309,12 +313,26 @@ export async function aplicarEntradaSalida(
       paso.lote.nombre = nuevo.nombre;
     }
     const lineas = paso.lineas.map((l) => ({ ...l, loteId: l.loteId ?? creados.get(l.nuevo) }));
+    // Partidas (plan 2026-12-02-partidas-fase1): lo que entra es una partida
+    // nueva; lo que sale se reparte (a mano con body.partidas, o proporcional).
+    const delPaso = lineas.find((l) => l.loteId === paso.lote.id);
+    let partida = null;
+    if (!sale) {
+      partida = await partidaDeEntrada(tx, { tipo: plan.tipo, fecha, usuarioId, zafraDe });
+      delPaso.entran = [{ partidaId: partida.id, cabezas: paso.cabezas }];
+    } else if (body.partidas) {
+      // El reparto a mano se controla aunque salga el lote entero (y su línea no quede).
+      const comp = await composicionDelLote(tx, plan.foto.version?.id ?? null, paso.lote.id, usuarioId);
+      comoPedido(() => repartir(comp, paso.cabezas, body.partidas));
+      if (delPaso) delPaso.salen = body.partidas;
+    }
     const v = await crearVersion(tx, { ...version, potreroId: plan.potrero.id, lineas });
     const lado = sale
       ? { loteOrigenId: paso.lote.id, potreroOrigenId: plan.potrero.id, categoriaOrigenId: paso.categoria.id, versionOrigenId: v.id }
       : { loteDestinoId: paso.lote.id, potreroDestinoId: plan.potrero.id, categoriaDestinoId: paso.categoria.id, versionDestinoId: v.id };
     const venta = paso.precioVentaUsd != null ? { precioVentaUsd: paso.precioVentaUsd, precioVentaPor: paso.precioVentaPor } : {};
     const m = await tx.movimiento.create({ data: { ...comun, ...lado, cabezas: paso.cabezas, pesoPromedioKg: paso.pesoPromedioKg, ...venta } });
+    if (partida) await tx.partida.update({ where: { id: partida.id }, data: { movimientoId: m.id } });
     ids.push(m.id);
   }
   if (sale && plan.cierraLote) await tx.lote.update({ where: { id: plan.pasos[0].lote.id }, data: { activo: false, operacionId: null } });

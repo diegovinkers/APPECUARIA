@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { AUTO } from './pecuaria-helpers.js';
+import { AUTO, sinErroresDeStock } from './pecuaria-helpers.js';
 import { prepararOperaciones, stock } from './operaciones-helpers.js';
 
 useTestDatabase();
@@ -35,6 +35,7 @@ describe('entre campos por las Mangas', () => {
       const lista = (await agent.get(`${API}/campos/${c.id}/movimientos`).expect(200)).body;
       expect(lista.movimientos.some((m) => m.operacion?.id === body.operacion.id)).toBe(true);
     }
+    await sinErroresDeStock();
   });
 
   it('sin potrero de destino quedan esperando en la Manga de destino', async () => {

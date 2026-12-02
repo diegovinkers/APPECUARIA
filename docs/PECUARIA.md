@@ -221,6 +221,36 @@ Reemplaza a "Lote N" / "Lote N-a" (01/12). Plan: `docs/superpowers/plans/2026-12
 - **Lo ya cargado (migración `lotes_por_zafra`):** zafra 26; los lotes originales numerados por orden de creación y después las partes; los apodos no se tocan; todo en un bloque (si falla, no cambia nada).
 - **Grietas conocidas:** el "26" dice cuándo se creó el lote, no la edad de los animales (eso llega con la zafra de los animales, más adelante); cada parte que va a la Manga y vuelve gasta un número.
 
+## 11. Lotes, partidas y movimientos (decidido por Diego, 02/12/2026)
+
+Diagnóstico completo y el porqué de cada decisión: `docs/DIAGNOSTICO_LOTES_PARTIDAS.md` ("Decisiones de Diego"). Preguntas a los encargados: `docs/PREGUNTAS_ENCARGADOS.md`. Plan de la fase 1: `docs/superpowers/plans/2026-12-02-partidas-fase1.md`.
+
+- **Partida:** animales que entraron juntos (origen nacido / comprado / existencia inicial, zafra de los animales, fechas de nacimiento con su certeza). La **composición** dice cuántas de cada partida tiene cada lote ("30 del 26 y 10 del 27").
+- **Stock:** las fotos por potrero siguen siendo el stock; cada cambio deja su detalle (partida, categoría, cabezas, exacto o estimado, y el porqué). Reparto proporcional marcado estimado cuando no se sabe de qué partida.
+- **Lo ya cargado se conserva:** "existencia inicial", **una partida por lote**; en la carga firme se anota origen y zafra solo si se saben ("no sé" por defecto).
+- **Planilla:** una sola carga firme (después de publicar la fase 1, con el ganado contado). Después, Importar solo el superadmin y solo para una estancia nueva. **La app es el stock.**
+- **Corrección de stock:** solo el superadmin, con motivo. **Recuento** por la Manga o derecho; la diferencia es un ajuste con motivo.
+- **Fechas:** se mantiene la regla (nada antes del último dato del potrero). Corregir algo viejo = ajuste de hoy que dice qué corrige. Lo que llega tarde sin señal va a una bandeja.
+- **Categoría = qué animal es, su edad y para qué está** (cría o invernada). Preñada, parida o vacía la dice el proceso; grande o chico, el aparte. Cada categoría tiene su grupo de manejo (avisos de mezcla) y su línea de DICOSE, en Configuración. La vaquillona pasa a vaca en el cambio anual (la app propone, el encargado confirma), no sola al parir.
+- **Destete: un registro con 4 grupos:** terneros, terneras (lotes nuevos), vacas de cría (se quedan en su lote, con su número) y vacas de invernada (lote nuevo; las CUT salen propuestas).
+- **Mezclas:** una categoría por lote, varios lotes por potrero; la app avisa (nunca bloquea) con la tabla de `mezcla.js`, aprobada como base con dos agregados: toros con cualquier hembra que no sea vientre, y el grupo de cada categoría elegible. Hay que tapar el hueco de sumar y de las entradas (hoy no avisan).
+- **Compras:** sin visto bueno y sin "pactada"; nace con la primera llegada y puede quedar abierta ("¿falta algún camión?"). Obligatorios: fecha de llegada, cabezas, categoría, potrero o Manga, guía. El resto con "no sé". En la app, el número de documento de CIGAM, no el proveedor.
+- **Bastón:** no pisa el stock, suma caravanas dentro de un registro. **No gana solo:** si no coincide, "¿no están o no se leyeron?".
+- **Palabras:** cabeza / cuerpo / cola = cuándo (preñez y la tanda que nace); punta / medio / cola = tamaño. "Operación" = lo de la Manga; lo comercial, "Compra #12", "Venta #8"; "Tarea" queda para los objetivos.
+- **Pantallas:** tres tamaños como regla; por rol también los datos (capataz y peón no ven el valor en USD); lo estimado con "≈".
+- **Sin conexión:** desde la fase 1, cada registro con un código generado en el celular; la sincronización, en la fase 6.
+
+### Cómo quedó la fase 1 (02/12/2026, en desarrollo, sin publicar)
+
+- **Tablas:** `partida` (origen NACIDO / COMPRADO / TRASLADO / EXISTENCIA_INICIAL), `version_stock_composicion` (de qué partidas es cada línea de cada foto), `cambio_stock` (en qué se diferencia cada foto de la anterior del potrero, con signo) y `envio` (el código del celular). `corrige_a_id` en `movimiento` y `evento_registro`. Migraciones `partidas` y `partidas_traslado`.
+- **Una sola puerta:** `crearVersion` (`lotes.js`) arma la composición y el detalle de cada foto (`componer` en `partidas.js`; las cuentas puras en `composicion.js`). Cada línea puede decir de qué partidas es (`composicion`), volver a una foto de antes (`desdeLineaId`), sumar lo que entra (`entran`) o repartir a mano lo que sale (`salen`). Sin nada: mismas cabezas → copia; menos → reparto proporcional (estimado si hay varias partidas, lo que sale y lo que queda); más → existencia inicial en la planilla y la corrección, proporcional en un recuento; lote nuevo → existencia inicial en la planilla y la corrección. Cualquier otro caso es un error (así no se pierde un camino sin partidas).
+- **Una foto nunca va antes del último dato de su potrero** (ahora también la corrección y la planilla): el detalle es contra la anterior.
+- **Mover:** lo que sale (a mano con `partidas`, o proporcional) es lo que llega. **Entradas:** nacimiento = NACIDO (zafra y fecha real, PARICION), compra = COMPRADO (fecha de compra), traslado = TRASLADO. **Revertir y anular:** vuelven exactos a la composición de antes.
+- **Lo ya cargado:** `partidas.historia.js` (puro) rehace toda la historia como la habría guardado la app; `partidas.migracion.js` lo corre al arrancar (runSeed), en un bloque, y no hace nada si ya está. Base local: 170 fotos, 96 partidas, 0 avisos, invariantes en 0.
+- **Invariantes:** `invariantes.js` (cada línea suma sus cabezas; los cambios de cada potrero dan su foto de hoy; cada movimiento cuadra). Script `server/scripts/invariantes.mjs` (`--probar`: arma lo ya cargado en una transacción y la deshace). Los tests grandes de procesos y operaciones terminan con este control.
+- **El mismo envío dos veces:** `server/src/envio.js` en mover, entradas y salidas, eventos y etapas de procesos. El front manda `uid` en esos cuatro.
+- **Corrección:** solo el superadmin (403 para los demás), con motivo obligatorio; en el front, "Editar stock" y "Corrección de stock" solo para el superadmin.
+
 ## Anexo: potreros por campo (hoja 13.11.2026)
 
 Generado desde la planilla el 17/11/2026. Has "1" = relleno (ver trampa 3).

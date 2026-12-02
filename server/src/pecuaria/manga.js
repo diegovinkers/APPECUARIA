@@ -91,6 +91,8 @@ export async function restaurarEnManga(tx, { mangaId, loteIds, versionDelPaso, f
     include: { lineas: true },
   });
   const copiar = (l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg });
-  const lineas = [...actual.lineas.filter((l) => !ids.has(l.loteId)).map(copiar), ...(anterior?.lineas ?? []).filter((l) => ids.has(l.loteId)).map(copiar)];
+  // Los lotes del paso vuelven con la composición que tenían (desdeLineaId).
+  const volver = (l) => ({ ...copiar(l), desdeLineaId: l.id });
+  const lineas = [...actual.lineas.filter((l) => !ids.has(l.loteId)).map(copiar), ...(anterior?.lineas ?? []).filter((l) => ids.has(l.loteId)).map(volver)];
   return crearVersion(tx, { potreroId: mangaId, fecha, origen, lineas, usuarioId, nota });
 }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { BOB, PECUARIA_TODO, loggedAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { auditoria, AUTO, ultimoLote } from './pecuaria-helpers.js';
+import { auditoria, AUTO, sinErroresDeStock, ultimoLote } from './pecuaria-helpers.js';
 import { prepararOperaciones, stock, tipoPorClave } from './operaciones-helpers.js';
 
 useTestDatabase();
@@ -128,6 +128,7 @@ describe('desde la Manga', () => {
     expect(pasos.map((m) => m.paso)).toEqual([1, 3, 3]);
     const [cerrada] = await auditoria('OPERACION_CERRADA');
     expect(cerrada.detalle).toMatchObject({ operacionId: id, sola: true });
+    await sinErroresDeStock();
   });
 
   it('dos operaciones en la Manga no se mezclan', async () => {

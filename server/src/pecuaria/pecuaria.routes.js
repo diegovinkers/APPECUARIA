@@ -1,3 +1,5 @@
+import { envio } from '../envio.js';
+import { forbidden } from '../errors.js';
 import express, { Router } from 'express';
 import {
   camposController,
@@ -219,7 +221,13 @@ router.patch('/potreros/:id', configurar, alcance('potrero'), validateBody(edita
 router.get('/potreros/:id/historial', ver, alcance('potrero'), getHistorial);
 // Descargar Excel de la ficha (01/12).
 router.get('/potreros/:id/historial.xlsx', ver, alcance('potrero'), getHistorialExcel);
-router.put('/potreros/:id/stock', registrar, alcance('potrero'), validateBody(stockSchema), putStock);
+// Corrección del stock a mano: solo el superadmin, con motivo (Diego, 02/12; plan
+// 2026-12-02-partidas-fase1). Lo de todos los días va por Recuento.
+const soloSuperadmin = (req, res, next) => {
+  if (!req.user.esSuperadmin) throw forbidden('Corregir el stock a mano lo hace solo el superadministrador: para un conteo, usá Eventos → Recuento');
+  next();
+};
+router.put('/potreros/:id/stock', registrar, alcance('potrero'), soloSuperadmin, validateBody(stockSchema), putStock);
 router.put('/potreros/:id/uso', registrar, alcance('potrero'), validateBody(usoSchema), putUso);
 // Pasto (docs/superpowers/plans/2026-11-26-pasto.md): una recorrida sin mover
 // ganado; el que se anota al mover va con el movimiento. Anular pide revertir.
@@ -238,7 +246,7 @@ router.patch('/lotes/:id', registrar, alcance('lote'), validateBody(loteSchema),
 router.get('/campos/:campoId/movimientos', ver, alcance('campo', 'campoId'), getMovimientos);
 // La vista previa no guarda nada, pero solo tiene sentido para quien registra.
 router.post('/movimientos/vista-previa', registrar, validateBody(movimientoSchema), alcanceMovimiento, postVistaPreviaMovimiento);
-router.post('/movimientos', registrar, validateBody(movimientoSchema), alcanceMovimiento, postMovimiento);
+router.post('/movimientos', registrar, envio('movimientos'), validateBody(movimientoSchema), alcanceMovimiento, postMovimiento);
 // Operaciones (diseño 2026-11-30-operaciones §6.10).
 router.get('/operaciones', ver, getOperaciones);
 router.get('/operaciones/:id', ver, alcanceOperacion, getOperacion);
@@ -260,12 +268,12 @@ router.post('/eventos/:id/revertir', revertir, alcanceEvento, postRevertirEvento
 // Entradas (nacimiento, compra...) y salidas (muerte, venta...). Quedan en la
 // misma lista que los movimientos y se revierten igual.
 router.post('/entradas-salidas/vista-previa', registrar, validateBody(entradaSalidaSchema), alcanceEntradaSalida, postVistaPreviaEntradaSalida);
-router.post('/entradas-salidas', registrar, validateBody(entradaSalidaSchema), alcanceEntradaSalida, postEntradaSalida);
+router.post('/entradas-salidas', registrar, envio('entradas-salidas'), validateBody(entradaSalidaSchema), alcanceEntradaSalida, postEntradaSalida);
 // Eventos (pesada, recuento, vacuna...): no cambian dónde están ni cuántos son
 // (salvo la pesada, el peso, y el recuento con diferencia). Se listan con los
 // movimientos (?ver=eventos o ?ver=todo). Anular pide el permiso de revertir.
 router.post('/eventos-registro/vista-previa', registrar, validateBody(eventoSchema), alcanceRegistroEvento, postVistaPreviaEvento);
-router.post('/eventos-registro', registrar, validateBody(eventoSchema), alcanceRegistroEvento, postEvento);
+router.post('/eventos-registro', registrar, envio('eventos-registro'), validateBody(eventoSchema), alcanceRegistroEvento, postEvento);
 router.post('/eventos-registro/grupo/:grupoId/anular', revertir, alcanceAnularEvento, postAnularGrupoEventos);
 router.post('/eventos-registro/:id/anular', revertir, alcanceAnularEvento, postAnularEvento);
 
@@ -285,7 +293,7 @@ router.post('/procesos/vista-previa', registrar, validateBody(procesoSchema), al
 router.post('/procesos', registrar, validateBody(procesoSchema), alcanceProceso, postProceso);
 router.patch('/procesos/:id', registrar, alcance('proceso'), validateBody(editarProcesoSchema), patchProceso);
 router.post('/procesos/:id/etapas/:etapa/vista-previa', registrar, alcance('proceso'), validateBody(etapaProcesoSchema), postVistaPreviaEtapa);
-router.post('/procesos/:id/etapas/:etapa', registrar, alcance('proceso'), validateBody(etapaProcesoSchema), postEtapa);
+router.post('/procesos/:id/etapas/:etapa', registrar, envio('procesos-etapas'), alcance('proceso'), validateBody(etapaProcesoSchema), postEtapa);
 // Lo que quedó para decidir después con las vacías (venta, invernada, reentore).
 router.post('/procesos/:id/decision/vista-previa', registrar, alcance('proceso'), validateBody(etapaProcesoSchema), postVistaPreviaDecision);
 router.post('/procesos/:id/decision', registrar, alcance('proceso'), validateBody(etapaProcesoSchema), postDecision);

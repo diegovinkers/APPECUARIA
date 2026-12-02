@@ -311,7 +311,12 @@ export const stockSchema = z.object({
       { error: 'Las líneas tienen que ser una lista' },
     )
     .max(50, 'Demasiadas categorías'),
-  nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
+  // El motivo de la corrección es obligatorio (Diego, 02/12): queda en la foto.
+  nota: z
+    .string({ error: 'Escribí el motivo de la corrección' })
+    .trim()
+    .min(1, 'Escribí el motivo de la corrección')
+    .max(255, 'El motivo no puede superar los 255 caracteres'),
 });
 
 export const usoSchema = z.object({
@@ -324,6 +329,23 @@ export const usoSchema = z.object({
 // --- Lotes y movimientos ---
 
 const idPositivo = (mensaje) => z.int({ error: mensaje }).positive(mensaje);
+
+// Partidas (plan 2026-12-02-partidas-fase1): de qué partidas son los que
+// salen, si se sabe. Opcional: si no viene, se reparte proporcional.
+const repartoPartidas = z
+  .array(
+    z.object({
+      partidaId: idPositivo('La partida no es válida'),
+      cabezas: z.int({ error: 'Las cabezas tienen que ser un número entero' }).min(1, 'Cada partida tiene que llevar al menos una cabeza'),
+    }),
+    { error: 'Las partidas tienen que ser una lista' },
+  )
+  .min(1, 'Elegí de qué partidas salen')
+  .max(50, 'Demasiadas partidas')
+  .optional();
+
+// G3: el ajuste de hoy que corrige algo viejo (el movimiento o el registro que corrige).
+const corrigeA = idPositivo('Lo que se corrige no es válido').optional();
 
 // Editar un lote: el nombre y, en el feedlot, la entrada al corral (fecha y
 // peso promedio). Vacío (null) borra el dato. Tiene que venir algo.
@@ -385,6 +407,8 @@ const movimientoBase = z.object({
   // Pasto (opcional): cómo quedó el potrero que dejan y cómo está al que llegan.
   pastoOrigen: alturaPasto.nullish(),
   pastoDestino: alturaPasto.nullish(),
+  partidas: repartoPartidas,
+  corrigeAId: corrigeA,
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
 });
 
@@ -514,6 +538,9 @@ export const entradaSalidaSchema = z.object({
   campoId: idPositivo('La estancia no es válida').optional(),
   operacionId: idPositivo('La operación no es válida').optional(),
   loteMadresId: idPositivo('El lote de las madres no es válido').optional(),
+  // Salidas: de qué partidas salen (opcional).
+  partidas: repartoPartidas,
+  corrigeAId: corrigeA,
   lineas: z
     .array(
       z.object({
@@ -561,6 +588,8 @@ export const eventoSchema = z.object({
   // evento se anota ahí; operacionId suma esos pasos a una operación abierta.
   porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
   operacionId: idPositivo('La operación no es válida').optional(),
+  // G3: el registro viejo que esta carga corrige (sin pantalla todavía).
+  corrigeAId: corrigeA,
   // Procesos: un entore o una inseminación que empieza un servicio.
   empezarServicio: z
     .object({ nombre: textoOpcional(120, 'El nombre del proceso no puede superar los 120 caracteres').optional() }, { error: 'empezarServicio tiene que ser un objeto' })

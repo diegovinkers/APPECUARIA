@@ -15,6 +15,7 @@ import { deducirSexo } from '../pecuaria/sexo.js';
 import { ESTADOS_INICIALES, PLAZOS_INICIALES } from '../pecuaria/procesos.plazos.js';
 import { asegurarMangas } from '../pecuaria/manga.js';
 import { envolverLoYaCargado } from '../pecuaria/operaciones.migracion.js';
+import { rellenarPartidas } from '../pecuaria/partidas.migracion.js';
 
 export class SeedError extends Error {}
 
@@ -202,6 +203,13 @@ export async function runSeed(prisma, env = process.env, log = console.log) {
   await asegurarMangas(prisma, log);
   // 7. Lo ya cargado pasa a operaciones cerradas (diseño 2026-11-30-operaciones §5.3).
   await envolverLoYaCargado(prisma, log);
+  // 8. Lo ya cargado pasa a tener partidas (plan 2026-12-02-partidas-fase1, paso 3).
+  // Si falla, la app arranca igual (lo viejo se completa de a poco al usarlo) y queda en el log.
+  try {
+    await rellenarPartidas(prisma, log);
+  } catch (e) {
+    log(`Partidas: no se pudo pasar lo ya cargado (${e.message}). Correr scripts/invariantes.mjs --probar`);
+  }
 
   const [modulos, totalPermisos, totalRoles, usuarios] = await Promise.all([
     prisma.modulo.count(),

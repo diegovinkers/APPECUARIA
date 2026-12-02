@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { fotoActual } from '../src/pecuaria/lotes.js';
 import { useTestDatabase } from './helpers.js';
-import { loteDelProceso, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
+import { loteDelProceso, prepararCampo, sinErroresDeStock, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -192,6 +192,8 @@ describe('el ejemplo de punta a punta (reglas del campo)', () => {
       'P3 Toros': 4,
     });
     await cuadra();
+    // Partidas: cada foto con su composición y los cambios dan el stock de hoy.
+    await sinErroresDeStock();
   });
 });
 

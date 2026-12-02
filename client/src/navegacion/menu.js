@@ -8,6 +8,10 @@
 //
 // Ocultar algo acá es comodidad visual: quien protege los datos es la API.
 
+// 'superadmin': lo que hace solo el superadministrador (la corrección del
+// stock a mano, Diego 02/12), no un permiso de un rol.
+export const SOLO_SUPERADMIN = 'superadmin';
+
 // Trabajo diario: barra de abajo en el celular, navbar en la compu.
 export const PRINCIPAL = [
   { clave: 'resumen', texto: 'Resumen', ruta: '/pecuaria/resumen', icono: 'resumen', requiere: 'pecuaria:VER' },
@@ -148,7 +152,8 @@ export const REGISTRAR = [
     pide: 'potrero',
     pregunta: '¿Qué potrero corregís?',
     destino: (potreroId) => `/pecuaria/potreros/${potreroId}`,
-    requiere: 'pecuaria:CREAR',
+    // Solo el superadmin, con motivo (Diego, 02/12): lo de todos los días es un Recuento.
+    requiere: SOLO_SUPERADMIN,
   },
 ];
 
@@ -185,6 +190,7 @@ export function rutaEvento(tipoId, { potrero, lote } = {}) {
 export function puede(user, requiere) {
   if (!requiere) return true;
   if (!user || user.debeCambiarPassword) return false;
+  if (requiere === SOLO_SUPERADMIN) return Boolean(user.esSuperadmin);
   if (user.esSuperadmin) return true;
   return (user.permisos ?? []).includes(requiere);
 }

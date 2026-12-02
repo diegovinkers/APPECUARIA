@@ -23,8 +23,8 @@ const api = vi.hoisted(() => ({
   anularCargaLluvia: vi.fn(),
 }));
 vi.mock('../api/pecuaria', () => api);
-const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR'] }));
-vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
+const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR'], superadmin: false }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: permisos.superadmin, permisos: permisos.lista } }) }));
 
 const { default: PotreroPage } = await import('./PotreroPage.jsx');
 
@@ -88,6 +88,7 @@ describe('la ficha del potrero', () => {
     api.getPotrero.mockResolvedValue({ data: potrero });
     api.getHistorial.mockResolvedValue({ data: historial });
     permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR'];
+    permisos.superadmin = false;
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -213,10 +214,23 @@ describe('la ficha del potrero', () => {
     await montar();
     act(() => contenedor.querySelector('[aria-label="Más opciones"]').click());
     const opciones = [...contenedor.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
+    // Editar el stock a mano: solo el superadmin (02/12).
+    expect(opciones).toEqual(['Cambiar uso de suelo', 'Corregir hectáreas']);
+  });
+
+  it('el superadmin corrige el stock, y el motivo es obligatorio', async () => {
+    permisos.superadmin = true;
+    api.getCategorias.mockResolvedValue({ data: [] });
+    await montar();
+    act(() => contenedor.querySelector('[aria-label="Más opciones"]').click());
+    const opciones = [...contenedor.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
     expect(opciones).toEqual(['Editar stock', 'Cambiar uso de suelo', 'Corregir hectáreas']);
     act(() => contenedor.querySelector('[role="menuitem"]').click());
     await act(async () => {});
     expect(contenedor.querySelector('h2').textContent).toBe('Editar stock');
+    expect(contenedor.textContent).toContain('Motivo de la corrección');
+    const guardar = [...contenedor.querySelectorAll('button')].find((b) => b.textContent === 'Guardar');
+    expect(guardar?.disabled ?? true).toBe(true);
   });
 
   it('quien solo ve no tiene el menú', async () => {

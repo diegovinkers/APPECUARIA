@@ -72,6 +72,8 @@ model Usuario {
   lluviaAnulada       LecturaLluvia[]    @relation("LecturaLluviaAnulador")
 
   preciosCorregidos      PrecioMercado[]     @relation("PrecioCorregidoPor")
+  partidas               Partida[]
+  envios                 Envio[]
   importacionesPrecio    ImportacionPrecio[] @relation("ImportacionPrecioUsuario")
   importacionesAprobadas ImportacionPrecio[] @relation("ImportacionPrecioAprobador")
 
@@ -435,6 +437,7 @@ model Categoria {
 
   alias          CategoriaAlias[]
   lineasStock    VersionStockLinea[]
+  cambiosStock   CambioStock[]
   lotes          Lote[]
   sesionesBaston SesionBaston[]
   registros      EventoRegistro[]
@@ -499,6 +502,7 @@ model VersionStock {
   importacion        Importacion?        @relation(fields: [importacionId], references: [id], onDelete: Restrict)
   usuario            Usuario?            @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
   lineas             VersionStockLinea[]
+  cambios            CambioStock[]
   movimientosOrigen  Movimiento[]        @relation("MovimientoVersionOrigen")
   movimientosDestino Movimiento[]        @relation("MovimientoVersionDestino")
   registros          EventoRegistro[]    @relation("EventoRegistroVersion")
@@ -519,9 +523,10 @@ model VersionStockLinea {
   /// Peso promedio en kg. Puede faltar (la planilla a veces no lo tiene).
   pesoPromedioKg Decimal? @map("peso_promedio_kg") @db.Decimal(7, 2)
 
-  version   VersionStock @relation(fields: [versionId], references: [id], onDelete: Cascade)
-  lote      Lote         @relation(fields: [loteId], references: [id], onDelete: Restrict)
-  categoria Categoria    @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  version     VersionStock              @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  lote        Lote                      @relation(fields: [loteId], references: [id], onDelete: Restrict)
+  categoria   Categoria                 @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  composicion VersionStockComposicion[]
 
   @@unique([versionId, loteId])
   @@index([loteId])
@@ -534,35 +539,35 @@ model VersionStockLinea {
 /// activo = false: se vació (se movió todo o se juntó con otro).
 /// En CIGAM equivale a un lote de manejo.
 model Lote {
-  id            Int       @id @default(autoincrement())
-  campoId       Int       @map("campo_id")
+  id             Int       @id @default(autoincrement())
+  campoId        Int       @map("campo_id")
   /// Dónde está ahora (o dónde estuvo por última vez, si está cerrado).
-  potreroId     Int       @map("potrero_id")
-  categoriaId   Int       @map("categoria_id")
+  potreroId      Int       @map("potrero_id")
+  categoriaId    Int       @map("categoria_id")
   /// "26-07" (la zafra y el número), o un apodo puesto a mano (plan 2026-12-02-lotes-por-zafra).
-  nombre        String    @db.VarChar(80)
+  nombre         String    @db.VarChar(80)
   /// La zafra en que se creó el lote (por la fecha del hecho) y su número en
   /// esa zafra. Los pone la app, no se repiten y no cambian nunca.
-  zafraId       Int       @map("zafra_id")
-  numero        Int
+  zafraId        Int       @map("zafra_id")
+  numero         Int
   /// El nombre que tenía en la planilla, antes de los nombres automáticos (migración del 01/12).
-  nombreAnterior String?  @map("nombre_anterior") @db.VarChar(80)
-  activo        Boolean   @default(true)
-  idLoteCigam   String?   @map("id_lote_cigam") @db.VarChar(30)
+  nombreAnterior String?   @map("nombre_anterior") @db.VarChar(80)
+  activo         Boolean   @default(true)
+  idLoteCigam    String?   @map("id_lote_cigam") @db.VarChar(30)
   /// Familia de lotes (docs/LOGISTICA_MOVIMIENTOS.md §2): si este lote es una
   /// parte que se apartó de otro ("sigue siendo el mismo lote"), el lote
   /// original. Las partes de una familia comparten la raíz; la raíz no tiene.
-  raizId        Int?      @map("raiz_id")
+  raizId         Int?      @map("raiz_id")
   /// Feedlot: cuándo entró al corral ("fecha inicio" de la hoja de corrales)
   /// y con cuánto peso promedio ("kg inicio"). Sirven para los días de
   /// encierre, el peso estimado y la salida probable (feedlot.service.js).
-  fechaEntrada  DateTime? @map("fecha_entrada") @db.Date
-  pesoEntradaKg Decimal?  @map("peso_entrada_kg") @db.Decimal(7, 2)
+  fechaEntrada   DateTime? @map("fecha_entrada") @db.Date
+  pesoEntradaKg  Decimal?  @map("peso_entrada_kg") @db.Decimal(7, 2)
   /// Operaciones (diseño 2026-11-30-operaciones §5.2): mientras el lote está
   /// en una Manga, la operación a la que pertenece. Se borra cuando sale.
-  operacionId   Int?      @map("operacion_id")
-  creadoEn      DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
-  actualizadoEn DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  operacionId    Int?      @map("operacion_id")
+  creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn  DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   operacion          EventoMovimiento?   @relation("LoteOperacion", fields: [operacionId], references: [id], onDelete: Restrict)
   raiz               Lote?               @relation("LoteFamilia", fields: [raizId], references: [id], onDelete: Restrict)
@@ -578,6 +583,8 @@ model Lote {
   procesos           ProcesoLote[]
   toros              Toro[]
   zafra              Zafra               @relation(fields: [zafraId], references: [id], onDelete: Restrict)
+  cambiosStock       CambioStock[]
+  partidaInicial     Partida?            @relation("PartidaLoteInicial")
 
   @@unique([campoId, nombre])
   @@unique([zafraId, numero])
@@ -597,9 +604,118 @@ model Zafra {
   ultimoNumero Int      @default(0) @map("ultimo_numero")
   creadoEn     DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  lotes Lote[]
+  lotes    Lote[]
+  partidas Partida[]
 
   @@map("zafra")
+}
+
+/// Partidas (docs/PECUARIA.md §11, plan 2026-12-02-partidas-fase1): animales
+/// que entraron juntos, con el mismo origen, zafra y fechas. No cambia nunca
+/// (salvo completar lo que era "no sé"). Un lote puede tener varias: lo dice la
+/// composición de cada línea de la foto (VersionStockComposicion).
+model Partida {
+  id              Int              @id @default(autoincrement())
+  origen          OrigenPartida
+  /// La zafra de los animales (no la del lote). null = no se sabe.
+  zafraId         Int?             @map("zafra_id")
+  /// Cuándo nacieron: un rango (desde = hasta si es exacta). null = no se sabe.
+  nacimientoDesde DateTime?        @map("nacimiento_desde") @db.Date
+  nacimientoHasta DateTime?        @map("nacimiento_hasta") @db.Date
+  /// Si el nacimiento es real o estimado (null sin fechas).
+  certeza         Certeza?
+  fuente          FuenteNacimiento @default(SIN_DATO)
+  fechaCompra     DateTime?        @map("fecha_compra") @db.Date
+  /// La entrada (nacimiento, compra) que la creó. null en la existencia inicial.
+  movimientoId    Int?             @unique @map("movimiento_id")
+  /// Existencia inicial (Diego, 02/12): una por lote, el lote para el que se creó.
+  loteInicialId   Int?             @unique @map("lote_inicial_id")
+  usuarioId       Int?             @map("usuario_id")
+  creadoEn        DateTime         @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  zafra       Zafra?                    @relation(fields: [zafraId], references: [id], onDelete: Restrict)
+  movimiento  Movimiento?               @relation(fields: [movimientoId], references: [id], onDelete: Restrict)
+  loteInicial Lote?                     @relation("PartidaLoteInicial", fields: [loteInicialId], references: [id], onDelete: Restrict)
+  usuario     Usuario?                  @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  composicion VersionStockComposicion[]
+  cambios     CambioStock[]
+
+  @@map("partida")
+}
+
+enum OrigenPartida {
+  NACIDO
+  COMPRADO
+  /// Entró de otro campo (Traslado desde otro campo): no se sabe más.
+  TRASLADO
+  EXISTENCIA_INICIAL
+}
+
+enum Certeza {
+  REAL
+  ESTIMADA
+}
+
+enum FuenteNacimiento {
+  PARICION
+  SNIG
+  ESTIMACION_COMPRA
+  SIN_DATO
+}
+
+/// De qué partidas es cada línea de una foto. La suma da las cabezas de la
+/// línea (invariante). estimado: salió de un reparto proporcional.
+model VersionStockComposicion {
+  id        Int     @id @default(autoincrement())
+  lineaId   Int     @map("linea_id")
+  partidaId Int     @map("partida_id")
+  cabezas   Int
+  estimado  Boolean @default(false)
+
+  linea   VersionStockLinea @relation(fields: [lineaId], references: [id], onDelete: Cascade)
+  partida Partida           @relation(fields: [partidaId], references: [id], onDelete: Restrict)
+
+  @@unique([lineaId, partidaId])
+  @@index([partidaId])
+  @@map("version_stock_composicion")
+}
+
+/// El detalle de cada cambio de stock: en qué se diferencia una foto de la
+/// anterior del mismo potrero, por lote, partida y categoría (cabezas con
+/// signo; un cambio de categoría son dos renglones). El porqué sale de la foto
+/// (sus movimientos, su evento, la planilla o la corrección).
+model CambioStock {
+  id          Int     @id @default(autoincrement())
+  versionId   Int     @map("version_id")
+  loteId      Int     @map("lote_id")
+  partidaId   Int     @map("partida_id")
+  categoriaId Int     @map("categoria_id")
+  cabezas     Int
+  estimado    Boolean @default(false)
+
+  version   VersionStock @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  lote      Lote         @relation(fields: [loteId], references: [id], onDelete: Restrict)
+  partida   Partida      @relation(fields: [partidaId], references: [id], onDelete: Restrict)
+  categoria Categoria    @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+
+  @@index([versionId])
+  @@index([loteId])
+  @@index([partidaId])
+  @@map("cambio_stock")
+}
+
+/// Sin conexión (Diego, 02/12): cada envío del celular lleva un código propio.
+/// Si llega dos veces, la segunda devuelve lo que ya se hizo, sin repetirlo.
+model Envio {
+  uid       String   @id @db.VarChar(36)
+  usuarioId Int?     @map("usuario_id")
+  ruta      String   @db.VarChar(120)
+  respuesta Json
+  creadoEn  DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@map("envio")
 }
 
 /// Una línea del "libro del rodeo": animales que pasan de un lote a otro (o
@@ -721,6 +837,8 @@ model Movimiento {
   nota               String?    @db.VarChar(255)
   versionOrigenId    Int?       @map("version_origen_id")
   versionDestinoId   Int?       @map("version_destino_id")
+  /// Un ajuste de hoy que corrige algo viejo (G3, Diego 02/12): el movimiento que corrige.
+  corrigeAId         Int?       @map("corrige_a_id")
   usuarioId          Int?       @map("usuario_id")
   creadoEn           DateTime   @default(now()) @map("creado_en") @db.Timestamptz(3)
 
@@ -742,6 +860,9 @@ model Movimiento {
   proceso        Proceso?          @relation(fields: [procesoId], references: [id], onDelete: Restrict)
   registro       EventoRegistro?   @relation("MovimientoRegistro", fields: [registroId], references: [id], onDelete: Restrict)
   lecturasPasto  LecturaPasto[]
+  corrigeA       Movimiento?       @relation("MovimientoCorrige", fields: [corrigeAId], references: [id], onDelete: Restrict)
+  correcciones   Movimiento[]      @relation("MovimientoCorrige")
+  partida        Partida?
 
   @@index([campoId, fecha])
   @@index([eventoId])
@@ -799,6 +920,8 @@ model EventoRegistro {
   /// Operaciones: la operación de la que este registro es un paso, y cuál.
   eventoId           Int?            @map("evento_id")
   paso               Int?
+  /// Un registro de hoy que corrige uno viejo (G3, Diego 02/12).
+  corrigeAId         Int?            @map("corrige_a_id")
   usuarioId          Int?            @map("usuario_id")
   creadoEn           DateTime        @default(now()) @map("creado_en") @db.Timestamptz(3)
 
@@ -817,6 +940,8 @@ model EventoRegistro {
   lotesProceso     ProcesoLote[]
   torosEntrada     ProcesoToro[]     @relation("ProcesoToroEntrada")
   torosSalida      ProcesoToro[]     @relation("ProcesoToroSalida")
+  corrigeA         EventoRegistro?   @relation("RegistroCorrige", fields: [corrigeAId], references: [id], onDelete: Restrict)
+  correcciones     EventoRegistro[]  @relation("RegistroCorrige")
 
   @@index([campoId, fecha])
   @@index([potreroId, fecha])

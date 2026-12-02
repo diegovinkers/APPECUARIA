@@ -202,6 +202,8 @@ async function antesDeLaMigracion(fn) {
           'ALTER TABLE "lote" DROP CONSTRAINT "lote_zafra_id_fkey"',
           'DROP INDEX "lote_zafra_id_numero_key"',
           'ALTER TABLE "lote" DROP COLUMN "zafra_id"',
+          // La partida (migración `partidas`, posterior) también apunta a la zafra.
+          'ALTER TABLE "partida" DROP CONSTRAINT "partida_zafra_id_fkey"',
           'DROP TABLE "zafra"',
           'CREATE SEQUENCE "lote_numero_seq" OWNED BY "lote"."numero"',
           `ALTER TABLE "lote" ALTER COLUMN "numero" SET DEFAULT nextval('"lote_numero_seq"')`,

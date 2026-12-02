@@ -28,6 +28,9 @@ import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, llevaManga, mangaDe, 
 import { stockManga } from './manga.service.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, lotesEnManga, revertirOperacionEn, siguientePaso } from './operaciones.service.js';
 import { EN_LA_MANGA, conDestino, nombreViaje, textoAvisoManga } from './operaciones.js';
+import { repartir } from './composicion.js';
+import { comoPedido, composicionDelLote } from './partidas.js';
+import { controlarCorrigeA } from './corrige.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const potreroSelect = { id: true, nombre: true, campoId: true, tipo: true, hectareas: true, hectareasAConfirmar: true, areaUtilizable: true };
@@ -363,6 +366,18 @@ export async function aplicar(
     await tx.lote.update({ where: { id: lote.id }, data: { activo: false } });
   }
 
+  // Partidas (plan 2026-12-02-partidas-fase1): lo que sale del lote (a mano con
+  // body.partidas, o proporcional) es justo lo que llega al destino. Un cambio
+  // de categoría no cambia la composición (crearVersion la copia).
+  if (plan.modo !== 'CATEGORIA') {
+    const comp = await composicionDelLote(tx, plan.fotoOrigen.version?.id ?? null, lote.id, usuarioId);
+    const { sale, queda } = comoPedido(() => repartir(comp, plan.cabezas, body.partidas ?? null));
+    const enOrigen = plan.lineasOrigen.find((l) => l.loteId === lote.id);
+    if (enOrigen) enOrigen.composicion = queda;
+    plan.lineasDestino.find((l) => l.loteId === plan.loteDestino.id).entran = sale;
+    plan.partidas = sale;
+  }
+
   const comun = { fecha, origen: 'MOVIMIENTO', usuarioId, nota: plan.nota };
   const vOrigen = await crearVersion(tx, { ...comun, potreroId: origen.id, lineas: plan.lineasOrigen });
   const vDestino = plan.mismoPotrero ? vOrigen : await crearVersion(tx, { ...comun, potreroId: destino.id, lineas: plan.lineasDestino });
@@ -394,6 +409,7 @@ export async function aplicar(
       paso,
       versionOrigenId: vOrigen.id,
       versionDestinoId: vDestino.id,
+      corrigeAId: await controlarCorrigeA(tx, 'movimiento', body.corrigeAId),
       usuarioId,
     },
   });
@@ -1129,7 +1145,8 @@ export async function deshacer(tx, m, usuarioId, eventoId = null, paso = null) {
 
   const fecha = aFecha(hoyISO());
   const nota = `Reversión del movimiento del ${fechaUY(fechaISO(m.fecha))}`;
-  const copiar = (v) => (v?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg }));
+  // Cada línea vuelve con la composición que tenía (desdeLineaId).
+  const copiar = (v) => (v?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg, desdeLineaId: l.id }));
   const comun = { fecha, origen: 'MOVIMIENTO', usuarioId, nota };
   // La Manga la comparten varias operaciones: ahí vuelven solo los lotes del movimiento.
   const lotesDelMovimiento = [m.loteOrigenId, m.loteDestinoId];

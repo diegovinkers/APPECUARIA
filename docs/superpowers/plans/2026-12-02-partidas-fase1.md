@@ -45,8 +45,9 @@ a este plan. Marcas: [C] confirmado en el código, [S] supuesto, [A] a averiguar
   no tienen que armar el detalle** [C: `crearVersion` es la única puerta, `lotes.js:141`].
 
 **Columnas sueltas:**
-- `uid` (texto, único, opcional) en `movimiento`, `evento_registro`, `evento_movimiento`, `lote`, `partida`:
-  el código generado en el celular. Mandar dos veces lo mismo no lo carga dos veces.
+- **Tabla `envio`** (`uid` del celular, ruta, respuesta): mandar dos veces lo mismo no lo carga dos veces;
+  la segunda devuelve lo que ya se hizo. (Cambio al hacer el paso 1: en vez de un `uid` en cada tabla, porque
+  un envío puede crear varios movimientos o registros. El `uid` del lote "pendiente" va en la fase 6.)
 - `corrige_a_id` en `movimiento` y `evento_registro`: el ajuste de hoy que corrige algo viejo (G3).
   Sin pantalla todavía.
 
@@ -146,3 +147,26 @@ Al empezar el paso 1: pasar las decisiones del diagnóstico a `docs/DECISIONES.m
 
 Las dos están decididas. **Plan aprobado por Diego (02/12/2026).** Se empieza cuando la otra sesión (lotes por
 zafra) esté commiteada.
+
+## Avance (02/12/2026)
+
+Diego pidió hacer los pasos 2 a 5 seguidos y parar al final.
+
+- **Paso 1 hecho:** modelo y `composicion.js`.
+- **Paso 2 hecho:** `crearVersion` + `partidas.js`; mover, entradas y salidas, revertir, anular y la Manga. `uid` en
+  `envio.js` (tabla `envio`) y `corrigeAId`. Cambios sobre el plan: (1) origen nuevo **TRASLADO** para "Traslado desde
+  otro campo" (migración `partidas_traslado`: no es compra ni nacimiento); (2) en un reparto proporcional también lo que
+  queda se marca estimado; (3) **ninguna foto va antes del último dato de su potrero** (la corrección y la planilla
+  antes podían: rompía el detalle). Tests `pecuaria-partidas.test.js` (14) y la prueba de punta a punta al final de los
+  tests grandes de procesos y operaciones (los datos de prueba ahora entran por `crearVersion`).
+- **Paso 3 hecho:** `partidas.historia.js` + `partidas.migracion.js` (en runSeed). Test
+  `pecuaria-partidas-historia.test.js`: se arma una historia con la app, se borran las partidas y la migración deja
+  exactamente lo mismo. Base local: 170 fotos, 96 partidas, 0 avisos, invariantes en 0.
+- **Paso 4 hecho:** Corrección solo superadmin con motivo (servidor y front); el front manda `uid`.
+- **Paso 5 hecho:** revisión con un revisor aparte, 7 hallazgos arreglados: (1) la migración no deja detalle de una
+  foto con fecha vieja (no fue el stock); (2) el front repite el mismo `uid` si se cortó la señal antes de la respuesta
+  (`enviarConUid`, `client/src/api/pecuaria.test.js`); (3) `envio.js`: un 5xx deja el código marcado ("no se sabe si
+  quedó cargado: revisá el Historial") en vez de borrarlo, y un envío trabado más de 2 min avisa lo mismo; (4)
+  `crearVersion` bloquea el potrero; (6) una salida entera respeta las partidas elegidas a mano; (7) la migración no
+  arranca a medias (avisa), saltea las líneas en 0 y un error no frena el arranque. Límite que queda: la respuesta del
+  `uid` se anota fuera de la transacción de la carga (lo cierra la fase 6).

@@ -151,9 +151,9 @@ describe('protegida', () => {
     const { agent, manga, cat, uso } = await preparar();
     const r1 = await agent.put(`/api/pecuaria/potreros/${manga.id}/uso`).send({ usoSueloId: uso['Campo natural'] }).expect(400);
     expect(r1.body.errors[0]).toBe('La Manga no tiene uso de suelo');
-    const r2 = await agent
+    const r2 = await (await superAgent())
       .put(`/api/pecuaria/potreros/${manga.id}/stock`)
-      .send({ lineas: [{ categoriaId: cat.Terneros, cabezas: 5 }] })
+      .send({ nota: 'Conteo', lineas: [{ categoriaId: cat.Terneros, cabezas: 5 }] })
       .expect(400);
     expect(r2.body.errors[0]).toBe('El stock de la Manga no se corrige a mano');
     expect(await versiones(manga.id)).toBe(0);

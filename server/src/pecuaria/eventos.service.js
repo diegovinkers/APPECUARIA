@@ -37,6 +37,7 @@ import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, sigui
 import { esManga, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
 import { aplicar, avisoManga, cabezasDeLaOperacion } from './movimientos.service.js';
 import { EN_LA_MANGA } from './operaciones.js';
+import { controlarCorrigeA } from './corrige.js';
 
 const NOMBRE_NIVEL = {
   CAMPO: 'a la estancia entera',
@@ -200,7 +201,8 @@ export async function planificar(db, body) {
   registros.forEach((r, i) => {
     r.proceso = deProceso[i];
   });
-  return { tipo, dia, nivel, campoId, referencia, omitidos, registros, cambios, nota: body.nota ?? null };
+  const corrigeAId = await controlarCorrigeA(db, 'registro', body.corrigeAId);
+  return { tipo, dia, nivel, campoId, referencia, omitidos, registros, cambios, nota: body.nota ?? null, corrigeAId };
 }
 
 const plural = (n, uno, varios) => `${n.toLocaleString('es-UY')} ${n === 1 ? uno : varios}`;
@@ -291,6 +293,7 @@ export async function guardarEvento(tx, plan, usuarioId, operacionDe = () => nul
       etapa: r.proceso?.etapa ?? null,
       eventoId: operaciones[i]?.id ?? null,
       paso: operaciones[i]?.paso ?? null,
+      corrigeAId: plan.corrigeAId ?? null,
       usuarioId,
     })),
   });
@@ -628,7 +631,7 @@ export async function anularVarios(tx, registros, usuarioId) {
       v = await restaurarEnManga(tx, { ...comun, mangaId: r.potreroId, loteIds: hermanos.map((h) => h.loteId), versionDelPaso: r.version });
     } else {
       const anterior = await versionAnterior(tx, r.version);
-      const lineasAntes = (anterior?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg }));
+      const lineasAntes = (anterior?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg, desdeLineaId: l.id }));
       v = await crearVersion(tx, { ...comun, potreroId: r.potreroId, lineas: lineasAntes });
     }
     const lineas = (await tx.versionStock.findUnique({ where: { id: v.id }, include: { lineas: true } })).lineas;

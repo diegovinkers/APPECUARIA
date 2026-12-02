@@ -15,7 +15,7 @@ import { gruposDelProceso } from '../src/pecuaria/procesos.tablero.js';
 import { embudo } from '../src/pecuaria/procesos.calculos.js';
 import { embrionesDeLaCarga, normalizarModalidad, tipoDelServicio } from '../src/pecuaria/procesos.modalidad.js';
 import { useTestDatabase } from './helpers.js';
-import { loteDelProceso, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
+import { loteDelProceso, prepararCampo, sinErroresDeStock, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -228,6 +228,7 @@ describe('transferencia de embriones de punta a punta', () => {
     f = await ficha(agent, p.id);
     expect(f.embudo).toMatchObject({ paridas: 72, ternerosVivos: 72, destetados: 48 });
     expect(P1.id).toBeTruthy();
+    await sinErroresDeStock();
   });
 
   it('con todas aptas no hay no aptas; desde Eventos, una transferencia que empieza un proceso es TE', async () => {

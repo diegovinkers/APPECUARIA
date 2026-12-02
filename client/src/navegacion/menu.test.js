@@ -25,14 +25,16 @@ describe('menuPara', () => {
 
   it('el encargado: todo Pecuaria, nada de Administración', () => {
     expect(panel(encargado)).toEqual({ Campo: ['pecuaria', 'parcelas'], Pecuaria: ['importar', 'configuracion'] });
-    expect(menuPara(encargado).registrar).toHaveLength(REGISTRAR.length);
+    // Todo el "+" menos la Corrección de stock (solo el superadmin, 02/12).
+    expect(claves(menuPara(encargado).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'correccion'));
+    expect(claves(menuPara(superadmin).registrar)).toContain('correccion');
   });
 
   it('el capataz: ve y registra, pero no importa ni configura', () => {
     expect(panel(capataz)).toEqual({ Campo: ['pecuaria', 'parcelas'] });
     expect(claves(menuPara(capataz).principal)).toEqual(['resumen', 'potreros', 'registro', 'operaciones']);
     // Mover entre campos, solo quien ve todas las estancias (Diego, 01/12).
-    expect(claves(menuPara(capataz).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'entreCampos'));
+    expect(claves(menuPara(capataz).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'entreCampos' && c !== 'correccion'));
   });
 
   it('la pestaña Procesos del "+": IATF, Entore y Transferencia, solo para quien registra', () => {
@@ -89,7 +91,8 @@ describe('puede', () => {
 describe('la lista', () => {
   it('cada ítem con dirección pide un permiso con el formato del servidor (modulo:ACCION)', () => {
     const todos = [...PRINCIPAL, ...PANEL.flatMap((g) => g.items), ...REGISTRAR];
-    for (const item of todos) if (!item.pronto) expect(item.requiere, item.clave).toMatch(/^[a-z-]+:(VER|CREAR|EDITAR|APROBAR|ANULAR)$/);
+    // 'superadmin': lo que hace solo el superadmin (la corrección del stock).
+    for (const item of todos) if (!item.pronto) expect(item.requiere, item.clave).toMatch(/^([a-z-]+:(VER|CREAR|EDITAR|APROBAR|ANULAR)|superadmin)$/);
   });
 
   it('las acciones del "+" arman la dirección de la pantalla que ya existe', () => {

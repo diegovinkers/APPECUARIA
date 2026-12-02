@@ -104,7 +104,8 @@ export default function PotreroPage() {
         puedo('pecuaria:CREAR') && potrero.llevaPasto && ['pasto', 'Anotar pasto'],
         // Lluvia (30/11): para toda la estancia, con este potrero primero.
         puedo('pecuaria:CREAR') && potrero.lluvia && ['lluvia', 'Anotar lluvia'],
-        puedo('pecuaria:CREAR') && ['stock', 'Editar stock'],
+        // Corregir el stock a mano: solo el superadmin, con motivo (02/12).
+        puedo('superadmin') && ['stock', 'Editar stock'],
         puedo('pecuaria:CREAR') && !esCorral && ['uso', 'Cambiar uso de suelo'],
         puedo('pecuaria:EDITAR') && esCorral && ['comedero', potrero.metrosComedero == null ? 'Cargar metros de comedero' : 'Corregir metros de comedero'],
         puedo('pecuaria:EDITAR') && !esCorral && ['hectareas', potrero.hectareasAConfirmar ? 'Cargar hectáreas' : 'Corregir hectáreas'],
@@ -385,7 +386,7 @@ function EditarStock({ potrero, onGuardar, onCancelar }) {
       titulo="Editar stock"
       onCancelar={onCancelar}
       ocupado={ocupado}
-      puedeGuardar={completas && fecha}
+      puedeGuardar={completas && fecha && nota.trim()}
       onEnviar={() =>
         enviar({
           fecha,
@@ -475,8 +476,8 @@ function EditarStock({ potrero, onGuardar, onCancelar }) {
           <input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} className={`${inputClass} mt-1`} />
         </label>
         <label className="text-sm text-suelo-600">
-          Nota (opcional)
-          <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={255} className={`${inputClass} mt-1`} />
+          Motivo de la corrección
+          <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={255} required placeholder="Ej.: conteo en la manga" className={`${inputClass} mt-1`} />
         </label>
       </div>
     </Formulario>

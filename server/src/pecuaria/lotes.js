@@ -3,6 +3,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { badRequest } from '../errors.js';
 import { prisma } from '../db.js';
+import { componer } from './partidas.js';
 
 // Dentro de una transacción, los potreros se bloquean antes de leer su foto:
 // quien lee para después guardar una versión nueva espera a que termine el
@@ -138,8 +139,24 @@ export async function crearLote(db, { campoId, potrero, categoria, nombre, raizI
 }
 
 // Guarda una foto nueva del potrero con estas líneas (las de 0 cabezas no van).
-export function crearVersion(db, { potreroId, fecha, origen, lineas, usuarioId, nota = null, importacionId = null }) {
-  return db.versionStock.create({
+// Es la única puerta por la que se escriben fotos: cada línea guarda de qué
+// partidas son sus cabezas y la foto guarda en qué se diferencia de la
+// anterior del potrero (cambio_stock). Qué puede traer cada línea para decir
+// de qué partidas es (composicion, desdeLineaId, entran, salen) y qué pasa si
+// no trae nada: ver `componer` en partidas.js.
+export async function crearVersion(db, { potreroId, fecha, origen, lineas, usuarioId, nota = null, importacionId = null }) {
+  // Dos que escriben a la vez en el mismo potrero no comparan contra la misma foto.
+  await bloquearPotreros(db, [potreroId]);
+  const anterior = await db.versionStock.findFirst({ where: { potreroId }, orderBy: [{ fecha: 'desc' }, { id: 'desc' }], select: { id: true, fecha: true } });
+  // Una foto no se mete en el medio de la historia: el detalle de cada cambio
+  // es contra la anterior, y la de hoy tiene que ser la suma de todos.
+  if (anterior && fecha < anterior.fecha) {
+    const p = await db.potrero.findUnique({ where: { id: potreroId }, select: { nombre: true } });
+    const [y, m, d] = anterior.fecha.toISOString().slice(0, 10).split('-');
+    throw badRequest(`La fecha no puede ser anterior al último dato de ${p?.nombre ?? 'el potrero'} (${d}/${m}/${y})`);
+  }
+  const compuesta = await componer(db, { anteriorId: anterior?.id ?? null, lineas: lineas.filter((l) => l.cabezas > 0), origen, usuarioId });
+  const v = await db.versionStock.create({
     data: {
       potreroId,
       fecha,
@@ -148,10 +165,16 @@ export function crearVersion(db, { potreroId, fecha, origen, lineas, usuarioId, 
       nota,
       importacionId,
       lineas: {
-        create: lineas
-          .filter((l) => l.cabezas > 0)
-          .map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg ?? null })),
+        create: compuesta.lineas.map((l) => ({
+          loteId: l.loteId,
+          categoriaId: l.categoriaId,
+          cabezas: l.cabezas,
+          pesoPromedioKg: l.pesoPromedioKg ?? null,
+          composicion: { create: l.composicion.map((c) => ({ partidaId: c.partidaId, cabezas: c.cabezas, estimado: Boolean(c.estimado) })) },
+        })),
       },
     },
   });
+  if (compuesta.cambios.length) await db.cambioStock.createMany({ data: compuesta.cambios.map((c) => ({ versionId: v.id, ...c })) });
+  return v;
 }

@@ -16,6 +16,8 @@ import { ESTADOS_INICIALES, PLAZOS_INICIALES } from '../pecuaria/procesos.plazos
 import { asegurarMangas } from '../pecuaria/manga.js';
 import { envolverLoYaCargado } from '../pecuaria/operaciones.migracion.js';
 import { rellenarPartidas } from '../pecuaria/partidas.migracion.js';
+import { grupoDeManejo } from '../pecuaria/mezcla.js';
+import { lineaDicosePorNombre } from '../pecuaria/dicose.js';
 
 export class SeedError extends Error {}
 
@@ -45,6 +47,9 @@ export async function seedPecuaria(prisma, log = console.log) {
         data: {
           nombre: categoria.nombre,
           sexo: deducirSexo(categoria.nombre),
+          // Fase 2: el grupo de manejo y la línea de DICOSE de arranque.
+          grupoManejo: grupoDeManejo(categoria.nombre),
+          lineaDicose: lineaDicosePorNombre(categoria.nombre),
           orden: (i + 1) * 10,
           alias: { create: textosAlias(categoria).map((texto) => ({ texto })) },
         },

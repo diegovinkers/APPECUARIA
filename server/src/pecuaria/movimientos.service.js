@@ -21,7 +21,7 @@ import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
 import { listPotrerosTodas } from './lugares.repository.js';
-import { avisosDeMezcla } from './mezcla.js';
+import { avisosDeMezcla, avisoNacidosConComprados, choque } from './mezcla.js';
 import { mezclaDeProcesoAlLlegar } from './procesos.mezcla.js';
 import { anularPastoDeMovimientos, guardarPastoMovimiento, pastoDelMovimiento, textoPastoMovimiento } from './pasto.service.js';
 import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
@@ -30,6 +30,8 @@ import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, lotes
 import { EN_LA_MANGA, conDestino, nombreViaje, textoAvisoManga } from './operaciones.js';
 import { repartir } from './composicion.js';
 import { comoPedido, composicionDelLote } from './partidas.js';
+import { conAparte, lineaConPartidas, partidasDeLinea, textoSale } from './partidas.vista.js';
+import { anularApartesDeMovimientos, apartesDelMovimiento, apartesVigentes, historialApartes } from './apartes.js';
 import { controlarCorrigeA } from './corrige.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -265,17 +267,40 @@ async function avisosDeMezclaMover(db, plan) {
   if (plan.mismoPotrero) return [];
   const ids = plan.fotoDestino.lineas.filter((l) => l.cabezas > 0).map((l) => l.loteId);
   const conProcesos = { procesos: { where: { hasta: null, proceso: { estado: 'ABIERTO' } }, select: { rol: true, proceso: { select: { id: true, nombre: true } } } } };
-  const lotes = await db.lote.findMany({ where: { id: { in: ids } }, include: { categoria: { select: { nombre: true, sexo: true } }, ...conProcesos } });
+  const cat = { select: { nombre: true, sexo: true, grupoManejo: true } };
+  const lotes = await db.lote.findMany({ where: { id: { in: ids } }, include: { categoria: cat, ...conProcesos } });
   const fila = (l, categoria) => {
-    const base = { nombre: l.nombre, categoria: categoria.nombre, sexo: categoria.sexo };
+    const base = { nombre: l.nombre, categoria: categoria.nombre, sexo: categoria.sexo, grupo: categoria.grupoManejo };
     return l.procesos.length ? l.procesos.map((pl) => ({ ...base, rol: pl.rol, proceso: pl.proceso })) : [base];
   };
   const filas = lotes.flatMap((l) => fila(l, l.categoria));
+  const avisos = [];
   if (plan.modo !== 'SUMAR') {
     const propio = await db.lote.findUnique({ where: { id: plan.lote.id }, include: conProcesos });
-    filas.push(...fila(propio, plan.categoriaDestino));
+    filas.push(...fila(propio, await db.categoria.findUnique({ where: { id: plan.categoriaDestino.id }, ...cat })));
+  } else {
+    avisos.push(...(await avisosAlSumar(db, plan)));
   }
-  return avisosDeMezcla(filas, { potrero: plan.destino.nombre });
+  return [...avisos, ...avisosDeMezcla(filas, { potrero: plan.destino.nombre })];
+}
+
+// Al sumar a otro lote (fase 2): los que se suman toman la categoría del lote
+// destino (hoy pasaba sin avisar), y si se juntan nacidos acá con comprados.
+async function avisosAlSumar(db, plan) {
+  const avisos = [];
+  const origen = plan.lote.categoria;
+  if (origen.id !== plan.categoriaDestino.id) {
+    const destino = await db.categoria.findUnique({ where: { id: plan.categoriaDestino.id }, select: { nombre: true, sexo: true, grupoManejo: true } });
+    const c = choque({ nombre: origen.nombre, grupo: origen.grupoManejo, sexo: origen.sexo }, { nombre: destino.nombre, grupo: destino.grupoManejo, sexo: destino.sexo });
+    avisos.push(
+      `${plan.cabezas} ${origen.nombre} se suman a un lote de ${destino.nombre}: pasan a ser ${destino.nombre}` + (c ? ` (no se suelen mezclar: ${c})` : ''),
+    );
+  }
+  const linea = await lineaConPartidas(db, plan.fotoOrigen.version?.id, plan.lote.id);
+  const destinoLinea = await lineaConPartidas(db, plan.fotoDestino.version?.id, plan.loteDestino.id);
+  const aviso = avisoNacidosConComprados(linea?.composicion, destinoLinea?.composicion, plan.loteDestino.nombre);
+  if (aviso) avisos.push(aviso);
+  return avisos;
 }
 
 export async function vistaPrevia(body) {
@@ -305,6 +330,26 @@ export async function vistaPrevia(body) {
     avisos: [...(aviso ? [aviso] : []), ...(await avisosDeProceso(prisma, plan, body)), ...(esManga(plan.destino) ? [] : await avisosDeMezclaMover(prisma, plan))],
     // Pasto (opcional): { salida?: 'Bajo en P1', entrada?: 'Alto en P2' } o null.
     pasto: textoPastoMovimiento(await pastoDelMovimiento(prisma, plan, body)) ?? null,
+    // De qué partidas salen (fase 2); null si el lote tiene una sola.
+    partidas: await partidasDelMovimiento(plan, body),
+  };
+}
+
+// Qué partidas salen en un movimiento (para la vista previa): las del lote, lo
+// que sale (a mano con body.partidas, o proporcional) y el texto. null si el
+// lote tiene una sola partida (no hay nada que elegir) o en un cambio de
+// categoría (no sale nada del potrero).
+async function partidasDelMovimiento(plan, body) {
+  if (plan.modo === 'CATEGORIA') return null;
+  const linea = await lineaConPartidas(prisma, plan.fotoOrigen.version?.id, plan.lote.id);
+  const comp = linea?.composicion ?? [];
+  if (comp.length < 2) return null;
+  const { sale } = comoPedido(() => repartir(comp, plan.cabezas, body.partidas ?? null));
+  return {
+    delLote: partidasDeLinea(linea).partidas,
+    sale,
+    aMano: Boolean(body.partidas),
+    texto: textoSale(comp, sale),
   };
 }
 
@@ -416,6 +461,8 @@ export async function aplicar(
   plan.tipoNombre = tipo.nombre;
   await marcarOperacionDeLotes(tx, plan, eventoId);
   await guardarPastoMovimiento(tx, plan.pasto, plan.movimiento, usuarioId);
+  // El aparte (punta / medio / cola, fase 2): lo anotado, o lo que hereda una parte nueva.
+  await apartesDelMovimiento(tx, plan, body.aparte, usuarioId);
   return plan;
 }
 
@@ -1161,6 +1208,8 @@ export async function deshacer(tx, m, usuarioId, eventoId = null, paso = null) {
 
   // El pasto que se anotó con el movimiento queda anulado.
   await anularPastoDeMovimientos(tx, [m.id], usuarioId);
+  // Y los apartes (fase 2).
+  await anularApartesDeMovimientos(tx, [m.id], usuarioId);
 
   const tipo = await tipoDeModo(tx, 'REVERSION');
   return tx.movimiento.create({
@@ -1390,7 +1439,17 @@ export async function historialLote(id, { puede = () => true } = {}) {
       fechaEntrada: fechaISO(lote.fechaEntrada),
       pesoEntradaKg: lote.pesoEntradaKg == null ? null : Number(lote.pesoEntradaKg),
     },
-    actual: linea ? { cabezas: linea.cabezas, pesoPromedioKg: linea.pesoPromedioKg, fecha: fechaISO(foto.version.fecha) } : null,
+    actual: linea
+      ? {
+          cabezas: linea.cabezas,
+          pesoPromedioKg: linea.pesoPromedioKg,
+          fecha: fechaISO(foto.version.fecha),
+          // De qué partidas son y el aparte vigente (fase 2).
+          ...conAparte(partidasDeLinea((await lineaConPartidas(prisma, foto.version.id, lote.id)) ?? {}), (await apartesVigentes(prisma, [lote.id])).get(lote.id)),
+        }
+      : null,
+    // El historial de apartes (punta / medio / cola), del más nuevo al más viejo.
+    apartes: await historialApartes(prisma, lote.id),
     familia: await familiaDe(lote, puede),
     movimientos,
     // Lo que se le hizo (pesadas, vacunas...), del más nuevo al más viejo.

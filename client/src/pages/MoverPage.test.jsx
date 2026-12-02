@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../api/pecuaria', () => api);
 
-const { default: MoverPage } = await import('./MoverPage.jsx');
+const { default: MoverPage, repartoListo } = await import('./MoverPage.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -219,5 +219,17 @@ describe('mover: la Manga', () => {
     await act(async () => {});
     expect(contenedor.querySelector('[role="group"][aria-label="Pasto en Manga al salir"]')).toBeNull();
     expect(contenedor.querySelector('[role="group"][aria-label="Pasto en 2 al entrar"]')).not.toBeNull();
+  });
+});
+
+describe('mover: el reparto de partidas a mano', () => {
+  it('sirve solo si suma lo que sale', () => {
+    expect(repartoListo(null, 10)).toBeNull();
+    expect(repartoListo({ 1: '4', 2: '6' }, 10)).toEqual([
+      { partidaId: 1, cabezas: 4 },
+      { partidaId: 2, cabezas: 6 },
+    ]);
+    expect(repartoListo({ 1: '4', 2: '5' }, 10)).toBeNull();
+    expect(repartoListo({ 1: '10', 2: '' }, 10)).toEqual([{ partidaId: 1, cabezas: 10 }]);
   });
 });

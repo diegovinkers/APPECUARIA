@@ -7,6 +7,7 @@ import {
   editarUso,
   getCategorias,
   getCausas,
+  getOpcionesCategoria,
   getParametros,
   getTiposMovimiento,
   getUsosSuelo,
@@ -61,6 +62,8 @@ export default function ConfiguracionPecuariaPage() {
   const [categorias, setCategorias] = useState([]);
   const [tipos, setTipos] = useState([]);
   const [causas, setCausas] = useState([]);
+  // Grupo de manejo y línea de DICOSE de cada categoría (fase 2 de partidas).
+  const [opciones, setOpciones] = useState({ grupos: [], lineasDicose: [] });
   const [errors, setErrors] = useState([]);
   const [aviso, setAviso] = useState(null);
 
@@ -76,6 +79,10 @@ export default function ConfiguracionPecuariaPage() {
     setCategorias(c.data);
     setTipos(t.data);
     setCausas(ca.data);
+    // Si el servidor todavía no las tiene, las categorías se ven igual.
+    getOpcionesCategoria()
+      .then(({ data }) => setOpciones(data))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -244,11 +251,11 @@ export default function ConfiguracionPecuariaPage() {
         <h2 className="mb-1 text-lg font-semibold">Categorías</h2>
         <p className="mb-3 text-sm text-suelo-600">
           Los alias son las otras formas en que la planilla escribe la categoría (por ejemplo "Ternero" para "Terneros"). El sexo se deduce del nombre
-          (CIGAM no lo tiene); corregilo si hace falta.
+          (CIGAM no lo tiene); corregilo si hace falta. El grupo de manejo decide los avisos de mezcla; la línea de DICOSE, dónde cuenta en la declaración.
         </p>
         <ul className="divide-y divide-suelo-200 rounded-lg border border-suelo-200">
           {categorias.map((c) => (
-            <Categoria key={c.id} categoria={c} guardar={guardar} />
+            <Categoria key={c.id} categoria={c} guardar={guardar} opciones={opciones} />
           ))}
         </ul>
         <NuevoItem etiqueta="categoría" onCrear={(datos) => guardar(() => crearCategoria(datos), `Categoría "${datos.nombre}" agregada.`)} />
@@ -273,7 +280,7 @@ export function textoPesoPrecio(c) {
   return partes.length ? partes.join(' · ') : 'Sin peso promedio ni precio';
 }
 
-function Categoria({ categoria: c, guardar }) {
+function Categoria({ categoria: c, guardar, opciones = { grupos: [], lineasDicose: [] } }) {
   const [editando, setEditando] = useState(false);
   const [nombre, setNombre] = useState(c.nombre);
   const [alias, setAlias] = useState('');
@@ -357,6 +364,36 @@ function Categoria({ categoria: c, guardar }) {
         <p className="text-xs text-suelo-600" data-testid="peso-precio">
           {textoPesoPrecio(c)}
         </p>
+        {opciones.grupos.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-2">
+            <select
+              value={c.grupoManejo ?? ''}
+              aria-label={`Grupo de manejo de ${c.nombre}`}
+              onChange={(e) => guardar(() => editarCategoria(c.id, { grupoManejo: e.target.value || null }), `${c.nombre}: grupo de manejo cambiado.`)}
+              className={selectClass}
+            >
+              <option value="">Sin grupo de manejo</option>
+              {opciones.grupos.map((g) => (
+                <option key={g.clave} value={g.clave}>
+                  {g.nombre}
+                </option>
+              ))}
+            </select>
+            <select
+              value={c.lineaDicose ?? ''}
+              aria-label={`Línea de DICOSE de ${c.nombre}`}
+              onChange={(e) => guardar(() => editarCategoria(c.id, { lineaDicose: e.target.value || null }), `${c.nombre}: línea de DICOSE cambiada.`)}
+              className={selectClass}
+            >
+              <option value="">Sin línea de DICOSE</option>
+              {opciones.lineasDicose.map((l) => (
+                <option key={l.clave} value={l.clave}>
+                  DICOSE: {l.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
       <div className="flex items-center gap-3">
         <select

@@ -21,6 +21,10 @@ import * as pasto from './pasto.service.js';
 import * as lluvia from './lluvia.service.js';
 import { libroFichaPotrero, nombreArchivo } from './excel.js';
 import { hoyISO } from './importaciones.service.js';
+import { completarPartida } from './partidas.completar.js';
+import { OPCIONES_GRUPO } from './mezcla.js';
+import { LINEAS_DICOSE } from './dicose.js';
+import { anotarAparte, anularAparte } from './apartes.js';
 
 // Las claves que vinieron en el body: son las que se comparan para auditar.
 const clavesEnviadas = (body) => Object.keys(body).filter((k) => body[k] !== undefined);
@@ -363,6 +367,31 @@ export async function patchLote(req, res) {
   const detalle = cambios(antes, despues, clavesEnviadas(req.body));
   if (detalle) await registrar(req, { accion: ACCION.LOTE_EDITADO, entidad: 'lote', entidadId: lote.id, detalle });
   res.json({ id: lote.id, potreroId: lote.potreroId, categoriaId: lote.categoriaId, activo: lote.activo, ...despues });
+}
+
+// El aparte suelto de un lote (fase 2).
+export async function postAparte(req, res) {
+  const { aparte, auditoria } = await anotarAparte(req.params.id, req.body, req.user.id);
+  await registrar(req, { accion: ACCION.APARTE_ANOTADO, entidad: 'aparte', entidadId: aparte.id, detalle: auditoria });
+  res.status(201).json(aparte);
+}
+
+export async function postAnularAparte(req, res) {
+  const { auditoria } = await anularAparte(req.params.id, req.user.id);
+  await registrar(req, { accion: ACCION.APARTE_ANULADO, entidad: 'aparte', entidadId: Number(req.params.id), detalle: auditoria });
+  res.json({ ok: true });
+}
+
+// Para los selectores de Configuración → Categorías (fase 2).
+export function getOpcionesCategoria(req, res) {
+  res.json({ grupos: OPCIONES_GRUPO.map(([clave, nombre]) => ({ clave, nombre })), lineasDicose: LINEAS_DICOSE.map(([clave, nombre]) => ({ clave, nombre })) });
+}
+
+// Completar el origen, la zafra o el nacimiento de una partida (fase 2).
+export async function patchPartida(req, res) {
+  const { partida, auditoria } = await completarPartida(req.params.id, req.params.partidaId, req.body, req.user);
+  await registrar(req, { accion: ACCION.PARTIDA_COMPLETADA, entidad: 'partida', entidadId: partida.id, detalle: auditoria });
+  res.json(partida);
 }
 
 export async function postVistaPreviaMovimiento(req, res) {

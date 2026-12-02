@@ -21,6 +21,8 @@ import { aItems, avisoManga, cabezasDeLaOperacion, datosOperacion, incluir } fro
 import { enOperacion } from './operaciones.service.js';
 import { nombreEntrada } from './operaciones.js';
 import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
+import { avisoNacidosConComprados, avisosDeMezcla } from './mezcla.js';
+import { lineaConPartidas } from './partidas.vista.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const potreroSelect = { id: true, nombre: true, campoId: true, tipo: true, hectareas: true, hectareasAConfirmar: true, areaUtilizable: true };
@@ -262,8 +264,29 @@ export async function vistaPrevia(body) {
     lineas: sinMarcas(final),
     // Una venta con precio: lo que vale (null si no hay precio).
     valorVentaUsd: plan.tipo.efecto === 'SALE' ? valorVenta(plan.pasos[0]) : null,
-    avisos: aviso ? [aviso] : [],
+    avisos: [...(aviso ? [aviso] : []), ...(await avisosDeEntrada(plan))],
   };
+}
+
+// Una entrada (fase 2): el mismo control de mezcla que mover, en el potrero
+// como queda, y si en un lote se juntan nacidos acá con comprados.
+async function avisosDeEntrada(plan) {
+  if (plan.tipo.efecto !== 'ENTRA' || esManga(plan.potrero)) return [];
+  const final = plan.pasos.at(-1).lineas.filter((l) => l.cabezas > 0);
+  const cats = await prisma.categoria.findMany({ where: { id: { in: [...new Set(final.map((l) => l.categoriaId))] } }, select: { id: true, nombre: true, sexo: true, grupoManejo: true } });
+  const porId = new Map(cats.map((c) => [c.id, c]));
+  const avisos = avisosDeMezcla(
+    final.map((l) => ({ nombre: l.lote, categoria: l.categoria, sexo: porId.get(l.categoriaId)?.sexo, grupo: porId.get(l.categoriaId)?.grupoManejo ?? null })),
+    { potrero: plan.potrero.nombre },
+  );
+  const origen = plan.tipo.clave === 'NACIMIENTO' ? 'NACIDO' : plan.tipo.clave === 'COMPRA' ? 'COMPRADO' : null;
+  for (const paso of plan.pasos) {
+    if (!origen || paso.lote.id == null) continue;
+    const linea = await lineaConPartidas(prisma, plan.foto.version?.id, paso.lote.id);
+    const aviso = avisoNacidosConComprados([{ cabezas: paso.cabezas, partida: { origen } }], linea?.composicion, paso.lote.nombre);
+    if (aviso && !avisos.includes(aviso)) avisos.push(aviso);
+  }
+  return avisos;
 }
 
 const textoCausa = (c) => (c ? `${c.codigo} ${c.nombre}` : undefined);

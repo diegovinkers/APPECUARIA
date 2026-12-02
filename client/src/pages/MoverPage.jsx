@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { getCategorias, getPotrero, getPotreros, registrarMovimiento, vistaPreviaMovimiento } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
+import { ElegirTamano } from '../components/PartidasLote';
 import { UsoBadge, cabezasPorCategoria, formatNumero } from '../components/pecuaria';
 import { PastoSelector } from '../components/PastoSelector';
 import { EsqueletoFicha } from '../components/Esqueleto';
@@ -58,6 +59,12 @@ export default function MoverPage() {
   const [pastoOrigen, setPastoOrigen] = useState('');
   const [pastoDestino, setPastoDestino] = useState('');
   const [previa, setPrevia] = useState(null);
+  // Partidas (fase 2): de cuáles salen, a mano ({ partidaId: '10' }) o null (proporcional).
+  const [reparto, setReparto] = useState(null);
+  const [delLote, setDelLote] = useState(null);
+  // El aparte (fase 2, paso 5): punta / medio / cola de lo que sale y de lo que queda.
+  const [aparteSale, setAparteSale] = useState('');
+  const [aparteQueda, setAparteQueda] = useState('');
   const [problema, setProblema] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -86,6 +93,7 @@ export default function MoverPage() {
 
   const lote = origen?.stock?.lineas.find((l) => l.loteId === loteId);
   const n = Number.parseInt(cabezas, 10) || 0;
+  const partidasAMano = repartoListo(reparto, n);
   const todos = lote && n === lote.cabezas;
 
   // Al elegir el destino, se cargan sus lotes y se propone el modo más común.
@@ -162,14 +170,30 @@ export default function MoverPage() {
       ...(destete && { destete: true, ...(madresId && { loteMadresId: Number(madresId) }) }),
       ...(pideOrigen && pastoOrigen && { pastoOrigen }),
       ...(pideDestino && pastoDestino && { pastoDestino }),
+      ...(partidasAMano && { partidas: partidasAMano }),
     };
+    const aparte = {
+      ...(aparteSale && modo !== 'SUMAR' && modo !== 'CATEGORIA' && { sale: aparteSale }),
+      ...(aparteQueda && !todos && modo !== 'CATEGORIA' && { queda: aparteQueda }),
+    };
+    if (Object.keys(aparte).length) base.aparte = aparte;
     if (destete && !madresId) return null;
     if (modo === 'MISMO') return { ...base, modo: 'NUEVO', mismoLote: true };
     if (modo === 'SUMAR') return loteDestinoId ? { ...base, loteDestinoId: Number(loteDestinoId) } : null;
     if (modo === 'NUEVO') return nuevaCategoriaId ? { ...base, nuevoLote: { nombre: nuevoNombre, categoriaId: Number(nuevaCategoriaId) } } : null;
     if (modo === 'CATEGORIA') return categoriaEntero ? { ...base, categoriaId: Number(categoriaEntero) } : null;
     return { ...base, ...(categoriaEntero && { categoriaId: Number(categoriaEntero) }) };
-  }, [lote, destinoId, modo, n, fecha, loteId, peso, nota, loteDestinoId, nuevoNombre, nuevaCategoriaId, categoriaEntero, destete, madresId, pideOrigen, pideDestino, pastoOrigen, pastoDestino, porManga, operacionId]);
+  }, [lote, destinoId, modo, n, fecha, loteId, peso, nota, loteDestinoId, nuevoNombre, nuevaCategoriaId, categoriaEntero, destete, madresId, pideOrigen, pideDestino, pastoOrigen, pastoDestino, porManga, operacionId, partidasAMano, aparteSale, aparteQueda, todos]);
+
+  // Si cambia el lote o cuántas salen, el reparto a mano se vuelve a elegir.
+  useEffect(() => {
+    setReparto(null);
+    setDelLote(null);
+  }, [loteId, n]);
+  useEffect(() => {
+    if (previa?.partidas) setDelLote(previa.partidas.delLote);
+    else if (previa) setDelLote(null);
+  }, [previa]);
 
   // Vista previa: se pide de nuevo cada vez que cambia el formulario.
   useEffect(() => {
@@ -471,6 +495,24 @@ export default function MoverPage() {
         </label>
       </section>
 
+      {!porManga && modo && modo !== 'CATEGORIA' && (
+        <section className="mt-4 space-y-2" aria-label="Aparte">
+          <p className="text-sm font-medium text-suelo-700">¿Es un aparte? (opcional)</p>
+          {modo !== 'SUMAR' && (
+            <div className="space-y-1">
+              <p className="text-xs text-suelo-600">Los que salen</p>
+              <ElegirTamano valor={aparteSale} onCambiar={setAparteSale} etiqueta="Aparte de los que salen" />
+            </div>
+          )}
+          {!todos && (
+            <div className="space-y-1">
+              <p className="text-xs text-suelo-600">Los que quedan</p>
+              <ElegirTamano valor={aparteQueda} onCambiar={setAparteQueda} etiqueta="Aparte de los que quedan" />
+            </div>
+          )}
+        </section>
+      )}
+
       {problema && <p className="mt-4 rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-900">{problema}</p>}
       {previa?.avisos?.map((a) => (
         <div key={a} className="mt-3">
@@ -482,12 +524,75 @@ export default function MoverPage() {
           Pasto: {[previa.pasto.salida && `${previa.pasto.salida} al salir`, previa.pasto.entrada && `${previa.pasto.entrada} al entrar`].filter(Boolean).join(' · ')}
         </p>
       )}
+      {delLote && (
+        <PartidasQueSalen
+          texto={previa?.partidas?.texto}
+          delLote={delLote}
+          n={n}
+          reparto={reparto}
+          onCambiar={setReparto}
+        />
+      )}
       {previa && <Impacto previa={previa} />}
 
-      <button type="button" disabled={!previa || ocupado} onClick={confirmar} className={`${buttonClass} mt-6`}>
+      <button type="button" disabled={!previa || ocupado || (reparto && !partidasAMano)} onClick={confirmar} className={`${buttonClass} mt-6`}>
         {ocupado ? 'Registrando…' : porManga ? 'Llevar a la Manga' : destete ? 'Confirmar destete' : 'Confirmar movimiento'}
       </button>
     </main>
+  );
+}
+
+// El reparto a mano, listo para mandar si suma lo que sale: [{ partidaId, cabezas }].
+export function repartoListo(reparto, n) {
+  if (!reparto) return null;
+  const lista = Object.entries(reparto)
+    .map(([partidaId, v]) => ({ partidaId: Number(partidaId), cabezas: Number.parseInt(v, 10) || 0 }))
+    .filter((p) => p.cabezas > 0);
+  const suma = lista.reduce((t, p) => t + p.cabezas, 0);
+  return lista.length && suma === n ? lista : null;
+}
+
+// De qué partidas salen (fase 2): solo si el lote tiene varias. Lo propuesto es
+// proporcional (con "≈"); "Elegir de cuáles" deja ponerlo a mano.
+function PartidasQueSalen({ texto, delLote, n, reparto, onCambiar }) {
+  const suma = reparto ? Object.values(reparto).reduce((t, v) => t + (Number.parseInt(v, 10) || 0), 0) : 0;
+  return (
+    <section className="mt-3 rounded-md border border-suelo-200 p-3 text-sm" data-testid="partidas-salen">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-suelo-700">{texto ?? 'De qué partidas salen'}</p>
+        <button type="button" onClick={() => onCambiar(reparto ? null : {})} className="text-campo-700 hover:underline">
+          {reparto ? 'Repartir solo' : 'Elegir de cuáles'}
+        </button>
+      </div>
+      {reparto && (
+        <div className="mt-2 space-y-2">
+          {delLote.map((p) => (
+            <label key={p.id} className="flex items-center justify-between gap-3">
+              <span>
+                {p.texto}
+                <span className="block text-xs text-suelo-500">
+                  hay {p.estimado ? '≈' : ''}
+                  {formatNumero(p.cabezas)}
+                </span>
+              </span>
+              <input
+                type="number"
+                min="0"
+                max={p.cabezas}
+                inputMode="numeric"
+                value={reparto[p.id] ?? ''}
+                onChange={(e) => onCambiar({ ...reparto, [p.id]: e.target.value })}
+                aria-label={`Cuántas salen de: ${p.texto}`}
+                className={`${inputClass} w-24 text-right`}
+              />
+            </label>
+          ))}
+          <p className={suma === n ? 'text-campo-700' : 'text-amber-800'}>
+            Suman {formatNumero(suma)} de {formatNumero(n)}
+          </p>
+        </div>
+      )}
+    </section>
   );
 }
 

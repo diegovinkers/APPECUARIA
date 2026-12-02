@@ -465,8 +465,15 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
         )}
       </td>
       <td className={`${celda} ${fondo} ${SOLO_COMPU} min-w-[10rem]`}>
-        <div className="max-w-[16rem] truncate" title={vacio ? undefined : cabezasPorCategoria(p.stock.lotes)}>
+        <div className="max-w-[16rem] truncate" title={vacio ? undefined : [cabezasPorCategoria(p.stock.lotes), p.stock.partidasTexto].filter(Boolean).join(' · ')}>
           {vacio ? <span className="text-suelo-400">vacío</span> : cabezasPorCategoria(p.stock.lotes)}
+          {/* De qué partidas son ("30 del 26 y 10 del 27"); nada si no se sabe. */}
+          {!vacio && p.stock.partidasTexto && (
+            <span className="text-xs text-suelo-500" data-testid="partidas-potrero">
+              {' · '}
+              {p.stock.partidasTexto}
+            </span>
+          )}
         </div>
       </td>
       <td className={`${celda} ${fondo} ${SOLO_COMPU} whitespace-nowrap`} data-testid="celda-pasto">

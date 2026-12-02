@@ -11,6 +11,8 @@ import { llevaPasto } from './pasto.js';
 import { esManga } from './manga.js';
 import { eventosEnLaManga } from './manga.historial.js';
 import { lecturasLluviaDePotrero, resumenLluvia } from './lluvia.service.js';
+import { COMPOSICION_SELECT, conAparte, partidasDeLinea } from './partidas.vista.js';
+import { apartesVigentes } from './apartes.js';
 
 export const fechaUY = (iso) => iso.split('-').reverse().join('/');
 
@@ -59,6 +61,8 @@ const toLinea = (l) => {
     fechaEntrada: fechaISO(l.lote.fechaEntrada),
     pesoEntradaKg: l.lote.pesoEntradaKg == null ? null : Number(l.lote.pesoEntradaKg),
   };
+  // De qué partidas son (solo si se leyó la composición).
+  if (l.composicion) Object.assign(linea, partidasDeLinea(l));
   // Sin peso propio: el de su categoría, si tiene (se muestra con "≈").
   const pesoEstimadoKg = linea.pesoPromedioKg == null && l.categoria.pesoPromedioKg != null ? Number(l.categoria.pesoPromedioKg) : null;
   return { ...linea, pesoEstimadoKg, kilos: kilosLinea({ ...linea, pesoPromedioKg: linea.pesoPromedioKg ?? pesoEstimadoKg }) };
@@ -95,7 +99,8 @@ async function buscarPotrero(id) {
             origen: true,
             nota: true,
             usuario: { select: { nombre: true } },
-            lineas: { select: lineaSelect },
+            // Con las partidas de cada lote (fase 2).
+            lineas: { select: { ...lineaSelect, ...COMPOSICION_SELECT } },
           },
         },
       },
@@ -195,7 +200,9 @@ export async function detallePotrero(id) {
     const lineas = ordenarLineas(version.lineas).map(toLinea);
     // Desde cuándo está cada lote en este potrero y cuántos días lleva (ficha, 01/12).
     const llegadas = await llegadasDeLotes(p.id, lineas.map((l) => l.loteId));
+    const apartes = await apartesVigentes(prisma, lineas.map((l) => l.loteId));
     for (const l of lineas) {
+      Object.assign(l, conAparte({ partidas: l.partidas ?? [] }, apartes.get(l.loteId)));
       l.desde = llegadas.get(l.loteId) ?? null;
       l.dias = l.desde ? diasEntre(l.desde, hoyISO()) : null;
     }

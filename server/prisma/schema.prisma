@@ -80,6 +80,8 @@ model Usuario {
   conversacionesAsistente AsistenteConversacion[]
   consultasAsistente      AsistenteConsulta[]
   propuestasAsistente     AsistentePropuesta[]
+  apartes                 Aparte[]                @relation("AparteUsuario")
+  apartesAnulados         Aparte[]                @relation("AparteAnulado")
 
   @@map("usuario")
 }
@@ -419,21 +421,25 @@ model UsoSueloAlias {
 
 /// Catálogo editable de categorías de animales. En CIGAM: TEA4CATANIMAIS.
 model Categoria {
-  id               Int       @id @default(autoincrement())
-  nombre           String    @unique @db.VarChar(60)
-  especie          Especie   @default(VACUNO)
+  id               Int          @id @default(autoincrement())
+  nombre           String       @unique @db.VarChar(60)
+  especie          Especie      @default(VACUNO)
   /// En CIGAM está vacío: al crearla se deduce del nombre, y se puede editar.
   sexo             Sexo?
   /// Peso típico de un animal de la categoría: se usa para los kilos (y las
   /// UG) de los lotes que no tienen su peso cargado. Opcional.
-  pesoPromedioKg   Decimal?  @map("peso_promedio_kg") @db.Decimal(8, 2)
+  pesoPromedioKg   Decimal?     @map("peso_promedio_kg") @db.Decimal(8, 2)
   /// Precio en dólares, por kilo o por cabeza (precioPor): para el valor del
   /// ganado. Opcional.
-  precioUsd        Decimal?  @map("precio_usd") @db.Decimal(12, 2)
-  precioPor        PrecioPor @default(KG) @map("precio_por")
-  idCategoriaCigam String?   @unique @map("id_categoria_cigam") @db.VarChar(30)
-  activo           Boolean   @default(true)
-  orden            Int       @default(0)
+  precioUsd        Decimal?     @map("precio_usd") @db.Decimal(12, 2)
+  precioPor        PrecioPor    @default(KG) @map("precio_por")
+  idCategoriaCigam String?      @unique @map("id_categoria_cigam") @db.VarChar(30)
+  activo           Boolean      @default(true)
+  orden            Int          @default(0)
+  /// Grupo de manejo, para los avisos de mezcla (mezcla.js). null = no avisa.
+  grupoManejo      GrupoManejo? @map("grupo_manejo")
+  /// Línea de la declaración de DICOSE (dicose.js). null = sin línea.
+  lineaDicose      String?      @map("linea_dicose") @db.VarChar(30)
 
   alias          CategoriaAlias[]
   lineasStock    VersionStockLinea[]
@@ -446,6 +452,16 @@ model Categoria {
 }
 
 /// Igual que UsoSueloAlias, para las categorías.
+/// Grupos de manejo (decisión de Diego, 02/12): qué no se suele mezclar.
+enum GrupoManejo {
+  VIENTRES
+  ENGORDE_HEMBRAS
+  RECRIA
+  DESTETADOS
+  ENGORDE_MACHOS
+  TOROS
+}
+
 model CategoriaAlias {
   id          Int    @id @default(autoincrement())
   categoriaId Int    @map("categoria_id")
@@ -585,6 +601,7 @@ model Lote {
   zafra              Zafra               @relation(fields: [zafraId], references: [id], onDelete: Restrict)
   cambiosStock       CambioStock[]
   partidaInicial     Partida?            @relation("PartidaLoteInicial")
+  apartes            Aparte[]
 
   @@unique([campoId, nombre])
   @@unique([zafraId, numero])
@@ -661,6 +678,8 @@ enum FuenteNacimiento {
   SNIG
   ESTIMACION_COMPRA
   SIN_DATO
+  /// Lo anotó alguien al completar la partida (fase 2, la carga firme).
+  ANOTADO
 }
 
 /// De qué partidas es cada línea de una foto. La suma da las cabezas de la
@@ -863,6 +882,7 @@ model Movimiento {
   corrigeA       Movimiento?       @relation("MovimientoCorrige", fields: [corrigeAId], references: [id], onDelete: Restrict)
   correcciones   Movimiento[]      @relation("MovimientoCorrige")
   partida        Partida?
+  apartes        Aparte[]
 
   @@index([campoId, fecha])
   @@index([eventoId])
@@ -1525,4 +1545,40 @@ model AsistentePropuesta {
   @@index([conversacionId])
   @@index([consultaId])
   @@map("asistente_propuesta")
+}
+
+/// Tamaño al apartar (decisión de Diego, 02/12, G15): punta / medio / cola.
+enum TamanoAparte {
+  PUNTA
+  MEDIO
+  COLA
+}
+
+/// El aparte de un lote (plan 2026-12-02-partidas-fase2, paso 5): cómo se
+/// apartó por tamaño. Con historial: nada se borra; el vigente es el último
+/// sin anular. Una parte que se separa hereda el del lote del que salió.
+model Aparte {
+  id           Int          @id @default(autoincrement())
+  loteId       Int          @map("lote_id")
+  tamano       TamanoAparte
+  fecha        DateTime     @db.Date
+  /// El movimiento donde se hizo (al separar o sacar de la Manga). null si se anotó suelto.
+  movimientoId Int?         @map("movimiento_id")
+  /// Si se heredó del lote del que salió la parte: ese aparte.
+  heredadoDeId Int?         @map("heredado_de_id")
+  usuarioId    Int?         @map("usuario_id")
+  creadoEn     DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  anuladoEn    DateTime?    @map("anulado_en") @db.Timestamptz(3)
+  anuladoPorId Int?         @map("anulado_por_id")
+
+  lote       Lote        @relation(fields: [loteId], references: [id], onDelete: Restrict)
+  movimiento Movimiento? @relation(fields: [movimientoId], references: [id], onDelete: Restrict)
+  heredadoDe Aparte?     @relation("AparteHeredado", fields: [heredadoDeId], references: [id], onDelete: Restrict)
+  herederos  Aparte[]    @relation("AparteHeredado")
+  usuario    Usuario?    @relation("AparteUsuario", fields: [usuarioId], references: [id], onDelete: Restrict)
+  anuladoPor Usuario?    @relation("AparteAnulado", fields: [anuladoPorId], references: [id], onDelete: Restrict)
+
+  @@index([loteId, fecha])
+  @@index([movimientoId])
+  @@map("aparte")
 }

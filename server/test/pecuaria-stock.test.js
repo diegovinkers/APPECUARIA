@@ -55,7 +55,21 @@ describe('detalle del potrero', () => {
     // Los lotes de cada potrero, para mostrarlos y filtrar por categoría.
     expect(lista.find((p) => p.nombre === '10.3').stock.lotes).toEqual([
       // operacionId: la operación si el lote está en la Manga (operaciones, fase 3).
-      { loteId: expect.any(Number), lote: 'Lote A', categoriaId: expect.any(Number), categoria: 'Terneros', sexo: 'MACHO', cabezas: 350, pesoPromedioKg: 250, operacionId: null },
+      // partidas / aparte: de dónde son y el aparte vigente (partidas, fase 2).
+      {
+        loteId: expect.any(Number),
+        lote: 'Lote A',
+        categoriaId: expect.any(Number),
+        categoria: 'Terneros',
+        sexo: 'MACHO',
+        cabezas: 350,
+        pesoPromedioKg: 250,
+        operacionId: null,
+        partidas: expect.any(Array),
+        partidasTexto: null,
+        aparte: null,
+        aparteTexto: null,
+      },
     ]);
   });
 

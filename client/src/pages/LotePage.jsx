@@ -7,6 +7,8 @@ import { formatFecha, formatNumero, EnProceso } from '../components/pecuaria';
 import { EventoItem, MovimientoItem } from '../components/movimientos';
 import usePuede from '../hooks/usePuede';
 import { EsqueletoFicha } from '../components/Esqueleto';
+import { AparteLote, DeDondeSon } from '../components/PartidasLote';
+import { useAuth } from '../context/AuthContext';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -142,6 +144,7 @@ function CambiarNombre({ nombre, automatico, onGuardar, onCancelar }) {
 export default function LotePage() {
   const { id } = useParams();
   const puedo = usePuede();
+  const { user } = useAuth();
   const location = useLocation();
   const [datos, setDatos] = useState(null);
   const [errors, setErrors] = useState([]);
@@ -199,7 +202,12 @@ export default function LotePage() {
       </main>
     );
   }
-  const { lote, actual, familia, movimientos, eventos = [], procesos = [] } = datos;
+  const { lote, actual, familia, movimientos, eventos = [], procesos = [], apartes = [] } = datos;
+  const listo = async (texto) => {
+    setErrors([]);
+    setAviso(texto);
+    await cargar();
+  };
   // La entrada al corral se ve en un corral, o si ya tiene datos (un lote que salió del feedlot).
   const conEntrada = lote.potrero.tipo === 'CORRAL' || lote.fechaEntrada || lote.pesoEntradaKg != null;
   return (
@@ -252,6 +260,11 @@ export default function LotePage() {
             {actual.pesoPromedioKg ? ` · ${formatNumero(actual.pesoPromedioKg)} kg promedio` : ''}
             <span className="ml-2 text-xs text-suelo-500">al {formatFecha(actual.fecha)}</span>
           </p>
+          {(actual.partidasTexto || actual.aparteTexto) && (
+            <p className="w-full text-sm text-suelo-600" data-testid="partidas-lote">
+              {[actual.aparteTexto, actual.partidasTexto].filter(Boolean).join(' · ')}
+            </p>
+          )}
         </div>
       ) : (
         <p className="mt-4 text-suelo-600">Hoy no tiene animales.</p>
@@ -261,6 +274,8 @@ export default function LotePage() {
         <ErrorList errors={errors} />
         <Notice tone="ok">{aviso}</Notice>
       </div>
+      <DeDondeSon loteId={lote.id} partidas={actual?.partidas} puedeEditar={puedo('pecuaria:EDITAR')} esSuperadmin={Boolean(user?.esSuperadmin)} onListo={listo} />
+      <AparteLote loteId={lote.id} aparteTexto={actual?.aparteTexto} apartes={apartes} activo={lote.activo} puedeAnotar={puedo('pecuaria:CREAR')} puedeAnular={puedo('pecuaria:ANULAR')} onListo={listo} />
       {conEntrada && <EntradaCorral key={`${lote.fechaEntrada}-${lote.pesoEntradaKg}`} lote={lote} puedeEditar={puedo('pecuaria:CREAR')} onGuardar={guardarEntrada} />}
 
       {familia && <Familia familia={familia} loteId={lote.id} />}

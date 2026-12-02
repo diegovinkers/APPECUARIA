@@ -762,6 +762,12 @@ function LoteFila({ linea: l, esCorral }) {
         </Link>
         {/* En el celular, la categoría va debajo (si el nombre no la dice ya). */}
         {!l.lote.includes(l.categoria) && <p className="text-xs text-suelo-600 md:hidden">{l.categoria}</p>}
+        {/* De qué partidas son ("30 del 26 y 10 del 27"); nada si no se sabe. */}
+        {(l.partidasTexto || l.aparteTexto) && (
+          <p className="text-xs text-suelo-600" data-testid="partidas-lote">
+            {[l.aparteTexto, l.partidasTexto].filter(Boolean).join(' · ')}
+          </p>
+        )}
         {esCorral && (
           <p className="text-xs text-suelo-600" data-testid="entrada-corral">
             {l.fechaEntrada ? `Entró el ${formatFecha(l.fechaEntrada)}` : 'Sin fecha de entrada'}

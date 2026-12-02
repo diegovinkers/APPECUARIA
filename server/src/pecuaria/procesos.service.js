@@ -37,7 +37,8 @@ import {
   vacasYTernerosPorPotrero,
 } from './procesos.calculos.js';
 import { sugerencias } from './procesos.sugerencias.js';
-import { avisosDeMezcla } from './mezcla.js';
+import { avisosDeMezcla, grupoDeManejo } from './mezcla.js';
+import { lineaDicosePorNombre } from './dicose.js';
 import { aplicar, revertirEventoEn } from './movimientos.service.js';
 import { esManga, mangaDe } from './manga.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, controlarDeshacer, deshacerPasos, pasosVigentes, siguientePaso } from './operaciones.service.js';
@@ -1280,7 +1281,9 @@ async function categoriaSinSexo(tx, nombre = CATEGORIA_SIN_SEXO, despuesDe = 'Te
   if (ya) return ya;
   const vecina = await tx.categoria.findFirst({ where: { nombre: despuesDe }, select: { orden: true } });
   const ultima = await tx.categoria.aggregate({ _max: { orden: true } });
-  return tx.categoria.create({ data: { nombre, sexo: null, orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 } });
+  return tx.categoria.create({
+    data: { nombre, sexo: null, grupoManejo: grupoDeManejo(nombre), lineaDicose: lineaDicosePorNombre(nombre), orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 },
+  });
 }
 const categoriaWagyu = async (tx) => {
   await categoriaSinSexo(tx);
@@ -1981,7 +1984,7 @@ export async function avisosDePotreros(db, potreroIds) {
     where: { activo: true, potreroId: { in: potreroIds } },
     include: {
       potrero: { select: { nombre: true } },
-      categoria: { select: { nombre: true, sexo: true } },
+      categoria: { select: { nombre: true, sexo: true, grupoManejo: true } },
       procesos: { where: { hasta: null, proceso: { estado: 'ABIERTO' } }, select: { rol: true, proceso: { select: { id: true, nombre: true } } } },
     },
   });
@@ -1991,7 +1994,7 @@ export async function avisosDePotreros(db, potreroIds) {
     const aca = lotes.filter((l) => l.potreroId === potreroId && cabezas.get(l.id) > 0);
     if (aca.length < 2) continue;
     const filas = aca.flatMap((l) => {
-      const base = { nombre: l.nombre, categoria: l.categoria.nombre, sexo: l.categoria.sexo };
+      const base = { nombre: l.nombre, categoria: l.categoria.nombre, sexo: l.categoria.sexo, grupo: l.categoria.grupoManejo };
       return l.procesos.length ? l.procesos.map((pl) => ({ ...base, rol: pl.rol, proceso: pl.proceso })) : [base];
     });
     avisos.push(...avisosDeMezcla(filas, { potrero: aca[0].potrero.nombre }));

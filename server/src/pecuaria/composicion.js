@@ -157,17 +157,39 @@ export function aplanar(lineas) {
   return reconstruir(diferencia([], lineas));
 }
 
-// "30 del 26 y 10 del 27", "existencia inicial": la etiqueta corta de una
-// composición. partidas: Map partidaId → { origen, zafra: { nombre } | null }.
-export function etiqueta(comp, partidas) {
+// La etiqueta corta de una composición, para ver en cada lote (fase 2):
+//   - por zafra de los animales: "30 del 26 y 10 del 27";
+//   - sin zafra: "sin dato" (lo que ya estaba), "comprados", "traídos";
+//   - "≈" delante del número que salió de un reparto proporcional;
+//   - un solo grupo, sin números ("del 26"); lo que ya estaba sin ningún dato
+//     no se muestra (null): es lo de todos los lotes cargados hasta hoy.
+// partidas: Map partidaId → { origen, zafra: { nombre } | null, loteInicialId? }.
+const SIN_ZAFRA = { COMPRADO: 'comprados', TRASLADO: 'traídos', NACIDO: 'nacidos' };
+const orden = (t) => (t.startsWith('del ') ? 0 : t === 'sin dato' ? 2 : 1);
+const conY = (textos) => (textos.length === 1 ? textos[0] : `${textos.slice(0, -1).join(', ')} y ${textos.at(-1)}`);
+
+// Agrupa una composición para mostrarla: [{ t: 'del 26', n, estimado, sinDato }],
+// primero las zafras, después lo comprado o traído y al final lo que no tiene dato.
+export function gruposDePartidas(comp, partidas) {
   const grupos = new Map();
   for (const c of normalizar(comp)) {
     const p = partidas.get(c.partidaId);
-    const texto = p?.zafra?.nombre ? `del ${p.zafra.nombre}` : p?.origen === 'EXISTENCIA_INICIAL' ? 'existencia inicial' : 'sin zafra';
-    grupos.set(texto, (grupos.get(texto) ?? 0) + c.cabezas);
+    const yaEstaban = p?.origen === 'EXISTENCIA_INICIAL';
+    const texto = p?.zafra?.nombre ? `del ${p.zafra.nombre}` : yaEstaban || !p ? 'sin dato' : SIN_ZAFRA[p.origen] ?? 'sin dato';
+    const g = grupos.get(texto) ?? { t: texto, n: 0, estimado: false, sinDato: texto === 'sin dato' };
+    g.n += c.cabezas;
+    g.estimado ||= Boolean(c.estimado);
+    grupos.set(texto, g);
   }
-  const partes = [...grupos.entries()].map(([t, n]) => ({ t, n }));
-  if (partes.length === 1) return partes[0].t;
-  const textos = partes.map((p) => `${p.n} ${p.t}`);
-  return textos.length === 2 ? textos.join(' y ') : `${textos.slice(0, -1).join(', ')} y ${textos.at(-1)}`;
+  return [...grupos.values()].sort((a, b) => orden(a.t) - orden(b.t) || a.t.localeCompare(b.t));
+}
+
+// "30 del 26 y 10 del 27" ("≈" en lo estimado).
+export const textoDeGrupos = (partes) => conY(partes.map((p) => `${p.estimado ? '≈' : ''}${p.n} ${p.t}`));
+
+export function etiqueta(comp, partidas) {
+  const partes = gruposDePartidas(comp, partidas);
+  if (!partes.length) return null;
+  if (partes.length === 1) return partes[0].sinDato ? null : partes[0].t;
+  return textoDeGrupos(partes);
 }

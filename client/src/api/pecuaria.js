@@ -156,3 +156,9 @@ export const registrarLluvia = (datos) => api.post('/pecuaria/lluvia', datos);
 export const getLluviaDelDia = (campoId, fecha) => api.get(`/pecuaria/campos/${campoId}/lluvia`, { params: { fecha } });
 export const anularLluvia = (id) => api.post(`/pecuaria/lluvia/${id}/anular`);
 export const anularCargaLluvia = (grupoId) => api.post(`/pecuaria/lluvia/grupo/${grupoId}/anular`);
+
+// Partidas, fase 2: completar una partida (carga firme), apartes y opciones de las categorías.
+export const completarPartida = (loteId, partidaId, datos) => api.patch(`/pecuaria/lotes/${loteId}/partidas/${partidaId}`, datos);
+export const anotarAparte = (loteId, datos) => api.post(`/pecuaria/lotes/${loteId}/apartes`, datos);
+export const anularAparte = (id) => api.post(`/pecuaria/apartes/${id}/anular`);
+export const getOpcionesCategoria = () => api.get('/pecuaria/categorias/opciones');

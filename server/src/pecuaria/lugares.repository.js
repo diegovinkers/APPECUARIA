@@ -7,6 +7,8 @@ import { parametrosCarga } from './stock.service.js';
 import { pastoYDescanso } from './pasto.service.js';
 import { llevaPasto } from './pasto.js';
 import { cabezasEnLaManga, crearManga, esManga, llevaManga } from './manga.js';
+import { COMPOSICION_SELECT, conAparte, partidasDeLinea } from './partidas.vista.js';
+import { apartesVigentes } from './apartes.js';
 
 const isPrismaError = (error, code) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
 
@@ -171,6 +173,8 @@ async function listarPotreros(where, { conManga = false } = {}) {
               pesoPromedioKg: true,
               lote: { select: { nombre: true, operacionId: true } },
               categoria: { select: { id: true, nombre: true, orden: true, sexo: true } },
+              // De qué partidas son (fase 2).
+              ...COMPOSICION_SELECT,
             },
           },
         },
@@ -181,6 +185,8 @@ async function listarPotreros(where, { conManga = false } = {}) {
   const kgPorUg = await parametrosCarga();
   // El último pasto y los días con ganado o de descanso (pasto.service.js).
   const pastos = await pastoYDescanso(rows.map((r) => r.id));
+  // El aparte vigente de cada lote (punta / medio / cola, fase 2).
+  const apartes = await apartesVigentes(prisma, rows.flatMap((r) => r.versionesStock[0]?.lineas.map((l) => l.loteId) ?? []));
   const lista = rows.map(({ usos, versionesStock, ...row }) => {
     const [uso] = usos;
     const [version] = versionesStock;
@@ -197,6 +203,7 @@ async function listarPotreros(where, { conManga = false } = {}) {
         pesoPromedioKg: l.pesoPromedioKg == null ? null : Number(l.pesoPromedioKg),
         // En la Manga, la operación del lote (null en los potreros comunes).
         operacionId: l.lote.operacionId,
+        ...conAparte(partidasDeLinea(l), apartes.get(l.loteId)),
         orden: l.categoria.orden,
       }))
       .sort((a, b) => a.orden - b.orden || a.lote.localeCompare(b.lote))
@@ -205,7 +212,15 @@ async function listarPotreros(where, { conManga = false } = {}) {
     return {
       ...potrero,
       usoActual: uso ? { ...uso.usoSuelo, desde: uso.desde.toISOString().slice(0, 10) } : null,
-      stock: version ? { fecha: version.fecha.toISOString().slice(0, 10), ...calcularPotrero({ ...potrero, lineas }, kgPorUg), lotes } : null,
+      stock: version
+        ? {
+            fecha: version.fecha.toISOString().slice(0, 10),
+            ...calcularPotrero({ ...potrero, lineas }, kgPorUg),
+            lotes,
+            // De qué partidas son los animales del potrero, todos los lotes juntos (fase 2).
+            partidasTexto: partidasDeLinea({ composicion: version.lineas.flatMap((l) => l.composicion ?? []) }).partidasTexto,
+          }
+        : null,
       llevaPasto: llevaPasto(row),
       // La Manga no lleva pasto ni cuenta descanso.
       ...(esManga(row) ? { pasto: null, descanso: null } : pastos.get(row.id)),

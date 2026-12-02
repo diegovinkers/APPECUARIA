@@ -251,6 +251,15 @@ Diagnóstico completo y el porqué de cada decisión: `docs/DIAGNOSTICO_LOTES_PA
 - **El mismo envío dos veces:** `server/src/envio.js` en mover, entradas y salidas, eventos y etapas de procesos. El front manda `uid` en esos cuatro.
 - **Corrección:** solo el superadmin (403 para los demás), con motivo obligatorio; en el front, "Editar stock" y "Corrección de stock" solo para el superadmin.
 
+### Cómo quedó la fase 2 (02/12/2026, en desarrollo, sin commitear)
+
+- **Ver las partidas:** cada lote trae `partidas` (texto, cabezas, ≈ si es estimado, `falta`) y `partidasTexto` ("30 del 26 y ≈10 sin dato"; nada si es una sola existencia inicial sin zafra). Se ve en la ficha del potrero, la tabla de Potreros (compu), el "+" y la ficha del lote ("De dónde son"). Mover con varias partidas: "Salen ≈2 comprados y ≈8 sin dato", con "Elegir de cuáles" (a mano, tiene que sumar lo que sale). `partidas.vista.js`.
+- **Carga firme:** `PATCH /lotes/:id/partidas/:partidaId` (EDITAR; `partidas.completar.js`): origen (solo lo que ya estaba: nacidos acá o comprados), zafra, nacimiento (desde/hasta; la zafra sale sola si cae en una), fecha de compra. Pisar un dato ya cargado: solo el superadmin, con motivo. Auditoría `PARTIDA_COMPLETADA`.
+- **Categorías:** `grupo_manejo` y `linea_dicose` (migración `categorias_grupo_y_dicose`, con los valores de arranque por nombre; `dicose.js`). Se eligen en Configuración → Categorías (`GET /categorias/opciones`). [S] La lista de líneas de DICOSE falta confirmarla contra el formulario.
+- **Avisos de mezcla:** usan el grupo de la categoría (si no tiene, el del nombre). Al sumar a un lote de otra categoría, "pasan a ser …"; nacidos con comprados en el mismo lote; en entradas, contra lo que queda en el potrero.
+- **Aparte (punta / medio / cola):** tabla `aparte` (migración `apartes`). Se anota al mover (lo que sale y lo que queda; no al sumar ni en un cambio de categoría) o suelto en la ficha del lote (`POST /lotes/:id/apartes`, CREAR; anular `POST /apartes/:id/anular`, ANULAR, solo los sueltos). Una parte nueva hereda el aparte del lote del que salió; revertir el movimiento anula sus apartes. Se ve como "punta del 26". Auditoría `APARTE_ANOTADO` / `APARTE_ANULADO`. [A] Pregunta 7: el nombre del grupo del medio.
+- **Quedó para después:** el aparte al sacar de la Manga (la API ya lo acepta) y el filtro por tamaño en Potreros.
+
 ## Anexo: potreros por campo (hoja 13.11.2026)
 
 Generado desde la planilla el 17/11/2026. Has "1" = relleno (ver trampa 3).

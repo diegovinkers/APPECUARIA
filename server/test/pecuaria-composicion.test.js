@@ -126,15 +126,27 @@ describe('etiqueta', () => {
     [2, { origen: 'COMPRADO', zafra: { nombre: '27' } }],
     [3, { origen: 'EXISTENCIA_INICIAL', zafra: null }],
     [4, { origen: 'NACIDO', zafra: { nombre: '26' } }],
+    [5, { origen: 'COMPRADO', zafra: null }],
+    [6, { origen: 'EXISTENCIA_INICIAL', zafra: { nombre: '25' } }],
   ]);
 
   it('una sola zafra: sin números', () => {
     expect(etiqueta([P(1, 30), P(4, 5)], partidas)).toBe('del 26');
-    expect(etiqueta([P(3, 30)], partidas)).toBe('existencia inicial');
+    expect(etiqueta([P(5, 30)], partidas)).toBe('comprados');
+    expect(etiqueta([P(6, 30)], partidas)).toBe('del 25');
   });
 
-  it('varias: "30 del 26 y 10 del 27"', () => {
+  it('lo que ya estaba, sin datos: no se muestra', () => {
+    expect(etiqueta([P(3, 30)], partidas)).toBeNull();
+    expect(etiqueta([], partidas)).toBeNull();
+  });
+
+  it('varias: "30 del 26 y 10 del 27", primero las zafras', () => {
     expect(etiqueta([P(1, 30), P(2, 10)], partidas)).toBe('30 del 26 y 10 del 27');
-    expect(etiqueta([P(1, 30), P(2, 10), P(3, 4)], partidas)).toBe('30 del 26, 10 del 27 y 4 existencia inicial');
+    expect(etiqueta([P(3, 4), P(1, 30), P(2, 10)], partidas)).toBe('30 del 26, 10 del 27 y 4 sin dato');
+  });
+
+  it('"≈" en lo estimado', () => {
+    expect(etiqueta([P(1, 24, true), P(5, 6)], partidas)).toBe('≈24 del 26 y 6 comprados');
   });
 });

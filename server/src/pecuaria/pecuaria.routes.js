@@ -12,6 +12,10 @@ import {
   getHistorialExcel,
   getImportacion,
   getLote,
+  patchPartida,
+  postAparte,
+  postAnularAparte,
+  getOpcionesCategoria,
   getMovimientos,
   getMovimientosTodas,
   getParametros,
@@ -107,6 +111,8 @@ import {
   entreCamposSchema,
   multipleSchema,
   loteSchema,
+  partidaSchema,
+  aparteSchema,
   movimientoSchema,
   parametroSchema,
   parametrosSchema,
@@ -181,6 +187,7 @@ router.post('/usos-suelo', configurar, validateBody(crearUsoSchema), usosSueloCo
 router.patch('/usos-suelo/:id', configurar, validateBody(editarUsoSchema), usosSueloController.update);
 
 router.get('/categorias', ver, categoriasController.list);
+router.get('/categorias/opciones', ver, getOpcionesCategoria);
 router.post('/categorias', configurar, validateBody(crearCategoriaSchema), categoriasController.create);
 router.patch('/categorias/:id', configurar, validateBody(editarCategoriaSchema), categoriasController.update);
 
@@ -243,6 +250,11 @@ router.post('/lluvia/grupo/:grupoId/anular', revertir, alcanceGrupoLluvia, postA
 
 router.get('/lotes/:id', ver, alcance('lote'), getLote);
 router.patch('/lotes/:id', registrar, alcance('lote'), validateBody(loteSchema), patchLote);
+// Completar lo que es "no sé" de una partida del lote (fase 2, la carga firme).
+router.patch('/lotes/:id/partidas/:partidaId', configurar, alcance('lote'), validateBody(partidaSchema), patchPartida);
+// El aparte suelto de un lote: punta / medio / cola (fase 2).
+router.post('/lotes/:id/apartes', registrar, alcance('lote'), validateBody(aparteSchema), postAparte);
+router.post('/apartes/:id/anular', revertir, alcance('aparte'), postAnularAparte);
 router.get('/campos/:campoId/movimientos', ver, alcance('campo', 'campoId'), getMovimientos);
 // La vista previa no guarda nada, pero solo tiene sentido para quien registra.
 router.post('/movimientos/vista-previa', registrar, validateBody(movimientoSchema), alcanceMovimiento, postVistaPreviaMovimiento);

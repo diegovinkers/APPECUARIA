@@ -478,6 +478,7 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, pro
                     <span className="block font-medium">{l.lote}</span>
                     <span className="block text-xs text-suelo-500">
                       {l.categoria}
+                      {l.partidasTexto ? ` · ${l.partidasTexto}` : ''}
                       {l.operacionId ? ` · Operación #${l.operacionId}` : ''}
                     </span>
                   </span>

@@ -63,6 +63,13 @@ export const ACCION = {
   MOVIMIENTO_REVERTIDO: 'MOVIMIENTO_REVERTIDO',
   // detalle: lo que cambió de { nombre, fechaEntrada, pesoEntradaKg }, antes y después
   LOTE_EDITADO: 'LOTE_EDITADO',
+  // Partidas, fase 2: lo que se completó (o corrigió) de una partida. entidad = la partida.
+  // detalle: { loteId, partidaId, antes, despues, corrige?, motivo? }
+  PARTIDA_COMPLETADA: 'PARTIDA_COMPLETADA',
+  // El aparte suelto de un lote (fase 2). entidad = el aparte.
+  // detalle: { loteId, lote, tamano, fecha }
+  APARTE_ANOTADO: 'APARTE_ANOTADO',
+  APARTE_ANULADO: 'APARTE_ANULADO',
   // Paso 5 del rediseño. entidad = el evento.
   // detalle: { evento, campoDestino, guia?, fecha, cabezas, modo, origen, destino, categoriaOrigen, categoriaDestino, nota? }
   MOVIMIENTO_ENTRE_CAMPOS: 'MOVIMIENTO_ENTRE_CAMPOS',

@@ -6,6 +6,18 @@ import { Prisma } from '../generated/prisma/client.ts';
 import { conflict, parseId } from '../errors.js';
 import { normalizarTexto } from './normalizar.js';
 import { deducirSexo } from './sexo.js';
+import { grupoDeManejo } from './mezcla.js';
+import { lineaDicosePorNombre } from './dicose.js';
+
+// Lo que una categoría nueva toma de su nombre si no viene elegido. Lo usan
+// la Configuración, el seed y los procesos (Terneros/as).
+export function deLaCategoria(nombre, data = {}) {
+  return {
+    sexo: data.sexo === undefined ? deducirSexo(nombre) : data.sexo,
+    grupoManejo: data.grupoManejo === undefined ? grupoDeManejo(nombre) : data.grupoManejo,
+    lineaDicose: data.lineaDicose === undefined ? lineaDicosePorNombre(nombre) : data.lineaDicose,
+  };
+}
 
 const isPrismaError = (error, code) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
 
@@ -108,9 +120,10 @@ export const categorias = catalogoConAlias({
   aliasModelo: 'categoriaAlias',
   fk: 'categoriaId',
   etiqueta: { el: 'la categoría', al: 'a la categoría' },
-  campos: ['especie', 'sexo', 'idCategoriaCigam', 'pesoPromedioKg', 'precioUsd', 'precioPor'],
-  // Sin sexo elegido: se deduce del nombre ("Terneras" → HEMBRA).
-  alCrear: (data) => (data.sexo === undefined ? { ...data, sexo: deducirSexo(data.nombre) } : data),
+  campos: ['especie', 'sexo', 'idCategoriaCigam', 'pesoPromedioKg', 'precioUsd', 'precioPor', 'grupoManejo', 'lineaDicose'],
+  // Lo que no viene sale del nombre: el sexo ("Terneras" → HEMBRA), el grupo
+  // de manejo y la línea de DICOSE (fase 2).
+  alCrear: (data) => ({ ...data, ...deLaCategoria(data.nombre, data) }),
 });
 
 export const resolverUsoSuelo = (texto) => usosSuelo.resolver(texto);

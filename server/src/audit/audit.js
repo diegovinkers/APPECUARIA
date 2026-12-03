@@ -63,6 +63,9 @@ export const ACCION = {
   MOVIMIENTO_REVERTIDO: 'MOVIMIENTO_REVERTIDO',
   // detalle: lo que cambió de { nombre, fechaEntrada, pesoEntradaKg }, antes y después
   LOTE_EDITADO: 'LOTE_EDITADO',
+  // Lotes en grupos, fase 3 (grupos.migracion.js): lo ya cargado pasa a la regla nueva.
+  // detalle: { antes, despues, lotes: [{ loteId, antes, ahora, raiz }], juntados: [...] }
+  LOTES_A_GRUPOS: 'LOTES_A_GRUPOS',
   // Partidas, fase 2: lo que se completó (o corrigió) de una partida. entidad = la partida.
   // detalle: { loteId, partidaId, antes, despues, corrige?, motivo? }
   PARTIDA_COMPLETADA: 'PARTIDA_COMPLETADA',

@@ -53,7 +53,7 @@ describe('parición sin el sexo de los terneros (24/11)', () => {
     expect(categoria.sexo).toBeNull();
     expect(await lineas(agent, P12)).toEqual([
       [AUTO, 'Terneros/as', 6],
-      [AUTO, 'Vaquillonas preñadas', 6],
+      ['Lote P', 'Vaquillonas preñadas', 6],
       ['Lote P', 'Vaquillonas preñadas', 12],
       ['Lote Q', 'Vaquillonas preñadas', 20],
     ]);
@@ -80,14 +80,15 @@ describe('parición sin el sexo de los terneros (24/11)', () => {
 
 describe('parición', () => {
   // Fase 7: la madre no cambia de categoría (el estado va en el rol) y los
-  // terneros van al lote del mes en que nacieron (cada uno con su número).
+  // terneros van al lote de terneros del potrero (lotes en grupos, 02/12): las
+  // paridas son un grupo del lote de la madre (mismo nombre).
   it('una carga: las madres pasan a paridas del mes y los terneros entran con ellas', async () => {
     const { agent, proceso, P, P12 } = await preparar();
     const r = await cargar(agent, proceso.id, 'PARICION', { fecha: '2026-10-12', lineas: [parto(P)] });
     expect(await lineas(agent, P12)).toEqual([
       [AUTO, 'Terneras chicas', 2],
       [AUTO, 'Terneros chicos', 3],
-      [AUTO, 'Vaquillonas preñadas', 6],
+      ['Lote P', 'Vaquillonas preñadas', 6],
       ['Lote P', 'Vaquillonas preñadas', 12],
       ['Lote Q', 'Vaquillonas preñadas', 20],
     ]);
@@ -120,9 +121,9 @@ describe('parición', () => {
       [AUTO, 'Terneras chicas', 4], // octubre
       [AUTO, 'Terneros chicos', 1], // noviembre
       [AUTO, 'Terneros chicos', 5], // octubre
-      [AUTO, 'Vaquillonas preñadas', 2], // paridas de noviembre
+      ['Lote P', 'Vaquillonas preñadas', 2], // paridas de noviembre
       ['Lote P', 'Vaquillonas preñadas', 6],
-      [AUTO, 'Vaquillonas preñadas', 10], // paridas de octubre
+      ['Lote P', 'Vaquillonas preñadas', 10], // paridas de octubre
       ['Lote Q', 'Vaquillonas preñadas', 20],
     ]);
   });
@@ -139,7 +140,8 @@ describe('parición', () => {
   it('acepta los números como texto ("6", "2,0", vacío = 0)', async () => {
     const { agent, proceso, P, P12 } = await preparar();
     await cargar(agent, proceso.id, 'PARICION', { fecha: '2026-10-12', lineas: [{ loteId: P.id, madres: '6', machos: '3', hembras: '3,0', muertos: '' }] });
-    expect((await lineas(agent, P12)).find((l) => l[0] === 'Lote P')).toEqual(['Lote P', 'Vaquillonas preñadas', 12]);
+    // Lotes en grupos: las paridas son un grupo de P (mismo nombre).
+    expect((await lineas(agent, P12)).filter((l) => l[0] === 'Lote P').map((l) => l[2])).toEqual([6, 12]);
   });
 
   it('si parieron todas en una sola carga y no hay paridas del mes, el lote mismo pasa a paridas (no se crea otro ni cambia la categoría)', async () => {
@@ -173,7 +175,7 @@ describe('abortos y fin de la parición', () => {
     expect((await cargar(agent, proceso.id, 'ABORTO', { fecha: '2026-10-01', aVacias: true, lineas: [{ loteId: P.id, cabezas: 2 }] }, 400)).errors[0]).toMatch(/elegí otro potrero/);
     const r = await cargar(agent, proceso.id, 'ABORTO', { fecha: '2026-10-01', aVacias: true, lineas: [{ loteId: P.id, cabezas: 2, potreroId: P13.id }] });
     expect((await lineas(agent, P12)).filter((l) => l[0].startsWith('Lote P'))).toEqual([['Lote P', 'Vaquillonas preñadas', 16]]);
-    expect((await lineas(agent, P13)).map((l) => [l[0], l[2]])).toEqual([[AUTO, 2]]);
+    expect((await lineas(agent, P13)).map((l) => [l[0], l[2]])).toEqual([['Lote P', 2]]);
     const engorde = await ultimoLote({ potreroId: P13.id });
     expect(await prisma.procesoLote.findFirst({ where: { procesoId: proceso.id, loteId: engorde.id } })).toMatchObject({ rol: 'LIBRES', destino: 'INVERNADA' });
     expect(r.ficha.embudo.abortos).toBe(2);

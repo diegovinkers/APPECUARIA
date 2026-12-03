@@ -247,10 +247,14 @@ describe('eventos sueltos y el "+" normal', () => {
     expect(await prisma.procesoLote.findFirst({ where: { procesoId: proceso.id, loteId: parte.id } })).toMatchObject({ rol: 'VIENTRES' });
   });
 
-  it('sumar un lote del proceso a uno de afuera avisa; después la ficha lo muestra como que salió', async () => {
-    const { agent, V, W } = await preparar();
+  // Lotes en grupos: solo se suma a un grupo del mismo lote; uno que quedó
+  // fuera del proceso.
+  it('sumar un grupo del proceso a uno de afuera avisa; después la ficha lo muestra como que salió', async () => {
+    const { agent, V, P12 } = await preparar();
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: V.id, cabezas: 10, destinoPotreroId: P12.id, modo: 'NUEVO', mismoLote: true }).expect(201);
+    const afuera = await prisma.lote.findFirst({ where: { raizId: V.id } });
     const { proceso } = await crear(agent, servicio(V));
-    const cuerpo = { loteOrigenId: V.id, cabezas: 50, destinoPotreroId: V.potreroId, modo: 'SUMAR', loteDestinoId: W.id };
+    const cuerpo = { loteOrigenId: V.id, cabezas: 40, destinoPotreroId: P12.id, modo: 'SUMAR', loteDestinoId: afuera.id };
     const previa = (await agent.post(`${API}/movimientos/vista-previa`).send(cuerpo).expect(200)).body;
     expect(previa.avisos.join(' ')).toMatch(/está en el proceso "Servicio 2026-27 · Vaquillonas"/);
     await agent.post(`${API}/movimientos`).send(cuerpo).expect(201);

@@ -52,8 +52,91 @@ async function categoriaActiva(db, id) {
 // manga: { operacionId, porManga } de la operación del paso (null: ninguna).
 // aplicando: es un paso de verdad (no una vista previa): un lote de la Manga
 // solo sale con su operación.
-async function planificar(db, body, { entreCampos = false, manga = null, aplicando = false } = {}) {
-  const { loteOrigenId, cabezas: m, destinoPotreroId, modo } = body;
+// --- Lotes en grupos (plan 2026-12-02-lotes-grupos) ---
+// Un grupo es lote + lugar + estado en el proceso + categoría (en la Manga, el
+// lugar incluye la operación). Mover nunca crea un lote: lo que se va es un
+// grupo del mismo lote, que se junta solo con el grupo igual del destino. Dos
+// lotes distintos nunca se juntan.
+
+// El estado en los procesos de cada grupo: sus roles abiertos, como texto para comparar.
+export async function estadosDe(db, loteIds) {
+  const pls = await db.procesoLote.findMany({
+    where: { loteId: { in: loteIds }, hasta: null, proceso: { estado: 'ABIERTO' } },
+    select: { loteId: true, procesoId: true, rol: true, mes: true, destino: true },
+  });
+  const m = new Map(loteIds.map((id) => [id, []]));
+  for (const p of pls) m.get(p.loteId).push(`${p.procesoId}:${p.rol}:${p.mes ?? ''}:${p.destino ?? ''}`);
+  return new Map([...m].map(([id, l]) => [id, l.sort().join('|')]));
+}
+
+// El grupo de la foto que es del mismo lote, con la misma categoría, el mismo
+// estado y (en la Manga) la misma operación. null si no hay.
+export async function grupoIgual(db, { foto, raiz, categoriaId, estado, operacionId = null, excepto = null }) {
+  const candidatos = foto.lineas.filter((l) => l.loteId !== excepto && l.categoriaId === categoriaId);
+  if (!candidatos.length) return null;
+  const filas = await db.lote.findMany({ where: { id: { in: candidatos.map((c) => c.loteId) }, activo: true }, select: { id: true, raizId: true, operacionId: true } });
+  const est = await estadosDe(db, filas.map((g) => g.id));
+  return filas.find((g) => (g.raizId ?? g.id) === raiz && (g.operacionId ?? null) === (operacionId ?? null) && est.get(g.id) === estado) ?? null;
+}
+
+// Las reglas de los grupos en un movimiento del "+" (no en las cargas de los
+// procesos): devuelve el pedido como hay que hacerlo.
+async function reglasDeGrupos(db, body, { lote, origen, destino, fotoOrigen, fotoDestino, mismoPotrero, entreCampos, manga, n, controlMezcla }) {
+  const raiz = lote.raizId ?? lote.id;
+  // Dos lotes distintos nunca se juntan.
+  if (body.modo === 'SUMAR' && body.loteDestinoId) {
+    const d = await db.lote.findUnique({ where: { id: body.loteDestinoId }, select: { raizId: true, nombre: true } });
+    if (d && (d.raizId ?? body.loteDestinoId) !== raiz) {
+      throw badRequest(`Son lotes distintos (${lote.nombre} y ${d.nombre}): no se juntan. Los que van siguen siendo del lote ${lote.nombre}`);
+    }
+  }
+  // "Lote nuevo": un movimiento no crea lotes; los que van son un grupo del
+  // mismo lote, con la categoría elegida.
+  if (body.modo === 'NUEVO' && !body.mismoLote) {
+    if (body.nuevoLote?.nombre?.trim()) throw badRequest(`Un movimiento no crea lotes: los que van siguen siendo del lote ${lote.nombre}`);
+    const categoriaId = body.nuevoLote?.categoriaId ?? body.categoriaId;
+    body = { ...body, mismoLote: true, ...(categoriaId && { categoriaId }) };
+    if (body.cabezas === n) body = { ...body, modo: mismoPotrero ? 'CATEGORIA' : 'ENTERO' };
+  }
+  // Separar animales de lotes distintos que estaban juntos (con la misma
+  // categoría): solo en la Manga (P1, 02/12). El bastón se suma cuando exista.
+  const sale = !mismoPotrero && body.modo !== 'CATEGORIA';
+  if (sale && controlMezcla && !esManga(origen) && !esManga(destino)) {
+    const otro = await otroLoteJunto(db, fotoOrigen, lote);
+    if (otro) {
+      throw badRequest(
+        `El lote ${lote.nombre} está junto con el ${otro.lote} (${lote.categoria.nombre}) en ${origen.nombre}: para separarlos, pasalos por la Manga`,
+      );
+    }
+  }
+  // Juntar solo con el grupo igual del destino (no entre campos: llega a la Manga de allá).
+  if (entreCampos || !['NUEVO', 'ENTERO', 'CATEGORIA'].includes(body.modo)) return body;
+  const categoriaId = body.modo === 'CATEGORIA' ? body.categoriaId : (body.categoriaId ?? lote.categoriaId);
+  if (!categoriaId) return body;
+  const estado = (await estadosDe(db, [lote.id])).get(lote.id);
+  const operacionId = esManga(destino) ? (manga?.operacionId ?? null) : null;
+  const igual = await grupoIgual(db, { foto: fotoDestino, raiz, categoriaId, estado, operacionId, excepto: lote.id });
+  if (!igual) return body;
+  return { ...body, modo: 'SUMAR', loteDestinoId: igual.id, mismoLote: undefined };
+}
+
+// Otro lote (no un grupo del mismo) con la misma categoría en la foto.
+export async function otroLoteJunto(db, foto, lote) {
+  const raiz = lote.raizId ?? lote.id;
+  const mismos = foto.lineas.filter((l) => l.loteId !== lote.id && l.categoriaId === lote.categoriaId);
+  if (!mismos.length) return null;
+  const filas = await db.lote.findMany({ where: { id: { in: mismos.map((l) => l.loteId) } }, select: { id: true, raizId: true } });
+  const ajeno = filas.find((g) => (g.raizId ?? g.id) !== raiz);
+  return ajeno ? mismos.find((l) => l.loteId === ajeno.id) : null;
+}
+
+// interno: lo pide un proceso (sus cargas tienen sus propias reglas de juntar y
+// separar): no se aplican las reglas de grupos del "+" (plan 2026-12-02-lotes-grupos).
+// controlMezcla: false en un múltiple (lo controla al final, separanLotes).
+async function planificar(db, pedido, { entreCampos = false, manga = null, aplicando = false, interno = false, controlMezcla = true } = {}) {
+  let body = pedido;
+  const { loteOrigenId, cabezas: m, destinoPotreroId } = body;
+  let { modo } = body;
 
   const lote = await db.lote.findUnique({
     where: { id: loteOrigenId },
@@ -91,6 +174,10 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
   }
   const mismoPotrero = destino.id === origen.id;
   const fotoDestino = mismoPotrero ? fotoOrigen : await fotoActual(db, destino.id);
+  if (!interno && !body.parteFamilia) {
+    body = await reglasDeGrupos(db, body, { lote, origen, destino, fotoOrigen, fotoDestino, mismoPotrero, entreCampos, manga, n, controlMezcla });
+    modo = body.modo;
+  }
   const madres = body.destete ? await controlarDestete(db, body, { lote, origen, mismoPotrero, entreCampos }) : null;
 
   const dia = body.fecha ?? hoyISO();
@@ -120,6 +207,7 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
     const c = await categoriaActiva(db, body.categoriaId);
     const lineas = fotoOrigen.lineas.map((l) => (l.loteId === lote.id ? { ...l, categoriaId: c.id, categoria: c.nombre } : { ...l }));
     return {
+      pedido: body,
       dia,
       modo,
       cabezas: m,
@@ -170,17 +258,21 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
     const raizId = lote.raizId ?? lote.id;
     const c = body.parteFamilia.categoriaId && body.parteFamilia.categoriaId !== lote.categoriaId ? await categoriaActiva(db, body.parteFamilia.categoriaId) : lote.categoria;
     categoriaDestino = { id: c.id, nombre: c.nombre };
-    // Un lote nuevo, con su número al registrar (02/12: sin letra ni agregado).
-    loteDestino = { id: null, nombre: 'Lote nuevo', raizId };
+    // Un grupo del mismo lote, con su número (plan 2026-12-02-lotes-grupos).
+    loteDestino = { id: null, nombre: lote.nombre, raizId };
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else if (modo === 'NUEVO' && body.mismoLote) {
     if (m === n) throw badRequest(`Van todas sus cabezas (${n}): mové el lote entero`);
-    // En la Manga se aparta: la parte queda ahí, en la misma operación.
-    if (mismoPotrero && !esManga(destino)) throw badRequest('Para que siga siendo el mismo lote, la parte tiene que ir a otro potrero');
+    // Un grupo nuevo del mismo lote (plan 2026-12-02-lotes-grupos): en otro
+    // lugar, o en el mismo con otra categoría. Lleva el número del lote.
+    const c = body.categoriaId && body.categoriaId !== lote.categoriaId ? await categoriaActiva(db, body.categoriaId) : lote.categoria;
+    if (mismoPotrero && c.id === lote.categoriaId) {
+      throw badRequest(`Ya están juntos en ${destino.nombre}: para separarlos, cambiales la categoría o llevalos a otro potrero`);
+    }
     const raizId = lote.raizId ?? lote.id;
-    categoriaDestino = { id: lote.categoriaId, nombre: lote.categoria.nombre };
-    loteDestino = { id: null, nombre: 'Lote nuevo', raizId };
-    lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: lote.categoriaId, categoria: lote.categoria.nombre, cabezas: m, pesoPromedioKg: pm });
+    categoriaDestino = { id: c.id, nombre: c.nombre };
+    loteDestino = { id: null, nombre: lote.nombre, raizId };
+    lineasDestino.push({ loteId: null, lote: lote.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else if (modo === 'NUEVO') {
     if (!body.nuevoLote?.categoriaId) throw badRequest('Elegí la categoría del lote nuevo');
     const c = await categoriaActiva(db, body.nuevoLote.categoriaId);
@@ -201,6 +293,7 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
   }
 
   return {
+    pedido: body,
     dia,
     modo,
     entreCampos,
@@ -235,7 +328,6 @@ async function controlarDestete(db, body, { lote, origen, mismoPotrero, entreCam
   if (entreCampos) throw badRequest('El destete se hace dentro de la estancia');
   if (body.modo === 'CATEGORIA') throw badRequest('En un destete los terneros se van a otro potrero');
   if (mismoPotrero) throw badRequest('En un destete los terneros se van a otro potrero, lejos de las madres');
-  if (body.mismoLote) throw badRequest('En un destete los terneros forman su propio lote (o se suman a uno)');
   if (!body.loteMadresId) throw badRequest('Elegí el lote de las madres');
   if (body.loteMadresId === lote.id) throw badRequest('El lote de las madres no puede ser el mismo de los terneros');
   const madres = await db.lote.findUnique({ where: { id: body.loteMadresId }, include: { categoria: true } });
@@ -259,7 +351,7 @@ async function avisosDeProceso(db, plan, body) {
     const destino = await db.procesoLote.findFirst({ where: { loteId: plan.loteDestino.id, procesoId: pl.procesoId, hasta: null } });
     if (!destino) return [`${sale}: si los sumás a ${plan.loteDestino.nombre}, salen del proceso`];
   }
-  if (plan.modo === 'NUEVO' && !body.mismoLote) return [`${sale}: el lote nuevo no va a ser parte del proceso (con "sigue siendo el mismo lote", sí)`];
+  if (plan.modo === 'NUEVO' && !(plan.pedido ?? body).mismoLote) return [`${sale}: el lote nuevo no va a ser parte del proceso (con "sigue siendo el mismo lote", sí)`];
   return [];
 }
 
@@ -361,9 +453,11 @@ export async function aplicar(
   tx,
   body,
   usuarioId,
-  { entreCampos = false, eventoId = null, procesoId = null, registroId = null, paso = null, porManga = false } = {},
+  { entreCampos = false, eventoId = null, procesoId = null, registroId = null, paso = null, porManga = false, controlMezcla = true } = {},
 ) {
-  const plan = await planificar(tx, body, { entreCampos, manga: eventoId ? { operacionId: eventoId, porManga } : null, aplicando: true });
+  const plan = await planificar(tx, body, { entreCampos, manga: eventoId ? { operacionId: eventoId, porManga } : null, aplicando: true, interno: procesoId != null, controlMezcla });
+  // El pedido como se hace (las reglas de grupos lo pueden cambiar).
+  body = plan.pedido ?? body;
   const { lote, origen, destino, dia } = plan;
   const fecha = aFecha(dia);
   plan.pasto = await pastoDelMovimiento(tx, plan, body);
@@ -404,8 +498,11 @@ export async function aplicar(
   if (plan.modo === 'ENTERO' || plan.modo === 'CATEGORIA') {
     // Entre campos, el lote entero pasa a la otra estancia. Con un apodo que
     // allá ya usa otro lote, se le suma "(2)" (el nombre es único por estancia).
-    const cambia = destino.campoId !== lote.campoId;
+    // El nombre es único solo entre los lotes (no sus grupos): si es el lote
+    // (la raíz), se renombra con todos sus grupos (plan 2026-12-02-lotes-grupos).
+    const cambia = destino.campoId !== lote.campoId && lote.raizId == null;
     const nombre = cambia && (await nombreOcupado(tx, destino.campoId, lote.nombre, lote.id)) ? await nombreLibre(tx, destino.campoId, lote.nombre) : undefined;
+    if (nombre) await tx.lote.updateMany({ where: { raizId: lote.id }, data: { nombre } });
     await tx.lote.update({ where: { id: lote.id }, data: { potreroId: destino.id, campoId: destino.campoId, categoriaId: plan.categoriaDestino.id, ...(nombre && { nombre }) } });
     if (nombre && plan.loteDestino?.id === lote.id) plan.loteDestino.nombre = nombre;
   } else if (!plan.lineasOrigen.some((l) => l.loteId === lote.id)) {
@@ -862,7 +959,7 @@ async function aplicarMultiple(tx, body, usuarioId, eventoId, kg) {
           if (p) antes.set(potreroId, { potrero: p, lineas: (await fotoActual(tx, potreroId)).lineas });
         }
       }
-      const plan = await aplicar(tx, { ...paso, fecha: body.fecha, nota: body.nota }, usuarioId, { eventoId, paso: eventoId ? n : null });
+      const plan = await aplicar(tx, { ...paso, fecha: body.fecha, nota: body.nota }, usuarioId, { eventoId, paso: eventoId ? n : null, controlMezcla: false });
       recibieron.set(plan.loteDestino.id, n);
       planes.push(plan);
     } catch (error) {
@@ -870,6 +967,10 @@ async function aplicarMultiple(tx, body, usuarioId, eventoId, kg) {
       throw error;
     }
   }
+
+  // Dos lotes de la misma categoría que estaban juntos no se separan acá: solo en la Manga (P1).
+  const separados = await separanLotes(tx, antes, planes);
+  if (separados) throw badRequest(separados);
 
   // Cómo queda cada potrero que tocó la cadena, y si quedan categorías mezcladas.
   const potreros = [];
@@ -886,6 +987,39 @@ async function aplicarMultiple(tx, body, usuarioId, eventoId, kg) {
     });
   }
   return { campoId, planes, potreros };
+}
+
+// ¿La cadena separa dos lotes distintos de la misma categoría que estaban en
+// el mismo potrero? Cada grupo de antes termina en un conjunto de potreros (a
+// donde fue y, si le quedó algo, el suyo): si dos no terminan en los mismos,
+// se separaron. Devuelve el texto del error o null.
+async function separanLotes(db, antes, planes) {
+  const destinos = new Map(); // grupo de antes → potreros donde terminó
+  for (const plan of planes) {
+    if (!destinos.has(plan.lote.id)) destinos.set(plan.lote.id, new Set());
+    destinos.get(plan.lote.id).add(plan.destino.id);
+  }
+  for (const { potrero, lineas } of antes.values()) {
+    if (esManga(potrero)) continue;
+    const despues = (await fotoActual(db, potrero.id)).lineas;
+    const filas = await db.lote.findMany({ where: { id: { in: lineas.map((l) => l.loteId) } }, select: { id: true, raizId: true } });
+    const raiz = new Map(filas.map((g) => [g.id, g.raizId ?? g.id]));
+    const donde = (l) => {
+      const s = new Set(destinos.get(l.loteId) ?? []);
+      if (!destinos.has(l.loteId) || despues.some((d) => d.loteId === l.loteId)) s.add(potrero.id);
+      return [...s].sort().join(',');
+    };
+    for (const a of lineas) {
+      for (const b of lineas) {
+        if (a.loteId >= b.loteId || a.categoriaId !== b.categoriaId || raiz.get(a.loteId) === raiz.get(b.loteId)) continue;
+        if (!destinos.has(a.loteId) && !destinos.has(b.loteId)) continue;
+        if (donde(a) !== donde(b)) {
+          return `Los lotes ${a.lote} y ${b.lote} (${a.categoria}) estaban juntos en ${potrero.nombre}: para separarlos, pasalos por la Manga`;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 const resumenPaso = (plan, i) => ({

@@ -306,7 +306,8 @@ describe('anular', () => {
     const { eventos } = await anotar(agent, { tipoId: tipos.PESADA.id, lineas: [{ loteId: A.id, pesoPromedioKg: 262 }] });
     await agent
       .post(`${API}/movimientos`)
-      .send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P1.id, modo: 'NUEVO', nuevoLote: { categoriaId: (await prisma.lote.findUnique({ where: { id: A.id } })).categoriaId } })
+      // Lotes en grupos: en el mismo potrero, una parte se aparta con otra categoría.
+      .send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P1.id, modo: 'NUEVO', mismoLote: true, categoriaId: (await prisma.categoria.findFirst({ where: { nombre: 'Novillos' } })).id })
       .expect(201);
     const lista = (await agent.get(`${API}/lotes/${A.id}`).expect(200)).body.eventos;
     expect(lista[0].puedeAnular).toBe(false);

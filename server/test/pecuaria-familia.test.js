@@ -104,15 +104,16 @@ describe('la ficha del lote muestra la familia', () => {
     expect(body.familia).toMatchObject({ otrasEstancias: 1, cabezas: 70 });
   });
 
-  it('unir: sumar una parte a la otra en el mismo potrero la cierra y la familia desaparece', async () => {
+  // Lotes en grupos: dos grupos iguales (lote, lugar, estado y categoría) no
+  // conviven; al volver, la parte se junta sola.
+  it('unir: la parte que vuelve al potrero del lote se junta sola y la familia desaparece', async () => {
     const { agent, A, P1, P2 } = await preparar();
     await parte(agent, { loteOrigenId: A.id, cabezas: 30, destinoPotreroId: P2.id }).expect(201);
     const enP2 = await ultimoLote({ potreroId: P2.id });
-    // Las 30 vuelven al potrero 1 como lote entero: quedan juntas con A.
+    // Las 30 vuelven al potrero 1 como lote entero: se suman a A.
     await agent.post('/api/pecuaria/movimientos').send({ loteOrigenId: enP2.id, cabezas: 30, destinoPotreroId: P1.id, modo: 'ENTERO', fecha: '2026-11-15' }).expect(201);
-    expect((await lineas(agent, P1)).map((l) => l.familiaId)).toEqual([A.id, A.id]);
-    await agent.post('/api/pecuaria/movimientos').send({ loteOrigenId: enP2.id, cabezas: 30, destinoPotreroId: P1.id, modo: 'SUMAR', loteDestinoId: A.id, fecha: '2026-11-15' }).expect(201);
     expect((await lineas(agent, P1)).map((l) => [l.lote, l.cabezas])).toEqual([['A', 100]]);
+    expect((await prisma.lote.findUnique({ where: { id: enP2.id } })).activo).toBe(false);
     expect((await agent.get(`/api/pecuaria/lotes/${A.id}`).expect(200)).body.familia).toBeNull();
   });
 });

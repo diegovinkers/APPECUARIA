@@ -28,10 +28,10 @@ const historial = async (agent, potrero) => (await agent.get(`${API}/potreros/${
 describe('historial del potrero con carga y variación', () => {
   it('cada movimiento dice qué pasó y cuánto cambiaron las cabezas, el peso y la carga', async () => {
     const { agent, cat, P1, P2, A } = await preparar();
-    // 100 terneros de P1 a P2 (lote nuevo).
+    // 100 terneros de P1 a P2 (un grupo del mismo lote).
     await agent
       .post(`${API}/movimientos`)
-      .send({ loteOrigenId: A.id, cabezas: 100, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { nombre: 'Terneros de P1', categoriaId: cat.Terneros } })
+      .send({ loteOrigenId: A.id, cabezas: 100, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Terneros })
       .expect(201);
 
     const h1 = await historial(agent, P1);
@@ -73,14 +73,14 @@ describe('historial del potrero con carga y variación', () => {
     const { movimiento } = (
       await agent
         .post(`${API}/movimientos`)
-        .send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { nombre: 'Terneros de P1', categoriaId: cat.Terneros } })
+        .send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Terneros })
         .expect(201)
     ).body;
     await agent.post(`${API}/movimientos/${movimiento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     // Después, uno que queda.
     await agent
       .post(`${API}/movimientos`)
-      .send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { nombre: 'Otros', categoriaId: cat.Terneros } })
+      .send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Terneros })
       .expect(201);
 
     const v1 = (await historial(agent, P1)).versiones;
@@ -144,9 +144,10 @@ describe('los días de cada lote en el potrero', () => {
     const base = await prepararCampo();
     const { agent, cat } = base;
     const { potrero: P1, lote } = await base.potrero('P1', { hectareas: 100, usoNombre: 'Campo natural', fecha: hace(10), lotes: [['Lote A', 'Terneros', 300, 250]] });
-    const { lote: otros } = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras', fecha: hace(20), lotes: [['Lote C', 'Terneros', 40, 240]] });
-    await asegurarMangas(prisma, () => {});
     const A = lote['Lote A'];
+    // Lotes en grupos: lo que se le suma es otro grupo del mismo lote.
+    const { lote: otros } = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras', fecha: hace(20), lotes: [['Lote C', 'Terneros', 40, 240, { de: A }]] });
+    await asegurarMangas(prisma, () => {});
     await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 300, destinoPotreroId: P1.id, modo: 'CATEGORIA', categoriaId: cat.Novillos, fecha: hace(4) }).expect(201);
     await agent.post(`${API}/movimientos`).send({ loteOrigenId: otros['Lote C'].id, cabezas: 5, destinoPotreroId: P1.id, modo: 'SUMAR', loteDestinoId: A.id, fecha: hace(3) }).expect(201);
     const { body } = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 305, porManga: true, fecha: hace(2) }).expect(201);

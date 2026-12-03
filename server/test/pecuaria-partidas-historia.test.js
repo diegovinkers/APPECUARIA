@@ -99,8 +99,9 @@ describe('la migración de lo ya cargado', () => {
     const tipos = Object.fromEntries((await agent.get(`${API}/tipos-movimiento`).expect(200)).body.map((t) => [t.clave, t]));
     const post = async (ruta, body, esperado = 201) => (await agent.post(`${API}${ruta}`).send(body).expect(esperado)).body;
 
-    await post('/entradas-salidas', { tipoId: tipos.COMPRA.id, potreroId: P1.id, guia: 'G-1', lineas: [{ loteId: A.id, cabezas: 5 }] });
-    await post('/movimientos', { loteOrigenId: A.id, cabezas: 9, destinoPotreroId: P3.id, modo: 'SUMAR', loteDestinoId: B.id });
+    // Lotes en grupos: la compra forma su lote; A no se suma a B (otro lote): va como grupo.
+    await post('/entradas-salidas', { tipoId: tipos.COMPRA.id, potreroId: P1.id, guia: 'G-1', lineas: [{ cabezas: 5, nuevoLote: { categoriaId: cat.Novillos } }] });
+    await post('/movimientos', { loteOrigenId: A.id, cabezas: 9, destinoPotreroId: P3.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Terneros });
     await post('/movimientos', { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } });
     const ultimo = await prisma.movimiento.findFirst({ orderBy: { id: 'desc' } });
     await post(`/movimientos/${ultimo.id}/revertir`, { motivo: 'Prueba' });
@@ -108,7 +109,7 @@ describe('la migración de lo ya cargado', () => {
     const mas = await post('/eventos-registro', { tipoId: tipos.RECUENTO.id, lineas: [{ loteId: A.id, contadas: 50, motivo: 'Aparecieron' }] });
     await post(`/eventos-registro/${mas.eventos[0].id}/anular`, { motivo: 'Prueba' }, 200);
     await post('/entradas-salidas', { tipoId: tipos.NACIMIENTO.id, potreroId: P2.id, lineas: [{ cabezas: 12, nuevoLote: { categoriaId: cat.Terneros } }] });
-    await post('/movimientos', { loteOrigenId: B.id, cabezas: 19, destinoPotreroId: P3.id, modo: 'CATEGORIA', categoriaId: cat.Novillos });
+    await post('/movimientos', { loteOrigenId: B.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'CATEGORIA', categoriaId: cat.Novillos });
     await post('/entradas-salidas', { tipoId: tipos.VENTA.id, loteId: B.id, cabezas: 3, guia: 'V-1' });
     // Por la Manga: A entero a la Manga y de ahí, en dos partes, a P1 y P2.
     const ida = await post('/movimientos', { loteOrigenId: A.id, cabezas: 30, porManga: true });

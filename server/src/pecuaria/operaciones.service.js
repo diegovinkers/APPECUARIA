@@ -218,18 +218,13 @@ export async function volverA(tx, operacionId, loteId) {
   return null;
 }
 
-// "Volver a su potrero": se suma al lote de la misma familia que quedó ahí; si
-// no hay, va el lote entero o una parte que sigue siendo el mismo lote.
+// "Volver a su potrero": el lote entero o un grupo del mismo lote. Si ahí
+// quedó el grupo igual (misma categoría y estado), se junta con él solo
+// (plan 2026-12-02-lotes-grupos: reglasDeGrupos en movimientos.service.js).
 async function cuerpoVolver(tx, operacionId, lote, body) {
   const destino = await volverA(tx, operacionId, body.loteId);
   if (!destino) throw badRequest('Este lote no tiene a dónde volver: sacalo a un potrero, o usá "No está" o "Murió"');
-  const raiz = lote.raizId ?? body.loteId;
-  const familia = await tx.lote.findFirst({
-    where: { potreroId: destino.potreroId, activo: true, OR: [{ id: raiz }, { raizId: raiz }] },
-    select: { id: true },
-  });
   const base = { loteOrigenId: body.loteId, cabezas: body.cabezas, destinoPotreroId: destino.potreroId, fecha: body.fecha };
-  if (familia) return { ...base, modo: 'SUMAR', loteDestinoId: familia.id };
   return body.cabezas >= lote.cabezas ? { ...base, modo: 'ENTERO' } : { ...base, modo: 'NUEVO', mismoLote: true };
 }
 

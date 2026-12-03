@@ -13,15 +13,15 @@ import { badRequest } from '../errors.js';
 import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, mangaDe } from './manga.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { crearLote, crearVersion, fotoActual, nombreOcupado, pareceAutomatico, zafraDe } from './lotes.js';
+import { crearGrupo, crearLote, crearVersion, fotoActual, loteDe, nombreOcupado, pareceAutomatico, zafraDe } from './lotes.js';
 import { comoPedido, composicionDelLote, partidaDeEntrada } from './partidas.js';
 import { repartir } from './composicion.js';
 import { controlarCorrigeA } from './corrige.js';
-import { aItems, avisoManga, cabezasDeLaOperacion, datosOperacion, incluir } from './movimientos.service.js';
+import { aItems, avisoManga, cabezasDeLaOperacion, datosOperacion, estadosDe, incluir } from './movimientos.service.js';
 import { enOperacion } from './operaciones.service.js';
 import { nombreEntrada } from './operaciones.js';
 import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
-import { avisoNacidosConComprados, avisosDeMezcla } from './mezcla.js';
+import { avisoNacidosConComprados, avisosDeMezcla, grupoDeManejo } from './mezcla.js';
 import { lineaConPartidas } from './partidas.vista.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -155,6 +155,34 @@ async function planSalida(db, tipo, body) {
 
 // --- Entradas ---
 
+// Lotes en grupos (plan 2026-12-02-lotes-grupos): una compra o un traslado
+// forman siempre un lote nuevo (P3). Un nacimiento va al lote de terneros del
+// potrero de parición en esa zafra (uno por potrero; lo crea el primero).
+const SIEMPRE_LOTE_NUEVO = ['COMPRA', 'TRASLADO_ENTRADA'];
+
+// El lote de terneros del potrero en la zafra de la fecha (la raíz), o null.
+export async function loteDeTerneros(db, potreroId, dia) {
+  const z = await db.zafra.findUnique({ where: { nombre: zafraDe(dia).nombre }, select: { id: true } });
+  if (!z) return null;
+  return db.lote.findFirst({ where: { potreroNacimientoId: potreroId, zafraId: z.id, raizId: null }, orderBy: { id: 'asc' }, select: { id: true, nombre: true } });
+}
+
+// Las madres de un nacimiento: los lotes de vacas que había en el potrero (sin
+// los terneros, las terneras destetadas ni la recría) y el elegido.
+async function lotesDeMadres(db, lineas, { sin = null, elegido = null } = {}) {
+  const ids = lineas.map((l) => l.loteId).filter(Boolean);
+  const filas = await db.lote.findMany({ where: { id: { in: ids } }, select: { id: true, raizId: true, categoria: { select: { nombre: true, sexo: true, grupoManejo: true } } } });
+  const raices = new Set();
+  for (const g of filas) {
+    const grupo = g.categoria.grupoManejo ?? grupoDeManejo(g.categoria.nombre);
+    if (g.categoria.sexo !== 'HEMBRA' || grupo === 'DESTETADOS' || grupo === 'RECRIA') continue;
+    const raiz = g.raizId ?? g.id;
+    if (raiz !== sin) raices.add(raiz);
+  }
+  if (elegido) raices.add(await loteDe(db, elegido));
+  return [...raices];
+}
+
 async function planEntrada(db, tipo, body, manga) {
   if (!body.potreroId && !(body.porManga && body.campoId)) throw badRequest('Elegí el potrero al que entran los animales');
   if (!body.lineas?.length) throw badRequest('Escribí cuántos animales entran');
@@ -192,8 +220,28 @@ async function planEntrada(db, tipo, body, manga) {
   for (const [i, l] of body.lineas.entries()) {
     let lote;
     let categoria;
-    if (l.loteId) {
-      const d = actuales.find((x) => x.loteId === l.loteId);
+    // Un nacimiento sin lote elegido: al grupo de esa categoría del lote de
+    // terneros del potrero (sin roles de un proceso), si ya hay uno.
+    let loteId = l.loteId;
+    const nace = tipo.clave === 'NACIMIENTO' && !esManga(potrero);
+    if (!loteId && nace && l.nuevoLote?.categoriaId) {
+      const T = await loteDeTerneros(db, potrero.id, dia);
+      if (T) {
+        const candidatos = actuales.filter((x) => x.loteId && x.categoriaId === l.nuevoLote.categoriaId);
+        const filas = await db.lote.findMany({ where: { id: { in: candidatos.map((x) => x.loteId) } }, select: { id: true, raizId: true } });
+        const est = await estadosDe(db, filas.map((g) => g.id));
+        loteId = filas.find((g) => (g.raizId ?? g.id) === T.id && est.get(g.id) === '')?.id ?? null;
+      }
+    }
+    if (l.loteId && SIEMPRE_LOTE_NUEVO.includes(tipo.clave)) {
+      throw badRequest(`${tipo.nombre}: los que entran forman un lote nuevo (no se suman a otro lote)`);
+    }
+    if (l.loteId && nace) {
+      const raiz = await db.lote.findUnique({ where: { id: await loteDe(db, l.loteId) }, select: { potreroNacimientoId: true } });
+      if (raiz?.potreroNacimientoId == null) throw badRequest('Los que nacen van al lote de terneros del potrero (no a otro lote)');
+    }
+    if (loteId) {
+      const d = actuales.find((x) => x.loteId === loteId);
       if (!d) {
         const otro = await db.lote.findUnique({ where: { id: l.loteId }, select: { nombre: true } });
         throw badRequest(`El lote ${otro?.nombre ?? 'elegido'} no está en ${potrero.nombre}`);
@@ -214,10 +262,13 @@ async function planEntrada(db, tipo, body, manga) {
         if (!(await libre(elegido))) throw badRequest(`Ya existe un lote "${elegido}" en este campo`);
         usados.add(elegido.toLowerCase());
       }
-      const nombre = elegido ?? 'Lote nuevo';
+      // Un nacimiento: grupo del lote de terneros del potrero (si ya existe) o el lote nuevo.
+      const T = nace ? await loteDeTerneros(db, potrero.id, dia) : null;
+      if (T && elegido) throw badRequest(`Los que nacen van al lote de terneros de ${potrero.nombre} (${T.nombre}): no llevan otro nombre`);
+      const nombre = T?.nombre ?? elegido ?? 'Lote nuevo';
       // `nuevo` marca la línea hasta que el lote exista (al registrar).
       actuales.push({ loteId: null, nuevo: i, lote: nombre, categoriaId: c.id, categoria: c.nombre, orden: c.orden, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg ?? null });
-      lote = { id: null, nuevo: i, nombre, elegido };
+      lote = { id: null, nuevo: i, nombre, elegido, nace };
       categoria = { id: c.id, nombre: c.nombre };
     } else {
       throw badRequest('Elegí a qué lote van los animales: uno que ya está en el potrero o uno nuevo');
@@ -330,7 +381,12 @@ export async function aplicarEntradaSalida(
   const creados = new Map(); // línea `nuevo` → id del lote creado
   for (const paso of plan.pasos) {
     if (paso.lote.id == null) {
-      const nuevo = await crearLote(tx, { campoId: plan.campoId, potrero: plan.potrero, categoria: paso.categoria, nombre: paso.lote.elegido ?? undefined, fecha });
+      // Un nacimiento: al lote de terneros del potrero (lo crea el primero).
+      const T = paso.lote.nace ? await loteDeTerneros(tx, plan.potrero.id, plan.dia) : null;
+      const nuevo = T
+        ? await crearGrupo(tx, { lote: T.id, campoId: plan.campoId, potrero: plan.potrero, categoria: paso.categoria })
+        : await crearLote(tx, { campoId: plan.campoId, potrero: plan.potrero, categoria: paso.categoria, nombre: paso.lote.elegido ?? undefined, fecha });
+      if (paso.lote.nace && !T) await tx.lote.update({ where: { id: nuevo.id }, data: { potreroNacimientoId: plan.potrero.id } });
       creados.set(paso.lote.nuevo, nuevo.id);
       paso.lote.id = nuevo.id;
       paso.lote.nombre = nuevo.nombre;
@@ -356,6 +412,12 @@ export async function aplicarEntradaSalida(
     const venta = paso.precioVentaUsd != null ? { precioVentaUsd: paso.precioVentaUsd, precioVentaPor: paso.precioVentaPor } : {};
     const m = await tx.movimiento.create({ data: { ...comun, ...lado, cabezas: paso.cabezas, pesoPromedioKg: paso.pesoPromedioKg, ...venta } });
     if (partida) await tx.partida.update({ where: { id: partida.id }, data: { movimientoId: m.id } });
+    // Un nacimiento: de qué lotes de madres viene el lote de terneros (exacto o mixto).
+    if (plan.tipo.clave === 'NACIMIENTO' && !esManga(plan.potrero)) {
+      const terneros = await loteDe(tx, paso.lote.id);
+      const madres = await lotesDeMadres(tx, plan.foto.lineas, { sin: terneros, elegido: plan.madres?.id ?? null });
+      if (madres.length) await tx.loteMadres.createMany({ data: madres.map((loteMadresId) => ({ loteId: terneros, loteMadresId })), skipDuplicates: true });
+    }
     ids.push(m.id);
   }
   if (sale && plan.cierraLote) await tx.lote.update({ where: { id: plan.pasos[0].lote.id }, data: { activo: false, operacionId: null } });

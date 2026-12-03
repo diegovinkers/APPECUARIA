@@ -95,20 +95,21 @@ describe('avisos de mezcla', () => {
     expect(avisoNacidosConComprados(comp('COMPRADO'), comp('EXISTENCIA_INICIAL'), '26-01')).toBeNull();
   });
 
-  it('sumar a otro lote avisa que cambian de categoría; una compra con nacidos avisa', async () => {
-    const { agent, tipos, A, B, P1, P2 } = await preparar();
-    const vp = (await agent.post(`${API}/movimientos/vista-previa`).send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'SUMAR', loteDestinoId: B.id }).expect(200)).body;
+  // Lotes en grupos: solo se suma a un grupo del mismo lote; una compra o un
+  // nacimiento ya no se suman a un lote (el aviso de nacidos y comprados queda
+  // probado arriba, como cuenta pura).
+  it('sumar a un grupo de otra categoría avisa que cambian de categoría', async () => {
+    const { agent, cat, A, P3 } = await preparar();
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Terneras }).expect(201);
+    const grupo = await prisma.lote.findFirst({ where: { raizId: A.id, potreroId: P3.id } });
+    const vp = (await agent.post(`${API}/movimientos/vista-previa`).send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P3.id, modo: 'SUMAR', loteDestinoId: grupo.id }).expect(200)).body;
     expect(vp.avisos).toContain('5 Terneros se suman a un lote de Terneras: pasan a ser Terneras (no se suelen mezclar: destetados con destetados)');
-    // Nacen 3 en el lote A y después se compran 2 para el mismo lote.
-    await agent.post(`${API}/entradas-salidas`).send({ tipoId: tipos.NACIMIENTO.id, potreroId: P1.id, lineas: [{ loteId: A.id, cabezas: 3 }] }).expect(201);
-    const compra = (await agent.post(`${API}/entradas-salidas/vista-previa`).send({ tipoId: tipos.COMPRA.id, potreroId: P1.id, guia: 'G-1', lineas: [{ loteId: A.id, cabezas: 2 }] }).expect(200)).body;
-    expect(compra.avisos).toContain(`En el lote ${A.nombre} quedan juntos nacidos acá y comprados`);
   });
 });
 
 describe('el aparte', () => {
   it('se anota al separar, la parte hereda, revertir lo anula, y suelto en un lote', async () => {
-    const { agent, cat, A, P1, P3 } = await preparar();
+    const { agent, cat, A, P1, P2, P3 } = await preparar();
     expect(etiquetaAparte('PUNTA', zafraPrincipal([{ zafra: '27', cabezas: 30 }, { zafra: '26', cabezas: 10 }]))).toBe('punta del 27');
     // Separar 15 grandes (punta); lo que queda, cola.
     const r = await agent
@@ -120,8 +121,8 @@ describe('el aparte', () => {
     expect(lote.actual).toMatchObject({ aparte: { tamano: 'PUNTA', heredado: false }, aparteTexto: 'punta' });
     lote = (await agent.get(`${API}/lotes/${A.id}`).expect(200)).body;
     expect(lote.actual.aparte.tamano).toBe('COLA');
-    // Una parte de la punta hereda "punta".
-    await agent.post(`${API}/movimientos`).send({ loteOrigenId: punta.id, cabezas: 5, destinoPotreroId: P1.id, modo: 'NUEVO', mismoLote: true }).expect(201);
+    // Una parte de la punta hereda "punta" (a P2: en P1 se juntaría con la cola, que es el mismo grupo).
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: punta.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true }).expect(201);
     const parte = await ultimoLote();
     expect((await agent.get(`${API}/lotes/${parte.id}`).expect(200)).body.actual.aparte).toMatchObject({ tamano: 'PUNTA', heredado: true });
     // Revertir el movimiento anula sus apartes (el heredado).
@@ -141,10 +142,10 @@ describe('el aparte', () => {
     const delMov = await prisma.aparte.findFirst({ where: { movimientoId: r.body.movimiento.id } });
     await agent.post(`${API}/apartes/${delMov.id}/anular`).send({}).expect(400);
     expect((await auditoria('APARTE_ANOTADO')).length).toBe(1);
-    // Al sumar a otro lote no se anota el aparte.
-    await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 2, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } }).expect(201);
+    // Al sumar a otro grupo no se anota el aparte.
+    await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 2, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true }).expect(201);
     const otro = await ultimoLote();
-    const e = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 2, destinoPotreroId: P3.id, modo: 'SUMAR', loteDestinoId: otro.id, aparte: { sale: 'COLA' } }).expect(400);
+    const e = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 2, destinoPotreroId: P2.id, modo: 'SUMAR', loteDestinoId: otro.id, aparte: { sale: 'COLA' } }).expect(400);
     expect(e.body.errors[0]).toMatch(/Al sumar a otro lote/);
     await sinErroresDeStock();
   });

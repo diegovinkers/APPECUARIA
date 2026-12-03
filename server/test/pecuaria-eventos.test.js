@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { PECUARIA_TODO, loggedAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { auditoria, AUTO, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
+import { auditoria, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -47,14 +47,15 @@ describe('mover entre campos', () => {
     expect(a.detalle).toMatchObject({ campoDestino: 'OT', guia: 'G-123', cabezas: 100 });
   });
 
-  it('una parte forma un lote nuevo en la otra estancia (la guía es opcional)', async () => {
+  // Lotes en grupos: la parte es un grupo del mismo lote en la otra estancia.
+  it('una parte va como grupo del mismo lote a la otra estancia (la guía es opcional)', async () => {
     const { agent, cat, otra, A, P1, O1 } = await preparar();
     await agent
       .post('/api/pecuaria/movimientos/entre-campos')
       .send({ loteOrigenId: A.id, cabezas: 40, destinoPotreroId: O1.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } })
       .expect(201);
     expect(await lineas(agent, P1)).toEqual([['A', 'Terneros', 60]]);
-    expect(await lineas(agent, O1)).toEqual([[AUTO, 'Terneros', 40]]);
+    expect(await lineas(agent, O1)).toEqual([['A', 'Terneros', 40]]);
     const nuevo = await ultimoLote({ potreroId: O1.id });
     expect(nuevo.campoId).toBe(otra.id);
   });
@@ -131,7 +132,7 @@ describe('movimiento múltiple', () => {
     fecha: '2026-11-14',
     nota: 'Liberar el 2 para los terneros',
     pasos: [
-      { loteOrigenId: A.id, cabezas: 50, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { nombre: 'Terneros pesados', categoriaId: cat.Terneros } },
+      { loteOrigenId: A.id, cabezas: 50, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Terneros },
       { loteOrigenId: B.id, cabezas: 80, destinoPotreroId: P3.id, modo: 'ENTERO' },
     ],
   });
@@ -146,7 +147,7 @@ describe('movimiento múltiple', () => {
       [2, '2', '3', 80],
     ]);
     expect(await lineas(agent, P1)).toEqual([['A', 'Terneros', 50]]);
-    expect(await lineas(agent, P2)).toEqual([['Terneros pesados', 'Terneros', 50]]);
+    expect(await lineas(agent, P2)).toEqual([['A', 'Terneros', 50]]);
     expect(await lineas(agent, P3)).toEqual([['B', 'Vacas', 80]]);
 
     const movs = await lista(agent, campo);
@@ -172,13 +173,16 @@ describe('movimiento múltiple', () => {
   });
 
   it('cada paso mueve lo que había antes: no puede salir de un lote que recibió animales', async () => {
-    const { agent, A, B, P2, P3 } = await preparar();
+    const { agent, cat, A, P2, P3 } = await preparar();
+    // Un grupo del lote A en el 3 (lotes en grupos: solo se suma al mismo lote).
+    await agent.post('/api/pecuaria/movimientos').send({ loteOrigenId: A.id, cabezas: 20, destinoPotreroId: P3.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Terneros }).expect(201);
+    const G = await ultimoLote({ potreroId: P3.id });
     const res = await agent
       .post('/api/pecuaria/movimientos/multiple')
       .send({
         pasos: [
-          { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'SUMAR', loteDestinoId: B.id },
-          { loteOrigenId: B.id, cabezas: 90, destinoPotreroId: P3.id, modo: 'ENTERO' },
+          { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'SUMAR', loteDestinoId: G.id },
+          { loteOrigenId: G.id, cabezas: 30, destinoPotreroId: P2.id, modo: 'ENTERO' },
         ],
       })
       .expect(400);
@@ -221,12 +225,11 @@ describe('movimiento múltiple', () => {
     // cambio en el potrero 3: ya no se puede revertir.
     const segunda = cadena(datos, cat);
     delete segunda.fecha;
-    segunda.pasos[0].nuevoLote.nombre = 'Terneros pesados 2';
     const r2 = await agent.post('/api/pecuaria/movimientos/multiple').send(segunda);
     expect(r2.body.errors ?? []).toEqual([]);
     const otro = r2.body;
     const B = await prisma.lote.findFirst({ where: { nombre: 'B' } });
-    await agent.post('/api/pecuaria/movimientos').send({ loteOrigenId: B.id, cabezas: 10, destinoPotreroId: P1.id, modo: 'SUMAR', loteDestinoId: A.id }).expect(201);
+    await agent.post('/api/pecuaria/movimientos').send({ loteOrigenId: B.id, cabezas: 10, destinoPotreroId: P1.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Vacas }).expect(201);
     const res = await agent.post(`/api/pecuaria/eventos/${otro.evento.id}/revertir`).send({ motivo: 'Prueba' }).expect(409);
     expect(res.body.errors[0]).toMatch(/Primero hay que revertir la operación #[0-9]+ del/);
   });

@@ -107,7 +107,7 @@ describe('permisos de Pecuaria por rol', () => {
     const capataz = await loggedAgent(CAPATAZ);
     const { body } = await capataz
       .post('/api/pecuaria/movimientos')
-      .send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'SUMAR', loteDestinoId: B.id })
+      .send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true, categoriaId: A.categoriaId })
       .expect(201);
     const id = body.movimiento?.id ?? body.id ?? (await prisma.movimiento.findFirst({ select: { id: true } })).id;
     await capataz.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(403);

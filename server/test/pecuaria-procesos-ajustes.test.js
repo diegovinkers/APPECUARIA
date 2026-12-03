@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { AUTO, prepararCampo } from './pecuaria-helpers.js';
+import { prepararCampo } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -50,12 +50,12 @@ describe('repartir en potreros al empezar', () => {
 
     const { proceso } = await crear(agent, body);
     expect(await lineas(agent, P8)).toEqual([['Lote V', 10]]);
-    expect(await lineas(agent, P12)).toEqual([[AUTO, 20]]);
-    expect(await lineas(agent, P13)).toEqual([[AUTO, 20]]);
+    expect(await lineas(agent, P12)).toEqual([['Lote V', 20]]);
+    expect(await lineas(agent, P13)).toEqual([['Lote V', 20]]);
     expect(await roles(proceso.id)).toEqual([
       ['Lote V', 'VIENTRES'],
-      [AUTO, 'VIENTRES'],
-      [AUTO, 'VIENTRES'],
+      ['Lote V', 'VIENTRES'],
+      ['Lote V', 'VIENTRES'],
     ]);
     const inicio = await prisma.eventoRegistro.findFirst({ where: { procesoId: proceso.id, etapa: 'INICIO' } });
     expect(inicio.cabezas).toBe(50);
@@ -75,7 +75,7 @@ describe('repartir en potreros al empezar', () => {
     const { agent, V, P8, P12, P13 } = await preparar();
     await crear(agent, { fecha: '2026-11-15', modalidad: 'TOROS', lineas: [{ loteId: V.id, reparto: [{ potreroId: P12.id, cabezas: 30 }, { potreroId: P13.id, cabezas: 20 }] }] });
     expect(await lineas(agent, P8)).toEqual([]);
-    expect(await lineas(agent, P12)).toEqual([[AUTO, 30]]);
+    expect(await lineas(agent, P12)).toEqual([['Lote V', 30]]);
     expect(await lineas(agent, P13)).toEqual([['Lote V', 20]]);
   });
 
@@ -110,10 +110,10 @@ describe('IATF por días', () => {
   it('el primer día: las inseminadas a un lote aparte (en otro potrero); el resto queda "sin inseminar"', async () => {
     const { agent, proceso, P8, P13 } = await empezar();
     expect(await lineas(agent, P8)).toEqual([['Lote V', 20]]);
-    expect(await lineas(agent, P13)).toEqual([[AUTO, 30]]);
+    expect(await lineas(agent, P13)).toEqual([['Lote V', 30]]);
     expect(await roles(proceso.id)).toEqual([
       ['Lote V', 'SIN_SERVIR'],
-      [AUTO, 'VIENTRES'],
+      ['Lote V', 'VIENTRES'],
     ]);
     const f = await ficha(agent, proceso.id);
     expect(f.embudo.servidas).toBe(30);
@@ -125,7 +125,7 @@ describe('IATF por días', () => {
     const { agent, proceso, V, P8, P12 } = await empezar();
     await cargar(agent, proceso.id, 'INSEMINACION', { fecha: '2026-11-16', lineas: [{ loteId: V.id, cabezas: 15, potreroId: P12.id }] });
     expect(await lineas(agent, P8)).toEqual([['Lote V', 5]]);
-    expect(await lineas(agent, P12)).toEqual([[AUTO, 15]]);
+    expect(await lineas(agent, P12)).toEqual([['Lote V', 15]]);
     expect((await ficha(agent, proceso.id)).embudo.servidas).toBe(45);
 
     // Reglas del campo (R3): si meten un toro antes de la ecografía, se hace por fuera de la app.
@@ -190,7 +190,7 @@ describe('las vacías: entore con toros (de una IATF) o engorde', () => {
 
   it('entore con toros: van a otro potrero y quedan para el próximo servicio (primero en la lista)', async () => {
     const { agent, proceso, P12, r } = await diagnosticado(({ P12: p }) => ({ destino: { reentore: true, potreroId: p.id } }));
-    expect(await lineas(agent, P12)).toEqual([[AUTO, 10]]);
+    expect(await lineas(agent, P12)).toEqual([['Lote V', 10]]);
     const pl = (await prisma.procesoLote.findMany({ where: { procesoId: proceso.id }, include: { lote: true } })).find((x) => x.lote.potreroId === P12.id && x.lote.activo);
     expect(pl).toMatchObject({ rol: 'VACIAS', destino: 'REENTORE' });
     expect(r.ficha.pendientes).toEqual([]);

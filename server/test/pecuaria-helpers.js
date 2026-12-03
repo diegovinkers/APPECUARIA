@@ -59,9 +59,14 @@ export async function prepararCampo() {
     });
     if (usoNombre) await prisma.potreroUso.create({ data: { potreroId: p.id, usoSueloId: uso[usoNombre], desde: dia('2026-11-01') } });
     const lote = {};
-    for (const [nombreLote, categoria] of lotes) {
+    // [nombre, categoría, cabezas, peso, { de }]: con `de` (un lote), es un
+    // grupo de ese lote (lotes en grupos): lleva su nombre, zafra y número.
+    for (const [nombreLote, categoria, , , opciones] of lotes) {
+      const de = opciones?.de;
       lote[nombreLote] = await prisma.lote.create({
-        data: { ...(await numeroDeLote()), campoId: campo.id, potreroId: p.id, categoriaId: cat[categoria], nombre: nombreLote },
+        data: de
+          ? { campoId: campo.id, potreroId: p.id, categoriaId: cat[categoria], nombre: de.nombre, raizId: de.id, zafraId: de.zafraId, numero: de.numero }
+          : { ...(await numeroDeLote()), campoId: campo.id, potreroId: p.id, categoriaId: cat[categoria], nombre: nombreLote },
       });
     }
     if (lotes.length) {

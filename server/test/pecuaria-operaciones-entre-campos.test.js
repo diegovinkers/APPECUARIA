@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { AUTO, sinErroresDeStock } from './pecuaria-helpers.js';
+import { sinErroresDeStock } from './pecuaria-helpers.js';
 import { prepararOperaciones, stock } from './operaciones-helpers.js';
 
 useTestDatabase();
@@ -62,7 +62,7 @@ describe('entre campos por las Mangas', () => {
     expect(await pasosDe(uno.operacion.id)).toEqual([1, 2, 3]);
     const viaje = (await prisma.movimiento.findMany({ where: { eventoId: uno.operacion.id }, orderBy: { id: 'asc' } }))[1];
     expect(viaje.modo).toBe('NUEVO');
-    expect(await stock(mangaEJ.id)).toEqual([[AUTO, 'Terneros', 1]]);
+    expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 1]]);
     expect((await stock(P4.id)).map((l) => l[2])).toEqual([79]);
   });
 

@@ -215,11 +215,10 @@ Reemplaza a "Lote N" / "Lote N-a" (01/12). Plan: `docs/superpowers/plans/2026-12
 - **El nombre es "26-07":** la zafra en que se creó el lote y un número que vuelve a 1 en cada zafra. La zafra va del **1/7 al 30/6** ("26" = 1/7/2026 a 30/6/2027) y sale de la fecha del hecho, no del día de carga.
 - **Lo pone la app, nunca se repite y no cambia nunca:** ni al mover, ni al cambiar de categoría, ni entre estancias. La base no deja repetir zafra + número (tabla `zafra` con la cuenta).
 - **Sin letras ni agregados** ("· vacías", "· IATF 10/11", "· sep-2027"): el estado reproductivo se ve en el proceso.
-- **Separar:** el que se queda conserva su número; el que se va es un lote nuevo, con el número que sigue (también en la ecografía, la parición y en la Manga). La app guarda de qué lote salió (`raiz_id`).
-- **Juntar:** como antes, los animales se suman al lote del destino, que conserva su número.
+- **Separar y juntar:** ver §12 (desde el 02/12, una parte es un grupo del mismo lote y no gasta número; dos lotes no se juntan).
 - **Apodo:** opcional, desde la ficha del lote; no puede tener forma de "26-07". Vacío vuelve al automático.
 - **Lo ya cargado (migración `lotes_por_zafra`):** zafra 26; los lotes originales numerados por orden de creación y después las partes; los apodos no se tocan; todo en un bloque (si falla, no cambia nada).
-- **Grietas conocidas:** el "26" dice cuándo se creó el lote, no la edad de los animales (eso llega con la zafra de los animales, más adelante); cada parte que va a la Manga y vuelve gasta un número.
+- **Grietas conocidas:** el "26" dice cuándo se creó el lote, no la edad de los animales (eso llega con la zafra de los animales, más adelante). Ya no pasa que cada parte que va a la Manga gaste un número (§12).
 
 ## 11. Lotes, partidas y movimientos (decidido por Diego, 02/12/2026)
 
@@ -259,6 +258,21 @@ Diagnóstico completo y el porqué de cada decisión: `docs/DIAGNOSTICO_LOTES_PA
 - **Avisos de mezcla:** usan el grupo de la categoría (si no tiene, el del nombre). Al sumar a un lote de otra categoría, "pasan a ser …"; nacidos con comprados en el mismo lote; en entradas, contra lo que queda en el potrero.
 - **Aparte (punta / medio / cola):** tabla `aparte` (migración `apartes`). Se anota al mover (lo que sale y lo que queda; no al sumar ni en un cambio de categoría) o suelto en la ficha del lote (`POST /lotes/:id/apartes`, CREAR; anular `POST /apartes/:id/anular`, ANULAR, solo los sueltos). Una parte nueva hereda el aparte del lote del que salió; revertir el movimiento anula sus apartes. Se ve como "punta del 26". Auditoría `APARTE_ANOTADO` / `APARTE_ANULADO`. [A] Pregunta 7: el nombre del grupo del medio.
 - **Quedó para después:** el aparte al sacar de la Manga (la API ya lo acepta) y el filtro por tamaño en Potreros.
+
+## 12. Lotes con número fijo, repartidos en grupos (decidido por Diego, 02/12/2026)
+
+Reemplaza "Separar" y "Juntar" de §10 y "terneros, terneras (lotes nuevos)" del destete de §11. Plan: `docs/superpowers/plans/2026-12-02-lotes-grupos.md`.
+
+- **El lote es el origen** y su número no cambia nunca: sirve para comparar resultados por lote de madres y de padres. Un lote nace solo con una **entrada** (compra o traslado) o un **nacimiento**.
+- **Grupo = lote + lugar + estado en el proceso + categoría.** Cada renglón de `lote` es un grupo; el lote es el que no tiene `raiz_id`. Un grupo copia el nombre, la zafra y el número de su lote y no gasta número (el nombre y el número son únicos solo entre lotes).
+- **Mover nunca crea un lote:** una parte es un grupo del mismo lote. Si en el destino hay un grupo igual (mismo lote, categoría, estado y operación de la Manga), se juntan solos. "Lote nuevo" sin nombre se toma como grupo; con nombre, error.
+- **Dos lotes nunca se juntan:** sumar a otro lote es un error.
+- **Lotes mezclados:** si un lote está con otro de la **misma categoría**, separarlos va **por la Manga** (con bastón, cuando esté). Con otra categoría no se controla. El movimiento múltiple lo controla al final.
+- **Cambio de categoría:** de todo el lote o de una parte (un grupo nuevo en el mismo potrero). Dos grupos iguales no conviven en el mismo potrero. En la Manga se aparta cambiando la categoría.
+- **Nacimientos:** van al **lote de terneros del potrero de parición en esa zafra** (uno por potrero; lo crea el primer nacimiento: `lote.potrero_nacimiento_id`), al grupo de su categoría. De qué lotes de madres vienen queda en `lote_madres`: un solo lote de vacas en el potrero = exacto; varios = **origen mixto** (se vinculan todos, sin inventar un reparto).
+- **Procesos:** la parición manda los terneros al lote de terneros del potrero; el **destete** los separa en grupos de su lote (Terneros, Terneras) sin lotes nuevos; las vacas siguen con su número.
+- **Asistente:** sin "sumar" ni "lote nuevo"; lo que se mueve sigue siendo de su lote.
+- **Falta:** las pantallas (fase 2) y pasar lo ya cargado (fase 3: las partes con número propio vuelven a ser grupos de su lote). Entore: solo diagnóstico, sin construir.
 
 ## Anexo: potreros por campo (hoja 13.11.2026)
 

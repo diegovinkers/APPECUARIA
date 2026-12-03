@@ -18,7 +18,9 @@ async function preparar() {
   const p2 = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras' });
   const p3 = await base.potrero('P3', { hectareas: 40, usoNombre: 'Raygras', lotes: [['Lote B', 'Terneros', 10, 200]] });
   const tipos = Object.fromEntries((await base.agent.get(`${API}/tipos-movimiento`).expect(200)).body.map((t) => [t.clave, t]));
-  const A = p1.lote['Lote A'];
+  // Lotes en grupos: nadie se suma a otro lote; para tener un lote con dos
+  // partidas, A es el lote de terneros de P1 y recibe un nacimiento.
+  const A = await prisma.lote.update({ where: { id: p1.lote['Lote A'].id }, data: { potreroNacimientoId: p1.potrero.id } });
   const B = p3.lote['Lote B'];
   const inicial = async (lote) => (await prisma.partida.findUnique({ where: { loteInicialId: lote.id } })).id;
   return { ...base, tipos, P1: p1.potrero, P2: p2.potrero, P3: p3.potrero, A, B, eiA: await inicial(A), eiB: await inicial(B) };
@@ -36,6 +38,19 @@ async function composicion(loteId) {
   return linea ? linea.composicion.map((c) => [c.partidaId, c.cabezas, c.estimado]) : [];
 }
 const ultimoLote = () => prisma.lote.findFirst({ orderBy: { id: 'desc' } });
+
+// Lotes en grupos: un lote con dos partidas es el de terneros de un potrero,
+// con dos nacimientos (nadie se suma a otro lote). Devuelve el lote y las dos.
+async function terneros(agent, tipos, cat, potrero) {
+  const nace = async (n) => {
+    const r = await entradaSalida(agent, { tipoId: tipos.NACIMIENTO.id, potreroId: potrero.id, lineas: [{ cabezas: n, nuevoLote: { categoriaId: cat.Terneros } }] });
+    return (await prisma.partida.findFirst({ where: { movimientoId: r.movimientos[0].id } })).id;
+  };
+  const n1 = await nace(40);
+  const T = await prisma.lote.findFirst({ where: { potreroNacimientoId: potrero.id, raizId: null } });
+  const n2 = await nace(5);
+  return { T, n1, n2 };
+}
 const detalle = async (versionId) =>
   (await prisma.cambioStock.findMany({ where: { versionId }, orderBy: [{ loteId: 'asc' }, { partidaId: 'asc' }, { categoriaId: 'asc' }] })).map((c) => [
     c.loteId,
@@ -63,7 +78,7 @@ describe('la carga inicial', () => {
       data: { potreroId: P2.id, fecha: new Date('2026-11-14T00:00:00Z'), origen: 'PLANILLA', lineas: { create: [{ loteId: viejo.id, categoriaId: cat.Vacas, cabezas: 20 }] } },
     });
     await mover(agent, { loteOrigenId: viejo.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true }, 400); // misma parte al mismo potrero: no
-    await mover(agent, { loteOrigenId: viejo.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Vacas } });
+    await mover(agent, { loteOrigenId: viejo.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat['Vacas CUT'] } });
     const ei = (await prisma.partida.findUnique({ where: { loteInicialId: viejo.id } })).id;
     expect(await composicion(viejo.id)).toEqual([[ei, 15, false]]);
     expect(await composicion((await ultimoLote()).id)).toEqual([[ei, 5, false]]);
@@ -80,41 +95,47 @@ describe('mover', () => {
     await sinErroresDeStock();
   });
 
-  it('de un lote con dos partidas: proporcional y marcado estimado (lo que se va y lo que queda)', async () => {
-    const { agent, tipos, A, B, P1, P3, eiA, eiB } = await preparar();
-    const compra = await entradaSalida(agent, { tipoId: tipos.COMPRA.id, potreroId: P1.id, guia: 'G-1', lineas: [{ loteId: A.id, cabezas: 5 }] });
+  it('una compra es su partida, con la fecha de compra', async () => {
+    const { agent, tipos, cat, P2 } = await preparar();
+    const compra = await entradaSalida(agent, { tipoId: tipos.COMPRA.id, potreroId: P2.id, guia: 'G-1', lineas: [{ cabezas: 5, nuevoLote: { categoriaId: cat.Terneros } }] });
     const pc = await prisma.partida.findFirst({ where: { movimientoId: compra.movimientos[0].id } });
     expect(pc).toMatchObject({ origen: 'COMPRADO', fuente: 'SIN_DATO', nacimientoDesde: null });
     expect(pc.fechaCompra.toISOString().slice(0, 10)).toBe(hoy());
-    expect(await composicion(A.id)).toEqual([
-      [eiA, 40, false],
-      [pc.id, 5, false],
+    expect(await composicion((await ultimoLote()).id)).toEqual([[pc.id, 5, false]]);
+    await sinErroresDeStock();
+  });
+
+  it('de un lote con dos partidas: proporcional y marcado estimado (lo que se va y lo que queda)', async () => {
+    const { agent, tipos, cat, P2, P3 } = await preparar();
+    const { T, n1, n2 } = await terneros(agent, tipos, cat, P2);
+    expect(await composicion(T.id)).toEqual([
+      [n1, 40, false],
+      [n2, 5, false],
     ]);
 
-    // 40 + 5, salen 9 → 8 y 1.
-    await mover(agent, { loteOrigenId: A.id, cabezas: 9, destinoPotreroId: P3.id, modo: 'SUMAR', loteDestinoId: B.id });
-    expect(await composicion(A.id)).toEqual([
-      [eiA, 32, true],
-      [pc.id, 4, true],
+    // 40 + 5, salen 9 → 8 y 1 (a un grupo del mismo lote en P3).
+    await mover(agent, { loteOrigenId: T.id, cabezas: 9, destinoPotreroId: P3.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Terneros });
+    const G = await ultimoLote();
+    expect(await composicion(T.id)).toEqual([
+      [n1, 32, true],
+      [n2, 4, true],
     ]);
-    expect(await composicion(B.id)).toEqual([
-      [eiA, 8, true],
-      [eiB, 10, false],
-      [pc.id, 1, true],
+    expect(await composicion(G.id)).toEqual([
+      [n1, 8, true],
+      [n2, 1, true],
     ]);
     await sinErroresDeStock();
   });
 
   it('a mano: de qué partidas salen (exacto); si no suma, error', async () => {
-    const { agent, tipos, cat, A, P1, P2, eiA } = await preparar();
-    const compra = await entradaSalida(agent, { tipoId: tipos.COMPRA.id, potreroId: P1.id, guia: 'G-1', lineas: [{ loteId: A.id, cabezas: 5 }] });
-    const pc = (await prisma.partida.findFirst({ where: { movimientoId: compra.movimientos[0].id } })).id;
-    const body = { loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } };
+    const { agent, tipos, cat, P1, P2 } = await preparar();
+    const { T, n1, n2: pc } = await terneros(agent, tipos, cat, P2);
+    const body = { loteOrigenId: T.id, cabezas: 5, destinoPotreroId: P1.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } };
     expect((await mover(agent, { ...body, partidas: [{ partidaId: pc, cabezas: 4 }] }, 400)).errors[0]).toBe('El reparto suma 4 y salen 5');
     expect((await mover(agent, { ...body, partidas: [{ partidaId: 999999, cabezas: 5 }] }, 400)).errors[0]).toBe('El lote no tiene animales de esa partida');
     await mover(agent, { ...body, partidas: [{ partidaId: pc, cabezas: 5 }] });
     expect(await composicion((await ultimoLote()).id)).toEqual([[pc, 5, false]]);
-    expect(await composicion(A.id)).toEqual([[eiA, 40, false]]);
+    expect(await composicion(T.id)).toEqual([[n1, 40, false]]);
     await sinErroresDeStock();
   });
 
@@ -132,16 +153,15 @@ describe('mover', () => {
   });
 
   it('revertir vuelve la composición de antes, exacta, y no borra ningún detalle', async () => {
-    const { agent, tipos, A, B, P1, P3, eiA, eiB } = await preparar();
-    const compra = await entradaSalida(agent, { tipoId: tipos.COMPRA.id, potreroId: P1.id, guia: 'G-1', lineas: [{ loteId: A.id, cabezas: 5 }] });
-    const pc = (await prisma.partida.findFirst({ where: { movimientoId: compra.movimientos[0].id } })).id;
-    await mover(agent, { loteOrigenId: A.id, cabezas: 9, destinoPotreroId: P3.id, modo: 'SUMAR', loteDestinoId: B.id });
+    const { agent, tipos, cat, B, P2, P3, eiB } = await preparar();
+    const { T, n1, n2 } = await terneros(agent, tipos, cat, P2);
+    await mover(agent, { loteOrigenId: T.id, cabezas: 9, destinoPotreroId: P3.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Terneros });
     const m = await prisma.movimiento.findFirst({ orderBy: { id: 'desc' } });
     const antes = await prisma.cambioStock.count();
     await agent.post(`${API}/movimientos/${m.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
-    expect(await composicion(A.id)).toEqual([
-      [eiA, 40, false],
-      [pc, 5, false],
+    expect(await composicion(T.id)).toEqual([
+      [n1, 40, false],
+      [n2, 5, false],
     ]);
     expect(await composicion(B.id)).toEqual([[eiB, 10, false]]);
     expect(await prisma.cambioStock.count()).toBeGreaterThan(antes);
@@ -167,7 +187,7 @@ describe('entradas y salidas', () => {
 
   it('una salida reparte (a mano o proporcional) y queda en el detalle con signo menos', async () => {
     const { agent, tipos, A, P1, eiA } = await preparar();
-    const compra = await entradaSalida(agent, { tipoId: tipos.COMPRA.id, potreroId: P1.id, guia: 'G-1', lineas: [{ loteId: A.id, cabezas: 5 }] });
+    const compra = await entradaSalida(agent, { tipoId: tipos.NACIMIENTO.id, potreroId: P1.id, lineas: [{ loteId: A.id, cabezas: 5 }] });
     const pc = (await prisma.partida.findFirst({ where: { movimientoId: compra.movimientos[0].id } })).id;
     const venta = await entradaSalida(agent, { tipoId: tipos.VENTA.id, loteId: A.id, cabezas: 5, guia: 'V-1', partidas: [{ partidaId: pc, cabezas: 5 }] });
     expect(await composicion(A.id)).toEqual([[eiA, 40, false]]);
@@ -180,7 +200,7 @@ describe('entradas y salidas', () => {
 describe('eventos', () => {
   it('recuento: con menos o con más cabezas reparte proporcional y estimado; anular vuelve a lo de antes', async () => {
     const { agent, tipos, A, P1, eiA } = await preparar();
-    const compra = await entradaSalida(agent, { tipoId: tipos.COMPRA.id, potreroId: P1.id, guia: 'G-1', lineas: [{ loteId: A.id, cabezas: 5 }] });
+    const compra = await entradaSalida(agent, { tipoId: tipos.NACIMIENTO.id, potreroId: P1.id, lineas: [{ loteId: A.id, cabezas: 5 }] });
     const pc = (await prisma.partida.findFirst({ where: { movimientoId: compra.movimientos[0].id } })).id;
     await anotar(agent, { tipoId: tipos.RECUENTO.id, lineas: [{ loteId: A.id, contadas: 36, motivo: 'Faltan' }] });
     expect(await composicion(A.id)).toEqual([
@@ -251,7 +271,7 @@ describe('el mismo envío dos veces (uid)', () => {
 describe('corrige a (G3)', () => {
   it('un ajuste de hoy dice qué movimiento o registro corrige; si no existe, error', async () => {
     const { agent, tipos, A, P1 } = await preparar();
-    const compra = await entradaSalida(agent, { tipoId: tipos.COMPRA.id, potreroId: P1.id, guia: 'G-1', lineas: [{ loteId: A.id, cabezas: 5 }] });
+    const compra = await entradaSalida(agent, { tipoId: tipos.NACIMIENTO.id, potreroId: P1.id, lineas: [{ loteId: A.id, cabezas: 5 }] });
     const viejo = compra.movimientos[0].id;
     const ajuste = await entradaSalida(agent, { tipoId: tipos.PERDIDA.id, loteId: A.id, cabezas: 1, corrigeAId: viejo });
     expect((await prisma.movimiento.findUnique({ where: { id: ajuste.movimientos[0].id } })).corrigeAId).toBe(viejo);

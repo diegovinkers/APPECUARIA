@@ -53,12 +53,16 @@ describe('la zafra y el nombre', () => {
 });
 
 describe('los lotes nuevos', () => {
-  it('un lote nuevo es el que sigue en la zafra; el número va en la base', async () => {
-    const { agent, cat, P2, A } = await preparar();
+  it('un lote nuevo (una compra) es el que sigue en la zafra; un movimiento no gasta número', async () => {
+    const { agent, cat, P2, P3, A } = await preparar();
     expect(A).toMatchObject({ nombre: `${Z}-01`, numero: 1 });
+    // Lotes en grupos: "lote nuevo" en un movimiento es un grupo del mismo lote.
     await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } }).expect(201);
+    expect(await ultimo()).toMatchObject({ nombre: `${Z}-01`, numero: 1, raizId: A.id });
+    const compra = await prisma.tipoMovimiento.findFirst({ where: { clave: 'COMPRA' } });
+    await agent.post(`${API}/entradas-salidas`).send({ tipoId: compra.id, guia: 'G-1', potreroId: P3.id, lineas: [{ cabezas: 4, nuevoLote: { categoriaId: cat.Terneros } }] }).expect(201);
     const nuevo = await prisma.lote.findFirst({ orderBy: { id: 'desc' }, include: { zafra: true } });
-    expect(nuevo).toMatchObject({ nombre: `${Z}-02`, numero: 2 });
+    expect(nuevo).toMatchObject({ nombre: `${Z}-02`, numero: 2, raizId: null });
     expect(nuevo.zafra.nombre).toBe(Z);
   });
 
@@ -110,7 +114,8 @@ describe('los lotes nuevos', () => {
     await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } }).expect(201);
     const L2 = await ultimo();
     await agent.post(`${API}/movimientos/entre-campos`).send({ loteOrigenId: L2.id, cabezas: 5, destinoPotreroId: P4.id, modo: 'ENTERO' }).expect(201);
-    expect(await nombreDe(L2.id)).toBe(`${Z}-02`);
+    expect(await nombreDe(L2.id)).toBe(`${Z}-01`);
+    expect(await nombreDe(A.id)).toBe(`${Z}-01`);
   });
 
   it('una entrada con lote nuevo sin nombre lleva el número que sigue', async () => {
@@ -130,7 +135,7 @@ describe('los lotes nuevos', () => {
       .post(`${API}/movimientos`)
       .send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros, nombre: '26-50' } })
       .expect(400);
-    expect(res.body.errors[0]).toContain('parece el nombre de otro lote');
+    expect(res.body.errors[0]).toContain('Un movimiento no crea lotes');
     const compra = await prisma.tipoMovimiento.findFirst({ where: { clave: 'COMPRA' } });
     await agent
       .post(`${API}/entradas-salidas`)
@@ -138,20 +143,26 @@ describe('los lotes nuevos', () => {
       .expect(400);
   });
 
-  it('las vistas previas dicen "Lote nuevo" y no gastan números (también las que simulan)', async () => {
+  // Lotes en grupos: un movimiento lleva el nombre del lote; solo una entrada
+  // forma un lote nuevo, y su vista previa no gasta el número.
+  it('las vistas previas: el movimiento dice el lote, la compra "Lote nuevo"; ninguna gasta números', async () => {
     const { agent, cat, P2, P3, A } = await preparar();
     const cuerpo = { loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } };
-    expect(JSON.stringify((await agent.post(`${API}/movimientos/vista-previa`).send(cuerpo).expect(200)).body)).toContain('Lote nuevo');
-    const parte = { loteOrigenId: A.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true };
-    expect(JSON.stringify((await agent.post(`${API}/movimientos/vista-previa`).send(parte).expect(200)).body)).toContain('Lote nuevo');
+    const vp = (await agent.post(`${API}/movimientos/vista-previa`).send(cuerpo).expect(200)).body;
+    expect(vp.loteDestino).toBe(`${Z}-01`);
+    expect(JSON.stringify(vp)).not.toContain('Lote nuevo');
     const otro = await prisma.campo.create({ data: { sigla: 'OT', nombre: 'Estancia Otra' } });
     const P4 = await prisma.potrero.create({ data: { campoId: otro.id, nombre: 'P4', hectareas: 60 } });
     const viaje = await agent.post(`${API}/movimientos/entre-campos/vista-previa`).send({ ...cuerpo, destinoPotreroId: P4.id }).expect(200);
-    expect(viaje.body.destino.lote).toBe('Lote nuevo');
+    expect(viaje.body.destino.lote).toBe(`${Z}-01`);
     const cadena = { pasos: [cuerpo, { ...cuerpo, destinoPotreroId: P3.id }] };
-    expect(JSON.stringify((await agent.post(`${API}/movimientos/multiple/vista-previa`).send(cadena).expect(200)).body)).toContain('Lote nuevo');
+    expect(JSON.stringify((await agent.post(`${API}/movimientos/multiple/vista-previa`).send(cadena).expect(200)).body)).not.toContain('Lote nuevo');
+    const compra = await prisma.tipoMovimiento.findFirst({ where: { clave: 'COMPRA' } });
+    const vc = await agent.post(`${API}/entradas-salidas/vista-previa`).send({ tipoId: compra.id, guia: 'G-1', potreroId: P3.id, lineas: [{ cabezas: 4, nuevoLote: { categoriaId: cat.Terneros } }] }).expect(200);
+    expect(JSON.stringify(vc.body)).toContain('Lote nuevo');
     await agent.post(`${API}/movimientos`).send(cuerpo).expect(201);
-    expect((await ultimo()).nombre).toBe(`${Z}-02`);
+    expect((await ultimo()).nombre).toBe(`${Z}-01`);
+    expect(await prisma.zafra.findUnique({ where: { nombre: Z } })).toMatchObject({ ultimoNumero: 1 });
   });
 });
 

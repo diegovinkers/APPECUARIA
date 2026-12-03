@@ -127,20 +127,18 @@ describe('entradas', () => {
     expect(await lineas(agent, P3)).toEqual([[AUTO, 'Terneros', 80, 180]]);
   });
 
-  it('una compra se puede sumar a un lote que ya está (promedia el peso)', async () => {
+  // Lotes en grupos (02/12): una compra no se suma a un lote; un nacimiento
+  // solo va al lote de terneros del potrero.
+  it('una compra no se suma a un lote que ya está; un nacimiento no va a otro lote', async () => {
     const { agent, tipos, P1, A } = await preparar();
-    await registrar(agent, { tipoId: tipos.COMPRA.id, guia: 'E-1', potreroId: P1.id, lineas: [{ cabezas: 50, pesoPromedioKg: 200, loteId: A.id }] });
-    // (300 × 250 + 50 × 200) / 350 = 242.86
-    expect(await lineas(agent, P1)).toEqual([['Lote A', 'Terneros', 350, 242.86]]);
+    const compra = await registrar(agent, { tipoId: tipos.COMPRA.id, guia: 'E-1', potreroId: P1.id, lineas: [{ cabezas: 50, pesoPromedioKg: 200, loteId: A.id }] }, 400);
+    expect(compra.errors[0]).toMatch(/forman un lote nuevo/);
+    const nace = await registrar(agent, { tipoId: tipos.NACIMIENTO.id, potreroId: P1.id, lineas: [{ cabezas: 5, loteId: A.id }] }, 400);
+    expect(nace.errors[0]).toMatch(/lote de terneros/);
+    expect(await lineas(agent, P1)).toEqual([['Lote A', 'Terneros', 300, 250]]);
   });
 
-  it('el lote al que se suman tiene que estar en ese potrero', async () => {
-    const { agent, tipos, P3, A } = await preparar();
-    const res = await registrar(agent, { tipoId: tipos.COMPRA.id, guia: 'E-1', potreroId: P3.id, lineas: [{ cabezas: 5, loteId: A.id }] }, 400);
-    expect(res.errors[0]).toMatch(/no está en P3/);
-  });
-
-  it('un nacimiento registra terneros y terneras, cada uno en su lote, vinculados al lote de las madres', async () => {
+  it('un nacimiento registra terneros y terneras en el lote de terneros del potrero (un grupo por categoría), vinculado al lote de las madres', async () => {
     const { agent, tipos, cat, campo, P2, B } = await preparar();
     const res = await registrar(agent, {
       tipoId: tipos.NACIMIENTO.id,
@@ -153,12 +151,12 @@ describe('entradas', () => {
     });
     expect(res.movimientos.map((m) => [m.cabezas, m.categoriaDestino, m.loteDestino.nombre, m.loteMadres?.nombre])).toEqual([
       [40, 'Terneros', 'Terneros al pie', 'Lote B'],
-      [35, 'Terneras', AUTO, 'Lote B'],
+      [35, 'Terneras', 'Terneros al pie', 'Lote B'],
     ]);
     // En el orden del catálogo de categorías.
     expect(await lineas(agent, P2)).toEqual([
       ['Terneros al pie', 'Terneros', 40, null],
-      [AUTO, 'Terneras', 35, null],
+      ['Terneros al pie', 'Terneras', 35, null],
       ['Lote B', 'Vacas', 100, 400],
     ]);
     // Cada línea es su propio movimiento: se revierte de a uno, el último primero.
@@ -168,6 +166,10 @@ describe('entradas', () => {
       [40, false],
     ]);
     expect(await auditoria('MOVIMIENTO_REGISTRADO')).toHaveLength(2);
+    // Un solo lote (el de terneros de P2), con sus madres.
+    const T = await prisma.lote.findFirst({ where: { nombre: 'Terneros al pie', raizId: null } });
+    expect(T.potreroNacimientoId).toBe(P2.id);
+    expect((await prisma.loteMadres.findMany({ where: { loteId: T.id } })).map((m) => m.loteMadresId)).toEqual([B.id]);
   });
 
   it('el lote de las madres no puede ser de machos', async () => {

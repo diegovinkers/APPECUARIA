@@ -165,7 +165,8 @@ describe('el servicio del ejemplo, paso a paso', () => {
     // Las preñadas, en un lote nuevo en P8; las vacías, en otro en P9.
     const prenadas = await loteDelProceso(proceso.id, 'PRENADAS', { potreroId: base.P8.id });
     const engorde = await loteDelProceso(proceso.id, 'LIBRES', { potreroId: base.P9.id });
-    expect(await cabezasDe('Vacas')).toMatchObject({ cabezas: 100, activo: true });
+    // Por el id: los grupos del lote llevan el mismo nombre.
+    expect(await cabezasDe(base.Vacas)).toMatchObject({ cabezas: 100, activo: true });
     expect(await cabezasDe(prenadas)).toMatchObject({ cabezas: 85 });
     expect(await cabezasDe(engorde)).toMatchObject({ cabezas: 15 });
     await cuadra();
@@ -178,7 +179,7 @@ describe('el servicio del ejemplo, paso a paso', () => {
     await etapa(agent, proceso.id, 'DIAGNOSTICO', eco('2026-11-21', 80, 20));
     expect(await cabezasDe(prenadas)).toMatchObject({ cabezas: 165 });
     expect(await cabezasDe(engorde)).toMatchObject({ cabezas: 35 });
-    expect((await cabezasDe('Vacas')).activo).toBe(false);
+    expect((await cabezasDe(base.Vacas)).activo).toBe(false);
     expect(await prisma.lote.count({ where: { raizId: base.Vacas.id } })).toBe(2);
     await cuadra();
     f = await ficha(agent, proceso.id);

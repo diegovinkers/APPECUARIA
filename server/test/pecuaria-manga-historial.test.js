@@ -22,10 +22,11 @@ async function ejemplo() {
   const id = body.operacion.id;
   const vacuna = await tipoPorClave('VACUNA_AFTOSA');
   await agent.post(`${API}/eventos-registro`).send({ tipoId: vacuna.id, lineas: [{ loteId: A.id }] }).expect(201);
-  // Un aparte dentro de la Manga: 5 a otro lote (siguen siendo los de 8.1).
+  // Un aparte dentro de la Manga: 5 a otro grupo del mismo lote (lotes en
+  // grupos: en la Manga se aparta cambiando la categoría).
   const { body: aparte } = await agent
     .post(`${API}/movimientos`)
-    .send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: mangaEJ.id, modo: 'NUEVO', nuevoLote: { nombre: 'Apartados', categoriaId: ctx.cat.Terneros } })
+    .send({ loteOrigenId: A.id, cabezas: 5, destinoPotreroId: mangaEJ.id, modo: 'NUEVO', mismoLote: true, categoriaId: ctx.cat.Novillos })
     .expect(201);
   const apartados = await prisma.lote.findUnique({ where: { id: aparte.movimiento.loteDestinoId } });
   const pesada = await tipoPorClave('PESADA');

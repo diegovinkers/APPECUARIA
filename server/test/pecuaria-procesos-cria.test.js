@@ -204,9 +204,10 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
     expect(await lote(paridas)).toMatchObject({ cabezas: 50 });
     // (la reversión queda con la fecha de hoy: lo que sigue va desde hoy)
     await etapa(agent, nuevo.id, 'DIAGNOSTICO', ecografia(hoy()));
-    // (el lote anulado conserva su número: la parte nueva lleva otro)
-    const { nombre: lasVacias } = await ultimoLote();
-    expect(lasVacias).not.toBe(parteVacias.nombre);
+    // (el grupo anulado queda cerrado: la parte nueva es otro grupo del mismo lote)
+    const { id: idVacias, nombre: lasVacias } = await ultimoLote();
+    expect(idVacias).not.toBe(parteVacias.id);
+    expect(lasVacias).toBe(parteVacias.nombre);
 
     // Destete de septiembre en el viejo: los terneros a P8; las madres (y la
     // parte de las vacías) dejan el proceso viejo, siguen en el nuevo y no

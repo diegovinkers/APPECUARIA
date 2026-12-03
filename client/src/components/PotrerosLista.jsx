@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { UsoBadge, aprox, cabezasPorCategoria, formatDiaMes, formatNumero } from './pecuaria';
+import { UsoBadge, aprox, cabezasPorCategoria, formatDiaMes, lotesConCabezas, formatNumero } from './pecuaria';
 import { PastoMarca } from './PastoSelector';
 import { diasCortos, ordenDescanso, ordenPasto, textoDescanso } from './pasto';
 import { porEstanciaYPlanilla } from '../hooks/usePotreros';
@@ -503,8 +503,15 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
         )}
       </td>
       <td className={`${celda} ${fondo} ${SOLO_ANCHA} overflow-hidden`}>
-        <div className="truncate" title={vacio ? undefined : [cabezasPorCategoria(p.stock.lotes), p.stock.partidasTexto].filter(Boolean).join(' · ')}>
+        <div className="truncate" title={vacio ? undefined : [cabezasPorCategoria(p.stock.lotes), lotesConCabezas(p.stock.lotes), p.stock.partidasTexto].filter(Boolean).join(' · ')}>
           {vacio ? <span className="text-suelo-400">vacío</span> : cabezasPorCategoria(p.stock.lotes)}
+          {/* Los lotes que hay, con sus cabezas ("26-07 · 100 cab"). */}
+          {!vacio && (
+            <span className="text-xs text-suelo-500" data-testid="lotes-potrero">
+              {' · '}
+              {lotesConCabezas(p.stock.lotes)}
+            </span>
+          )}
           {/* De qué partidas son ("30 del 26 y 10 del 27"); nada si no se sabe. */}
           {!vacio && p.stock.partidasTexto && (
             <span className="text-xs text-suelo-500" data-testid="partidas-potrero">

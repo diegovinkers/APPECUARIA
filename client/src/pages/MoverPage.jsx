@@ -14,9 +14,12 @@ const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(t
 const ordenNatural = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const etiqueta = 'block text-sm text-suelo-600';
 
-// Mover animales de un lote: a otro lote (toman su categoría), a un lote
-// nuevo, o el lote entero a otro potrero. Antes de confirmar se ve cómo
-// quedan los dos potreros.
+// Mover animales de un lote (lotes en grupos, 02/12): los que van siguen
+// siendo del mismo lote, como un grupo en el destino (o el grupo entero se
+// muda). Un movimiento nunca crea un lote ni junta dos lotes; si en el destino
+// hay un grupo igual del mismo lote, el servidor los junta solo. La categoría
+// de los que van se puede cambiar. Antes de confirmar se ve cómo quedan los
+// dos potreros.
 // Con ?destete=1 (desde el "+" → Destete, eventos 20/11): el lote es el de
 // los terneros; se elige el lote de las madres (en el mismo potrero) y se van
 // a otro potrero, con la categoría al llegar opcional.
@@ -24,7 +27,7 @@ const etiqueta = 'block text-sm text-suelo-600';
 // Manga de la estancia (no se elige el destino); &operacion= suma a una
 // abierta; &sigue= dice qué se hace después, ya en la Manga.
 // Desde la Manga (el lote está en ella): el destino puede ser la misma Manga
-// (apartar ahí: un lote nuevo o cambiar la categoría).
+// (apartar ahí cambiando la categoría).
 export default function MoverPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -48,11 +51,8 @@ export default function MoverPage() {
   const [cabezas, setCabezas] = useState('');
   const [peso, setPeso] = useState('');
   const [destinoId, setDestinoId] = useState('');
-  const [modo, setModo] = useState('');
-  const [loteDestinoId, setLoteDestinoId] = useState('');
-  const [nuevoNombre, setNuevoNombre] = useState('');
-  const [nuevaCategoriaId, setNuevaCategoriaId] = useState('');
-  const [categoriaEntero, setCategoriaEntero] = useState('');
+  // La categoría de los que van ('' = la del lote).
+  const [categoriaNueva, setCategoriaNueva] = useState('');
   const [fecha, setFecha] = useState(hoy());
   const [nota, setNota] = useState('');
   // Pasto (opcional, 26/11): cómo quedó el potrero que dejan y cómo está al que llegan.
@@ -107,41 +107,15 @@ export default function MoverPage() {
   const lotesDestino = useMemo(() => (destino?.stock?.lineas ?? []).filter((l) => l.loteId !== loteId), [destino, loteId]);
   const mismoPotrero = destino && origen && destino.id === origen.id;
   const desdeManga = esManga(origen);
+  // El modo sale solo de lo elegido: el grupo entero a otro potrero (ENTERO),
+  // una parte (MISMO: NUEVO con mismoLote, un grupo del mismo lote) o, en el
+  // mismo potrero, cambiar la categoría (de todos o de una parte).
+  const modo = modoDe({ destino, mismoPotrero, todos });
   // El pasto se pide al cambiar de potrero, y no en los corrales ni en los feedlots.
   const pideOrigen = porManga ? Boolean(origen?.llevaPasto) : Boolean(destino && !mismoPotrero && modo !== 'CATEGORIA' && origen?.llevaPasto);
   const pideDestino = !porManga && Boolean(destino && !mismoPotrero && modo !== 'CATEGORIA' && destino?.llevaPasto);
 
-  // Qué se propone primero (docs/LOGISTICA_MOVIMIENTOS.md §2): si en el
-  // destino hay una parte del mismo lote, sumarse a ella; si no hay lotes y es
-  // una parte, que siga siendo el mismo lote ("MISMO": NUEVO con mismoLote).
-  useEffect(() => {
-    if (!destino || !lote) return;
-    const deLaFamilia = lotesDestino.find((l) => l.familiaId === lote.familiaId && l.categoriaId === lote.categoriaId);
-    if (cambioCategoria && mismoPotrero && todos) {
-      setModo('CATEGORIA');
-      setCategoriaEntero('');
-    } else if (destete && !lotesDestino.length) {
-      // Los terneros forman su lote (o se va el lote entero): no siguen siendo "el mismo lote".
-      setModo(todos ? 'ENTERO' : 'NUEVO');
-    } else if (deLaFamilia || lotesDestino.length) {
-      setModo('SUMAR');
-      setLoteDestinoId(String((deLaFamilia ?? lotesDestino[0]).loteId));
-    } else if (mismoPotrero) {
-      setModo('NUEVO');
-    } else {
-      setModo(todos ? 'ENTERO' : 'MISMO');
-    }
-    setNuevaCategoriaId(String(lote.categoriaId));
-    // Solo al cambiar de destino.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destino]);
-
-  // "Sigue siendo el mismo lote" es para una parte: si van todas, el lote entero.
-  useEffect(() => {
-    if (modo === 'MISMO' && todos) setModo('ENTERO');
-    if (destete && modo === 'NUEVO' && todos && destino) setModo('ENTERO');
-    if (destete && modo === 'ENTERO' && !todos) setModo('NUEVO');
-  }, [modo, todos, destete, destino]);
+  const enDestino = useMemo(() => juntosEnDestino(lotesDestino, lote, categoriaNueva), [lotesDestino, lote, categoriaNueva]);
 
   const cuerpo = useMemo(() => {
     // Por la Manga: el servidor elige el destino (la Manga) y el modo.
@@ -173,17 +147,22 @@ export default function MoverPage() {
       ...(partidasAMano && { partidas: partidasAMano }),
     };
     const aparte = {
-      ...(aparteSale && modo !== 'SUMAR' && modo !== 'CATEGORIA' && { sale: aparteSale }),
+      ...(aparteSale && modo !== 'CATEGORIA' && { sale: aparteSale }),
       ...(aparteQueda && !todos && modo !== 'CATEGORIA' && { queda: aparteQueda }),
     };
     if (Object.keys(aparte).length) base.aparte = aparte;
     if (destete && !madresId) return null;
-    if (modo === 'MISMO') return { ...base, modo: 'NUEVO', mismoLote: true };
-    if (modo === 'SUMAR') return loteDestinoId ? { ...base, loteDestinoId: Number(loteDestinoId) } : null;
-    if (modo === 'NUEVO') return nuevaCategoriaId ? { ...base, nuevoLote: { nombre: nuevoNombre, categoriaId: Number(nuevaCategoriaId) } } : null;
-    if (modo === 'CATEGORIA') return categoriaEntero ? { ...base, categoriaId: Number(categoriaEntero) } : null;
-    return { ...base, ...(categoriaEntero && { categoriaId: Number(categoriaEntero) }) };
-  }, [lote, destinoId, modo, n, fecha, loteId, peso, nota, loteDestinoId, nuevoNombre, nuevaCategoriaId, categoriaEntero, destete, madresId, pideOrigen, pideDestino, pastoOrigen, pastoDestino, porManga, operacionId, partidasAMano, aparteSale, aparteQueda, todos]);
+    // En el mismo potrero solo se cambia la categoría: sin una categoría nueva no hay nada que hacer.
+    if (mismoPotrero && !categoriaNueva) return null;
+    const categoria = categoriaNueva && { categoriaId: Number(categoriaNueva) };
+    if (modo === 'MISMO') return { ...base, modo: 'NUEVO', mismoLote: true, ...categoria };
+    return { ...base, ...categoria };
+  }, [lote, destinoId, modo, n, fecha, loteId, peso, nota, categoriaNueva, mismoPotrero, destete, madresId, pideOrigen, pideDestino, pastoOrigen, pastoDestino, porManga, operacionId, partidasAMano, aparteSale, aparteQueda, todos]);
+
+  // Al cambiar de destino o de cuántos van, la categoría vuelve a la del lote.
+  useEffect(() => {
+    setCategoriaNueva('');
+  }, [destinoId]);
 
   // Si cambia el lote o cuántas salen, el reparto a mano se vuelve a elegir.
   useEffect(() => {
@@ -223,10 +202,10 @@ export default function MoverPage() {
       }
       const hecho =
         m.tipo === 'DESTETE'
-          ? `Destete registrado: ${m.cabezas} ${m.categoriaOrigen} al lote ${m.loteDestino} (${m.potreroDestino}); madres: ${m.loteMadres}.`
-          : m.modo === 'CATEGORIA'
-            ? `Categoría cambiada: el lote ${m.loteOrigen} pasa de ${m.categoriaOrigen} a ${m.categoriaDestino}.`
-            : `Movimiento registrado: ${m.cabezas} ${m.categoriaOrigen} al lote ${m.loteDestino} (${m.potreroDestino}).`;
+          ? `Destete registrado: ${m.cabezas} ${m.categoriaOrigen} del lote ${m.loteOrigen} a ${m.potreroDestino}; madres: ${m.loteMadres}.`
+          : m.modo === 'CATEGORIA' || m.potreroDestinoId === origen.id
+            ? `Categoría cambiada: ${m.cabezas} del lote ${m.loteOrigen} pasan de ${m.categoriaOrigen} a ${m.categoriaDestino}.`
+            : `Movimiento registrado: ${m.cabezas} ${m.categoriaOrigen} del lote ${m.loteOrigen} a ${m.potreroDestino}.`;
       const aviso = [hecho, textoSigueAbierta(op)].filter(Boolean).join(' ');
       // Desde la Manga, la ficha del potrero al que fueron (o la de la operación).
       navigate(rutaDespues(op, `/pecuaria/potreros/${desdeManga ? m.potreroDestinoId : potreroId}`), { state: { aviso } });
@@ -320,7 +299,7 @@ export default function MoverPage() {
           <h2 className="font-semibold">2. Van a la Manga{origen.campo?.nombre ? ` de ${origen.campo.nombre}` : ''}</h2>
           <p className="text-sm text-suelo-700">
             {operacionId ? `Se suman a la operación #${operacionId}.` : 'Empieza una operación nueva.'}{' '}
-            {n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}: los que van forman un lote nuevo, con su número.` : 'Va el lote entero.'}
+            {n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}: siguen siendo del lote ${lote.lote}.` : 'Va el grupo entero.'}
           </p>
           {sigue && <p className="text-sm text-suelo-600">Después: {textoSigue(sigue).replace(/^Ahora, /, '')}</p>}
         </section>
@@ -343,117 +322,47 @@ export default function MoverPage() {
         </select>
 
         {destino && (
-          <div className="space-y-2">
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-sm text-suelo-600">
               <UsoBadge uso={destino.usoActual} />
               {destino.stock?.cabHa != null && <span>{formatNumero(destino.stock.cabHa, 2)} cab/ha hoy</span>}
             </div>
 
-            {lotesDestino.map((l) => (
-              <Opcion
-                key={l.loteId}
-                activa={modo === 'SUMAR' && loteDestinoId === String(l.loteId)}
-                onElegir={() => {
-                  setModo('SUMAR');
-                  setLoteDestinoId(String(l.loteId));
-                }}
+            <p className="rounded-md bg-campo-50 px-3 py-2 text-sm text-suelo-800" data-testid="mismo-lote">
+              {textoQueVa({ lote, n, todos, mismoPotrero, destino, enDestino })}
+            </p>
+
+            <label className={etiqueta}>
+              {mismoPotrero ? 'Categoría nueva' : 'Categoría de los que van'}
+              <select
+                value={categoriaNueva}
+                onChange={(e) => setCategoriaNueva(e.target.value)}
+                required={mismoPotrero}
+                className={`${inputClass} mt-1`}
+                aria-label={mismoPotrero ? 'Categoría nueva' : 'Categoría de los que van'}
               >
-                Sumar al lote <strong>{l.lote}</strong>
-                <span className="block text-xs text-suelo-600">
-                  {l.familiaId === lote.familiaId && <span className="text-campo-700">salió del mismo lote · </span>}
-                  {l.categoria} · {formatNumero(l.cabezas)} cab
-                  {l.categoriaId !== lote.categoriaId && (
-                    <span className="text-amber-800"> — ojo: los {lote.categoria} que llegan pasan a ser {l.categoria}</span>
-                  )}
-                </span>
-              </Opcion>
-            ))}
-
-            {!todos && !mismoPotrero && !destete && (
-              <Opcion activa={modo === 'MISMO'} onElegir={() => setModo('MISMO')}>
-                Separar como lote nuevo
-                <span className="block text-xs text-suelo-600">
-                  {lote.categoria} · lleva su propio número y queda anotado que sale de{' '}
-                  {lote.lote}
-                </span>
-              </Opcion>
-            )}
-
-            <Opcion activa={modo === 'NUEVO'} onElegir={() => setModo('NUEVO')}>
-              Formar un lote nuevo
-              <span className="block text-xs text-suelo-600">{destete ? 'El lote de los destetados: con nombre y categoría (por ejemplo, Terneros)' : 'Con nombre y categoría propios'}</span>
-            </Opcion>
-            {modo === 'NUEVO' && (
-              <div className="grid gap-2 pl-2 sm:grid-cols-2">
-                <input
-                  value={nuevoNombre}
-                  onChange={(e) => setNuevoNombre(e.target.value)}
-                  placeholder={`Nombre (si no, "${destino.nombre} · categoría")`}
-                  className={inputClass}
-                  aria-label="Nombre del lote nuevo"
-                />
-                <select value={nuevaCategoriaId} onChange={(e) => setNuevaCategoriaId(e.target.value)} className={inputClass} aria-label="Categoría del lote nuevo">
-                  {categorias.map((c) => (
+                <option value="">{mismoPotrero ? 'Elegí la categoría…' : `Sin cambio (${lote.categoria})`}</option>
+                {categorias
+                  .filter((c) => c.id !== lote.categoriaId)
+                  .map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nombre}
                     </option>
                   ))}
-                </select>
+              </select>
+            </label>
+
+            {enDestino.otros.length > 0 && (
+              <div className="text-sm text-suelo-600" data-testid="otros-lotes-destino">
+                <p>También hay en {destino.nombre} (otros lotes: no se juntan):</p>
+                <ul className="mt-1 list-disc pl-5">
+                  {enDestino.otros.map((l) => (
+                    <li key={l.loteId}>
+                      {l.lote} · {l.categoria} · {formatNumero(l.cabezas)} cab
+                    </li>
+                  ))}
+                </ul>
               </div>
-            )}
-
-            {todos && mismoPotrero && !destete && (
-              <>
-                <Opcion
-                  activa={modo === 'CATEGORIA'}
-                  onElegir={() => {
-                    setModo('CATEGORIA');
-                    setCategoriaEntero('');
-                  }}
-                >
-                  Cambiar la categoría del lote
-                  <span className="block text-xs text-suelo-600">Se queda en {destino.nombre}; queda registrado como movimiento</span>
-                </Opcion>
-                {modo === 'CATEGORIA' && (
-                  <label className={`${etiqueta} pl-2`}>
-                    Categoría nueva
-                    <select required value={categoriaEntero} onChange={(e) => setCategoriaEntero(e.target.value)} className={`${inputClass} mt-1`}>
-                      <option value="">Elegí la categoría…</option>
-                      {categorias
-                        .filter((c) => c.id !== lote.categoriaId)
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.nombre}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
-              </>
-            )}
-
-            {todos && !mismoPotrero && (
-              <>
-                <Opcion activa={modo === 'ENTERO'} onElegir={() => setModo('ENTERO')}>
-                  Mover el lote entero
-                  <span className="block text-xs text-suelo-600">Sigue siendo el lote {lote.lote}, ahora en {destino.nombre}</span>
-                </Opcion>
-                {modo === 'ENTERO' && (
-                  <label className={`${etiqueta} pl-2`}>
-                    Categoría al llegar
-                    <select value={categoriaEntero} onChange={(e) => setCategoriaEntero(e.target.value)} className={`${inputClass} mt-1`}>
-                      <option value="">Sin cambio ({lote.categoria})</option>
-                      {categorias
-                        .filter((c) => c.id !== lote.categoriaId)
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.nombre}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
-              </>
             )}
           </div>
         )}
@@ -498,12 +407,10 @@ export default function MoverPage() {
       {!porManga && modo && modo !== 'CATEGORIA' && (
         <section className="mt-4 space-y-2" aria-label="Aparte">
           <p className="text-sm font-medium text-suelo-700">¿Es un aparte? (opcional)</p>
-          {modo !== 'SUMAR' && (
-            <div className="space-y-1">
-              <p className="text-xs text-suelo-600">Los que salen</p>
-              <ElegirTamano valor={aparteSale} onCambiar={setAparteSale} etiqueta="Aparte de los que salen" />
-            </div>
-          )}
+          <div className="space-y-1">
+            <p className="text-xs text-suelo-600">Los que salen</p>
+            <ElegirTamano valor={aparteSale} onCambiar={setAparteSale} etiqueta="Aparte de los que salen" />
+          </div>
           {!todos && (
             <div className="space-y-1">
               <p className="text-xs text-suelo-600">Los que quedan</p>
@@ -513,7 +420,17 @@ export default function MoverPage() {
         </section>
       )}
 
-      {problema && <p className="mt-4 rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-900">{problema}</p>}
+      {problema && (
+        <div className="mt-4 rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-900">
+          <p>{problema}</p>
+          {/* Separar dos lotes que estaban juntos: solo por la Manga (P1). */}
+          {/por la Manga/.test(problema) && !desdeManga && (
+            <Link to={`/pecuaria/mover?potrero=${potreroId}&lote=${loteId}&manga=1`} className="mt-1 inline-block font-medium text-campo-700 hover:underline">
+              Llevarlos a la Manga
+            </Link>
+          )}
+        </div>
+      )}
       {previa?.avisos?.map((a) => (
         <div key={a} className="mt-3">
           <Notice>{a}</Notice>
@@ -596,17 +513,41 @@ function PartidasQueSalen({ texto, delLote, n, reparto, onCambiar }) {
   );
 }
 
-function Opcion({ activa, onElegir, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onElegir}
-      aria-pressed={activa}
-      className={`w-full rounded-md border px-3 py-2 text-left text-sm ${activa ? 'border-campo-500 bg-campo-50' : 'border-suelo-300 hover:border-suelo-400'}`}
-    >
-      {children}
-    </button>
-  );
+// Qué modo se manda (lotes en grupos): el grupo entero a otro potrero
+// (ENTERO), una parte (MISMO: un grupo del mismo lote) o, en el mismo potrero,
+// cambiar la categoría (de todos: CATEGORIA; de una parte: MISMO).
+export function modoDe({ destino, mismoPotrero, todos }) {
+  if (!destino) return '';
+  if (mismoPotrero) return todos ? 'CATEGORIA' : 'MISMO';
+  return todos ? 'ENTERO' : 'MISMO';
+}
+
+// Lo que hay en el destino: el grupo del mismo lote con la categoría con que
+// llegan (se juntan solos) y los otros lotes (no se juntan nunca).
+export function juntosEnDestino(lineas, lote, categoriaNueva) {
+  if (!lote) return { igual: null, otros: [] };
+  const categoriaId = categoriaNueva ? Number(categoriaNueva) : lote.categoriaId;
+  const mismos = (lineas ?? []).filter((l) => l.familiaId === lote.familiaId);
+  return {
+    igual: mismos.find((l) => l.categoriaId === categoriaId && mismoEstado(l, lote)) ?? null,
+    otros: (lineas ?? []).filter((l) => l.familiaId !== lote.familiaId),
+  };
+}
+const claveEstados = (l) => (l.estados ?? []).map((e) => `${e.proceso?.id}:${e.rol}`).sort().join('|');
+const mismoEstado = (a, b) => claveEstados(a) === claveEstados(b);
+
+// El renglón que explica qué pasa con los que van.
+export function textoQueVa({ lote, n, todos, mismoPotrero, destino, enDestino }) {
+  const parte = n > 0 && !todos ? `${formatNumero(n)} de ${formatNumero(lote.cabezas)}` : null;
+  if (mismoPotrero) {
+    return parte
+      ? `Se quedan en ${destino.nombre}: ${parte} siguen siendo del lote ${lote.lote}, con la categoría nueva.`
+      : `Se quedan en ${destino.nombre}: el grupo entero del lote ${lote.lote} cambia de categoría.`;
+  }
+  const junta = enDestino?.igual ? ` Se juntan con los ${formatNumero(enDestino.igual.cabezas)} del mismo lote que ya están ahí.` : '';
+  return parte
+    ? `Van ${parte}: siguen siendo del lote ${lote.lote}, ahora también en ${destino.nombre}.${junta}`
+    : `Va el grupo entero: sigue siendo el lote ${lote.lote}, ahora en ${destino.nombre}.${junta}`;
 }
 
 // Cómo quedan los potreros: antes → después.

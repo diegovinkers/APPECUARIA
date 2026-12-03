@@ -11,11 +11,10 @@ import {
   anularPasto,
   anularLluvia,
   anularCargaLluvia,
-  registrarMovimiento,
 } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
-import { EnProceso, Hectareas, UsoBadge, aprox, familiasJuntas, formatFecha, formatNumero, formatUsd } from '../components/pecuaria';
+import { EnProceso, Hectareas, UsoBadge, aprox, formatFecha, formatNumero, formatUsd } from '../components/pecuaria';
 import usePuede from '../hooks/usePuede';
 import HistorialPotrero from '../components/HistorialPotrero';
 import { PastoMarca } from '../components/PastoSelector';
@@ -66,19 +65,6 @@ export default function PotreroPage() {
     } catch (error) {
       setErrors(getErrorMessages(error, 'No se pudo guardar'));
     }
-  }
-
-  // Unir las partes de un mismo lote que quedaron juntas: cada una se suma a
-  // la que se queda (un "sumar a otro lote" en el mismo potrero).
-  async function unir({ queda, suman }) {
-    const nombres = suman.map((l) => l.lote).join(', ');
-    if (!window.confirm(`¿Unir ${nombres} en ${queda.lote}? Queda registrado como movimiento.`)) return;
-    await guardar(async () => {
-      for (const l of suman) {
-        await registrarMovimiento({ loteOrigenId: l.loteId, cabezas: l.cabezas, destinoPotreroId: potrero.id, modo: 'SUMAR', loteDestinoId: queda.loteId, fecha: hoy() });
-      }
-      return null;
-    }, `Unidas: ${nombres} ahora es parte de ${queda.lote}.`);
   }
 
   if (!potrero) {
@@ -245,17 +231,6 @@ export default function PotreroPage() {
           <p className="mt-2 text-xs text-amber-800">Sin hectáreas confirmadas: no se calculan los valores por hectárea.</p>
         )}
         {stock && !stock.kilosCompletos && <p className="mt-2 text-xs text-amber-800">Hay categorías sin peso promedio: los kilos están incompletos.</p>}
-        {puedo('pecuaria:CREAR') &&
-          familiasJuntas(stock?.lineas).map((g) => (
-            <div key={g.queda.loteId} className="mt-2 rounded-md border border-campo-300 bg-campo-50 p-3 text-sm">
-              <p>
-                <strong>{[g.queda, ...g.suman].map((l) => l.lote).join(' y ')}</strong> salieron del mismo lote y están juntos acá.
-              </p>
-              <button type="button" onClick={() => unir(g)} className="mt-2 rounded-md bg-boton px-3 py-1.5 font-medium text-white hover:bg-boton-hover">
-                Unirlas en {g.queda.lote}
-              </button>
-            </div>
-          ))}
       </section>
 
       {historial && (
@@ -762,10 +737,11 @@ function LoteFila({ linea: l, esCorral }) {
         </Link>
         {/* En el celular, la categoría va debajo (si el nombre no la dice ya). */}
         {!l.lote.includes(l.categoria) && <p className="text-xs text-suelo-600 md:hidden">{l.categoria}</p>}
-        {/* De qué partidas son ("30 del 26 y 10 del 27"); nada si no se sabe. */}
-        {(l.partidasTexto || l.aparteTexto) && (
+        {/* Las etiquetas del grupo, al lado del número (lotes en grupos, 02/12):
+            el estado en el proceso ("Preñada"), el aparte y de qué partidas son. */}
+        {(l.estados?.length > 0 || l.partidasTexto || l.aparteTexto) && (
           <p className="text-xs text-suelo-600" data-testid="partidas-lote">
-            {[l.aparteTexto, l.partidasTexto].filter(Boolean).join(' · ')}
+            {[...(l.estados ?? []).map((e) => e.nombre), l.aparteTexto, l.partidasTexto].filter(Boolean).join(' · ')}
           </p>
         )}
         {esCorral && (

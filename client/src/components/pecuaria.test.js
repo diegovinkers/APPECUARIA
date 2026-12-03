@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aprox, cabezasPorCategoria, opcionPotrero, queHayYUso, familiasJuntas, formatDiaMes, formatMetros, formatUsd, nombreConSigla, textoFaltan } from './pecuaria.jsx';
+import { aprox, cabezasPorCategoria, opcionPotrero, queHayYUso, formatDiaMes, lotesConCabezas, formatMetros, formatUsd, nombreConSigla, textoFaltan } from './pecuaria.jsx';
 
 describe('nombreConSigla', () => {
   const p = { nombre: '8.1', campo: { sigla: 'EG' } };
@@ -28,20 +28,6 @@ describe('cabezasPorCategoria', () => {
   });
 });
 
-describe('familiasJuntas', () => {
-  const l = (loteId, familiaId, categoriaId = 1, cabezas = 10) => ({ loteId, lote: `L${loteId}`, familiaId, categoriaId, cabezas });
-  it('agrupa las partes del mismo lote y la misma categoría; se queda la raíz', () => {
-    const [g] = familiasJuntas([l(7, 5), l(5, 5), l(9, 9)]);
-    expect(g.queda.loteId).toBe(5);
-    expect(g.suman.map((x) => x.loteId)).toEqual([7]);
-  });
-  it('sin la raíz, se queda la más vieja; con otra categoría o sola, no hay nada que unir', () => {
-    expect(familiasJuntas([l(8, 5), l(7, 5)])[0].queda.loteId).toBe(7);
-    expect(familiasJuntas([l(7, 5, 1), l(8, 5, 2)])).toEqual([]);
-    expect(familiasJuntas([l(5, 5)])).toEqual([]);
-    expect(familiasJuntas(undefined)).toEqual([]);
-  });
-});
 
 describe('aprox y formatUsd', () => {
   it('"≈" solo si es estimado; dólares con punto de miles', () => {
@@ -92,5 +78,14 @@ describe('opcionPotrero / queHayYUso (los selectores de potrero)', () => {
 
   it('un potrero que vino sin esos datos muestra solo el nombre', () => {
     expect(opcionPotrero({ id: 1, nombre: 'O1' })).toBe('O1');
+  });
+});
+
+// Lotes en grupos (02/12): en la tabla de Potreros, los lotes con sus cabezas.
+describe('lotesConCabezas', () => {
+  it('suma los grupos del mismo lote; sin cabezas no cuenta', () => {
+    const l = (lote, cabezas) => ({ lote, cabezas });
+    expect(lotesConCabezas([l('26-07', 100), l('26-12', 50), l('26-07', 30), l('26-15', 0)])).toBe('26-07 · 130 cab, 26-12 · 50 cab');
+    expect(lotesConCabezas([])).toBe('');
   });
 });

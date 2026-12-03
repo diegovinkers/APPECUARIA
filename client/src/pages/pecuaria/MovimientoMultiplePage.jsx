@@ -19,21 +19,26 @@ const pasoVacio = (id, desde = {}) => ({
   cabezas: '',
   peso: '',
   destinoPotreroId: '',
-  modo: '',
-  loteDestinoId: '',
+  // La categoría de los que van ('' = la del lote).
   categoriaId: '',
-  nombre: '',
   ...desde,
 });
 
-// Lo que propone la app al elegir el destino: sumar a un lote de la misma
-// categoría; si no hay, el lote entero (si van todas); si no, un lote nuevo.
-function modoSugerido(paso, lote, lotesDestino) {
-  const igual = lotesDestino.find((l) => l.categoriaId === lote.categoriaId && l.loteId !== lote.loteId);
-  if (igual) return { modo: 'SUMAR', loteDestinoId: String(igual.loteId) };
-  const todas = Number(paso.cabezas) === lote.cabezas;
-  if (todas && paso.destinoPotreroId !== paso.potreroOrigenId) return { modo: 'ENTERO', loteDestinoId: '' };
-  return { modo: 'NUEVO', loteDestinoId: '', categoriaId: String(lote.categoriaId) };
+// Lo que se manda de un paso (lotes en grupos, 02/12): nunca un lote nuevo ni
+// sumar a otro lote. Si van todas, el grupo entero; si no, una parte que sigue
+// siendo del mismo lote. Si en el destino hay un grupo igual del mismo lote,
+// el servidor los junta solo.
+export function pasoParaApi(p, lote) {
+  const n = Number.parseInt(p.cabezas, 10) || 0;
+  if (!lote || n < 1 || n > lote.cabezas || !p.destinoPotreroId) return null;
+  return {
+    loteOrigenId: lote.loteId,
+    cabezas: n,
+    destinoPotreroId: Number(p.destinoPotreroId),
+    ...(n === lote.cabezas ? { modo: 'ENTERO' } : { modo: 'NUEVO', mismoLote: true }),
+    ...(p.categoriaId && Number(p.categoriaId) !== lote.categoriaId && { categoriaId: Number(p.categoriaId) }),
+    ...(p.peso.trim() && { pesoPromedioKg: Number(p.peso.replace(',', '.')) }),
+  };
 }
 
 // Movimiento múltiple (paso 5 del rediseño, DECISIONES §11): una cadena de
@@ -70,25 +75,22 @@ export default function MovimientoMultiplePage() {
       const i = ps.findIndex((p) => p.id === id);
       const nuevos = ps.map((p) => (p.id === id ? { ...p, ...cambios } : p));
       const sig = nuevos[i + 1];
-      const tocaDestino = 'destinoPotreroId' in cambios || 'modo' in cambios || 'loteDestinoId' in cambios;
-      if (tocaDestino && sig?.enCadena && !sig.loteOrigenId) {
+      if ('destinoPotreroId' in cambios && sig?.enCadena && !sig.loteOrigenId) {
         const destino = nuevos[i].destinoPotreroId;
-        nuevos[i + 1] = { ...pasoVacio(sig.id), enCadena: true, ...(destino && desdeElDestino(destino, nuevos.slice(0, i + 1))) };
+        nuevos[i + 1] = { ...pasoVacio(sig.id), enCadena: true, ...(destino && desdeElDestino(destino)) };
       }
       return nuevos;
     });
   const agregar = (desde) => setPasos((ps) => [...ps, pasoVacio(siguiente.current++, desde)]);
 
   // Movimiento en cadena (26/11, pedido de Diego): A → B, y el paso que se
-  // agrega arranca desde B (B → C, después C → D...). Si en B queda un solo
-  // lote para mover, también lo elige. Si en B no había nada antes de empezar
-  // (solo lo que llega), el paso nuevo arranca vacío.
-  function desdeElDestino(destinoPotreroId, anteriores) {
-    const recibieron = new Set(anteriores.filter((p) => p.modo === 'SUMAR' && p.loteDestinoId).map((p) => Number(p.loteDestinoId)));
+  // agrega arranca desde B (B → C, después C → D...). Si en B hay un solo
+  // lote, también lo elige. Si en B no había nada antes de empezar (solo lo
+  // que llega), el paso nuevo arranca vacío.
+  function desdeElDestino(destinoPotreroId) {
     const habia = lotesDe(destinoPotreroId);
     if (!habia.length) return {};
-    const libres = habia.filter((l) => !recibieron.has(l.loteId));
-    const unico = libres.length === 1 ? libres[0] : null;
+    const unico = habia.length === 1 ? habia[0] : null;
     return {
       potreroOrigenId: String(destinoPotreroId),
       loteOrigenId: unico ? String(unico.loteId) : '',
@@ -98,15 +100,13 @@ export default function MovimientoMultiplePage() {
   }
   function agregarEnCadena() {
     const ultimo = pasos.at(-1);
-    agregar(ultimo?.destinoPotreroId ? desdeElDestino(ultimo.destinoPotreroId, pasos) : {});
+    agregar(ultimo?.destinoPotreroId ? desdeElDestino(ultimo.destinoPotreroId) : {});
   }
   const quitar = (id) => setPasos((ps) => ps.filter((p) => p.id !== id));
 
   // Para cada paso: su lote de origen, los lotes que puede usar como origen (los
-  // de antes de empezar, menos los que recibieron en un paso anterior) y el
-  // aviso de mezcla en el destino.
+  // de antes de empezar) y el aviso de mezcla en el destino.
   const analisis = useMemo(() => {
-    const recibieron = new Set();
     // Los lotes que se van enteros de su potrero en algún paso: ya no "están" en el destino.
     const seVan = new Set(
       pasos
@@ -117,21 +117,15 @@ export default function MovimientoMultiplePage() {
         .filter(Boolean),
     );
     return pasos.map((p) => {
-      const opciones = lotesDe(p.potreroOrigenId).filter((l) => !recibieron.has(l.loteId));
+      const opciones = lotesDe(p.potreroOrigenId);
       const lote = opciones.find((l) => String(l.loteId) === p.loteOrigenId) ?? null;
       const lotesDestino = lotesDe(p.destinoPotreroId);
       let aviso = null;
       if (lote && p.destinoPotreroId && p.destinoPotreroId !== p.potreroOrigenId) {
-        const llega =
-          p.modo === 'SUMAR'
-            ? lotesDestino.find((l) => String(l.loteId) === p.loteDestinoId)?.categoria
-            : p.modo === 'NUEVO'
-              ? (categorias.find((c) => String(c.id) === p.categoriaId)?.nombre ?? lote.categoria)
-              : lote.categoria;
-        const otras = lotesDestino.filter((l) => !seVan.has(l.loteId) && l.categoria !== llega && String(l.loteId) !== p.loteDestinoId);
+        const llega = categorias.find((c) => String(c.id) === p.categoriaId)?.nombre ?? lote.categoria;
+        const otras = lotesDestino.filter((l) => !seVan.has(l.loteId) && l.categoria !== llega);
         if (otras.length) aviso = { llega, otras };
       }
-      if (p.modo === 'SUMAR' && p.loteDestinoId) recibieron.add(Number(p.loteDestinoId));
       return { opciones, lote, lotesDestino, aviso };
     });
     // lotesDe depende de `ordenados`.
@@ -141,24 +135,8 @@ export default function MovimientoMultiplePage() {
   const cuerpo = useMemo(() => {
     const lista = [];
     for (const [i, p] of pasos.entries()) {
-      const { lote } = analisis[i];
-      const n = Number.parseInt(p.cabezas, 10) || 0;
-      if (!lote || n < 1 || n > lote.cabezas || !p.destinoPotreroId || !p.modo) return null;
-      const paso = {
-        loteOrigenId: lote.loteId,
-        cabezas: n,
-        destinoPotreroId: Number(p.destinoPotreroId),
-        modo: p.modo,
-        ...(p.peso.trim() && { pesoPromedioKg: Number(p.peso.replace(',', '.')) }),
-      };
-      if (p.modo === 'SUMAR') {
-        if (!p.loteDestinoId) return null;
-        paso.loteDestinoId = Number(p.loteDestinoId);
-      }
-      if (p.modo === 'NUEVO') {
-        if (!p.categoriaId) return null;
-        paso.nuevoLote = { categoriaId: Number(p.categoriaId), ...(p.nombre.trim() && { nombre: p.nombre.trim() }) };
-      }
+      const paso = pasoParaApi(p, analisis[i].lote);
+      if (!paso) return null;
       lista.push(paso);
     }
     return { fecha, ...(nota.trim() && { nota: nota.trim() }), pasos: lista };
@@ -266,18 +244,11 @@ export default function MovimientoMultiplePage() {
 }
 
 function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, onCambiar, onQuitar, onLiberar }) {
-  const { opciones, lote, lotesDestino, aviso } = info;
+  const { opciones, lote, aviso } = info;
   const conAnimales = potreros.filter((x) => (x.stock?.lotes ?? []).length > 0);
   const todas = lote && Number(p.cabezas) === lote.cabezas;
 
-  function elegirDestino(destinoPotreroId) {
-    const cambios = { destinoPotreroId };
-    if (lote && destinoPotreroId) {
-      const destino = potreros.find((x) => String(x.id) === destinoPotreroId)?.stock?.lotes ?? [];
-      Object.assign(cambios, modoSugerido({ ...p, destinoPotreroId }, lote, destino));
-    }
-    onCambiar(cambios);
-  }
+  const elegirDestino = (destinoPotreroId) => onCambiar({ destinoPotreroId });
 
   return (
     <li className="space-y-3 rounded-lg border border-suelo-200 bg-superficie p-4">
@@ -292,9 +263,7 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
       {p.enCadena && p.potreroOrigenId && (
         <p className="-mt-1 text-xs text-suelo-500" data-testid="en-cadena">
           ↳ Sigue desde {nombreDe(p.potreroOrigenId)}, donde llegó el movimiento anterior.{' '}
-          {opciones.length
-            ? 'Lo podés cambiar.'
-            : `Lo que había ahí recibe los animales del movimiento anterior: para moverlo, en ese elegí "Formar un lote nuevo".`}
+          Lo podés cambiar.
         </p>
       )}
       <div className="grid grid-cols-2 gap-2">
@@ -303,7 +272,7 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
           <select
             value={p.potreroOrigenId}
             required
-            onChange={(e) => onCambiar({ potreroOrigenId: e.target.value, loteOrigenId: '', modo: '', loteDestinoId: '', enCadena: false })}
+            onChange={(e) => onCambiar({ potreroOrigenId: e.target.value, loteOrigenId: '', categoriaId: '', enCadena: false })}
             className={`${inputClass} mt-1`}
             aria-label={`Potrero de origen del movimiento ${n}`}
           >
@@ -321,7 +290,7 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
             value={p.loteOrigenId}
             onChange={(e) => {
               const l = opciones.find((x) => String(x.loteId) === e.target.value);
-              onCambiar({ loteOrigenId: e.target.value, cabezas: l ? String(l.cabezas) : '', modo: '', loteDestinoId: '', destinoPotreroId: '' });
+              onCambiar({ loteOrigenId: e.target.value, cabezas: l ? String(l.cabezas) : '', categoriaId: '', destinoPotreroId: '' });
             }}
             required
             disabled={!p.potreroOrigenId}
@@ -375,37 +344,29 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
       {lote && Number(p.cabezas) > lote.cabezas && <p className="text-sm text-red-700">El lote tiene {formatNumero(lote.cabezas)} cabezas.</p>}
 
       {lote && p.destinoPotreroId && (
-        <fieldset className="space-y-1.5 text-sm">
-          <legend className="text-xs text-suelo-500">En el destino</legend>
-          {lotesDestino
-            .filter((l) => l.loteId !== lote.loteId)
-            .map((l) => (
-              <label key={l.loteId} className="flex items-center gap-2">
-                <input type="radio" checked={p.modo === 'SUMAR' && p.loteDestinoId === String(l.loteId)} onChange={() => onCambiar({ modo: 'SUMAR', loteDestinoId: String(l.loteId) })} />
-                Sumar al lote {l.lote} ({l.categoria})
-              </label>
-            ))}
-          <label className="flex items-center gap-2">
-            <input type="radio" checked={p.modo === 'NUEVO'} onChange={() => onCambiar({ modo: 'NUEVO', loteDestinoId: '', categoriaId: p.categoriaId || String(lote.categoriaId) })} />
-            Formar un lote nuevo
-          </label>
-          {p.modo === 'NUEVO' && (
-            <div className="grid gap-2 pl-6 sm:grid-cols-2">
-              <input value={p.nombre} onChange={(e) => onCambiar({ nombre: e.target.value })} placeholder="Nombre (opcional)" aria-label={`Nombre del lote nuevo del movimiento ${n}`} className={inputClass} />
-              <select value={p.categoriaId} onChange={(e) => onCambiar({ categoriaId: e.target.value })} aria-label={`Categoría del lote nuevo del movimiento ${n}`} className={inputClass}>
-                {categorias.map((c) => (
+        <div className="space-y-1.5 text-sm">
+          <p className="text-suelo-700" data-testid={`mismo-lote-${n}`}>
+            {todas ? `Va el grupo entero: sigue siendo el lote ${lote.lote}.` : `Siguen siendo del lote ${lote.lote}.`}
+          </p>
+          <label className={etiqueta}>
+            Categoría de los que van
+            <select
+              value={p.categoriaId}
+              onChange={(e) => onCambiar({ categoriaId: e.target.value })}
+              aria-label={`Categoría de los que van del movimiento ${n}`}
+              className={`${inputClass} mt-1`}
+            >
+              <option value="">Sin cambio ({lote.categoria})</option>
+              {categorias
+                .filter((c) => c.id !== lote.categoriaId)
+                .map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nombre}
                   </option>
                 ))}
-              </select>
-            </div>
-          )}
-          <label className={`flex items-center gap-2 ${todas ? '' : 'text-suelo-400'}`}>
-            <input type="radio" disabled={!todas} checked={p.modo === 'ENTERO'} onChange={() => onCambiar({ modo: 'ENTERO', loteDestinoId: '' })} />
-            Va el lote entero {todas ? '' : '(solo si van todas sus cabezas)'}
+            </select>
           </label>
-        </fieldset>
+        </div>
       )}
 
       {aviso && (

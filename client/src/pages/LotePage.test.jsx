@@ -44,24 +44,41 @@ describe('la ficha del lote', () => {
     await act(async () => {});
   };
 
-  it('repartido: las partes con sus cabezas, el total y las de otras estancias', async () => {
+  it('repartido en grupos: dónde está cada uno (lugar, estado, categoría, cabezas, días), el total y los de otras estancias', async () => {
     api.getLote.mockResolvedValue({
       data: datos({
-        raiz: { id: 5, nombre: 'Terneras' },
+        raiz: { id: 5, nombre: '26-12' },
         cabezas: 272,
         otrasEstancias: 1,
         partes: [
-          { id: 5, nombre: 'Terneras', potrero: { id: 1, nombre: '8.1' }, categoria: 'Terneras', cabezas: 72 },
-          { id: 9, nombre: 'Terneras · P 15', potrero: { id: 2, nombre: 'P 15' }, categoria: 'Terneras', cabezas: 200 },
+          { id: 5, nombre: '26-12', potrero: { id: 1, nombre: '8.1' }, categoria: 'Terneras', cabezas: 72, estados: [], dias: 12 },
+          { id: 9, nombre: '26-12', potrero: { id: 2, nombre: 'P 15' }, categoria: 'Vaquillonas', cabezas: 200, estados: [{ rol: 'PRENADAS', nombre: 'Preñada', proceso: { id: 3 } }], dias: 4 },
         ],
       }),
     });
     await montar();
-    const cuadro = contenedor.querySelector('[aria-label="Lote repartido"]');
-    expect(cuadro.textContent).toMatch(/Repartido en 2 potreros · 272 cab en total/);
-    expect(cuadro.textContent).toMatch(/Terneras \(este\)/);
-    expect(cuadro.querySelector('a[href="/pecuaria/lotes/9"]').textContent).toBe('Terneras · P 15');
-    expect(cuadro.textContent).toMatch(/Y 1 parte en otra estancia/);
+    const cuadro = contenedor.querySelector('[aria-label="Dónde está el lote"]');
+    expect(cuadro.textContent).toMatch(/Repartido en 2 grupos · 272 cab en total/);
+    const filas = [...cuadro.querySelectorAll('[data-testid="grupo-lote"]')].map((f) => [...f.querySelectorAll('td')].map((c) => c.textContent));
+    expect(filas).toEqual([
+      ['8.1 (este)', 'Terneras', '72', '—', '12'],
+      ['P 15Preñada', 'Vaquillonas', '200', '—', '4'],
+    ]);
+    expect(cuadro.querySelector('a[href="/pecuaria/lotes/9"]').textContent).toBe('P 15');
+    expect(cuadro.textContent).toMatch(/Y 1 grupo en otra estancia/);
+  });
+
+  it('un lote de terneros dice de qué madres viene (exacto u origen mixto)', async () => {
+    api.getLote.mockResolvedValue({ data: { ...datos(null), madres: { mixto: true, lotes: [{ id: 20, nombre: '26-03' }, { id: 21, nombre: 'Vacas del bajo' }] } } });
+    await montar();
+    const madres = contenedor.querySelector('[data-testid="madres-lote"]');
+    expect(madres.textContent).toMatch(/Origen mixto: nacieron donde estaban los lotes 26-03 y Vacas del bajo/);
+    expect(madres.querySelector('a[href="/pecuaria/lotes/21"]')).not.toBeNull();
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    api.getLote.mockResolvedValue({ data: { ...datos(null), madres: { mixto: false, lotes: [{ id: 20, nombre: '26-03' }] } } });
+    await montar();
+    expect(contenedor.querySelector('[data-testid="madres-lote"]').textContent).toMatch(/Hijos del lote 26-03/);
   });
 
   // Nombres de lote (01/12): se cambia desde acá, no desde la tabla del potrero.
@@ -107,7 +124,8 @@ describe('la ficha del lote', () => {
   it('sin familia no muestra el cuadro', async () => {
     api.getLote.mockResolvedValue({ data: datos(null) });
     await montar();
-    expect(contenedor.querySelector('[aria-label="Lote repartido"]')).toBeNull();
+    expect(contenedor.querySelector('[aria-label="Dónde está el lote"]')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="madres-lote"]')).toBeNull();
   });
 
   it('en un corral, la entrada (fecha y peso) se ve y se edita', async () => {
@@ -206,4 +224,47 @@ describe('los eventos del lote', () => {
     expect(contenedor.textContent).toContain('Todavía no tiene eventos');
   });
 
+});
+
+// Lotes en grupos (02/12): un movimiento dentro del mismo lote se cuenta con el número del lote.
+describe('los movimientos del lote', () => {
+  let contenedor;
+  let root;
+  beforeEach(() => {
+    contenedor = document.createElement('div');
+    document.body.appendChild(contenedor);
+    root = createRoot(contenedor);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    contenedor.remove();
+  });
+  it('"26-07: 100 Terneras de 8.1 a P 15", marcado "Mismo lote"', async () => {
+    const lado = (id, nombre) => ({ id, nombre });
+    const m = {
+      id: 1,
+      fecha: '2026-12-01',
+      modo: 'NUEVO',
+      cabezas: 100,
+      categoriaOrigen: 'Terneras',
+      categoriaDestino: 'Terneras',
+      loteOrigen: lado(5, '26-07'),
+      loteDestino: lado(9, '26-07'),
+      potreroOrigen: { id: 1, nombre: '8.1' },
+      potreroDestino: { id: 2, nombre: 'P 15' },
+    };
+    api.getLote.mockResolvedValue({ data: { ...datos(null), movimientos: [m] } });
+    act(() =>
+      root.render(
+        <MemoryRouter initialEntries={['/pecuaria/lotes/5']}>
+          <Routes>
+            <Route path="/pecuaria/lotes/:id" element={<LotePage />} />
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => {});
+    expect(contenedor.textContent).toMatch(/Mismo lote/);
+    expect(contenedor.textContent).toMatch(/26-07: 100 Terneras de 8\.1 a P 15/);
+  });
 });

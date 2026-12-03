@@ -99,7 +99,8 @@ describe('la tabla de potreros', () => {
     montar([potrero(1, '1', 10, 5), potrero(2, '2', 50, 10), potrero(3, '3', 0, 4)]);
     const filas = [...contenedor.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map(textoCompu));
     // Pasto (con el descanso adentro, 02/12) sin dato: —.
-    expect(filas[1]).toEqual(['2', 'Campo natural', '10', '50', '50 Vacas', '—', '—', '—', '5']);
+    // Con los lotes que hay y sus cabezas (lotes en grupos, 02/12): acá el lote se llama "2 · Vacas".
+    expect(filas[1]).toEqual(['2', 'Campo natural', '10', '50', '50 Vacas · 2 · Vacas · 50 cab', '—', '—', '—', '5']);
     expect(filas[2][4]).toBe('vacío');
     expect(textoCompu(contenedor.querySelector('tfoot'))).toMatch(/Total.*3 de 3.*19.*60.*cabezas.*3,16/);
   });

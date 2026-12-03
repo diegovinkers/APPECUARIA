@@ -255,9 +255,18 @@ async function procesosDe(loteIds) {
   return [...new Map([...porLote.values()].flat().map((p) => [p.id, p])).values()];
 }
 
+// Cada grupo de la foto lleva su estado en los procesos abiertos (lotes en
+// grupos, fase 2): "Preñada", "Parida con ternero al pie"...
 export async function getPotrero(req, res) {
   const detalle = await stock.detallePotrero(req.params.id);
-  res.json({ ...detalle, procesos: await procesosDe((detalle.stock?.lineas ?? []).map((l) => l.loteId)) });
+  const lineas = detalle.stock?.lineas ?? [];
+  const [porLote, nombres] = await Promise.all([procesos.procesosDeLotes(lineas.map((l) => l.loteId)), procesosConfig.estadosProceso()]);
+  for (const l of lineas) {
+    l.estados = (porLote.get(l.loteId) ?? [])
+      .filter((p) => p.rol !== 'LIBRES')
+      .map((p) => ({ rol: p.rol, nombre: nombres[p.rol] ?? p.rol, proceso: { id: p.id, nombre: p.nombre } }));
+  }
+  res.json({ ...detalle, procesos: [...new Map([...porLote.values()].flat().map((p) => [p.id, p])).values()] });
 }
 
 export async function getHistorial(req, res) {

@@ -251,6 +251,18 @@ describe('destete desde las paridas de un proceso', () => {
     expect(await numerosGastados()).toBe(antes + 1);
     const T = crias.find((c) => c.raizId == null);
     expect(await prisma.loteMadres.findMany({ where: { loteId: T.id }, select: { loteMadresId: true } })).toEqual([{ loteMadresId: Q.id }]);
+    // La ficha del lote (fase 2): cada grupo con su estado en el proceso; las madres, exactas.
+    const ficha = (await agent.get(`${API}/lotes/${T.id}`).expect(200)).body;
+    expect(ficha.familia.partes.map((p) => p.estados.map((e) => [e.nombre, e.proceso.id]))).toEqual([
+      [['Ternero al pie', proceso.id]],
+      [['Ternero al pie', proceso.id]],
+    ]);
+    expect(ficha.madres).toEqual({ mixto: false, lotes: [{ id: Q.id, nombre: 'Lote Q' }] });
+    // La ficha del potrero: cada grupo con su estado (las madres y sus terneros).
+    const enP12 = (await agent.get(`${API}/potreros/${p12.potrero.id}`).expect(200)).body.stock.lineas;
+    expect(enP12.map((l) => [l.lote, l.estados.map((e) => e.nombre)]).sort()).toEqual(
+      [['Lote Q', ['Parida con ternero al pie']], [T.nombre, ['Ternero al pie']], [T.nombre, ['Ternero al pie']]].sort(),
+    );
     // Destete: los dos grupos a P9, con su categoría; ningún número nuevo.
     for (const c of crias) {
       const categoriaId = c.categoriaId === cat['Terneros chicos'] ? cat.Terneros : cat.Terneras;
@@ -260,5 +272,35 @@ describe('destete desde las paridas de un proceso', () => {
     expect((await enPotrero(agent, P9)).sort()).toEqual([[T.nombre, 'Terneras', 10], [T.nombre, 'Terneros', 10]]);
     expect((await prisma.lote.findUnique({ where: { id: Q.id } })).nombre).toBe('Lote Q');
     await sinErroresDeStock();
+  });
+});
+
+// --- Fase 2: lo que muestra la ficha del lote ---
+
+describe('la ficha del lote muestra sus grupos', () => {
+  it('cada grupo con su lugar, categoría, cabezas y días; la ficha de un grupo es la del lote', async () => {
+    const { agent, A, P2 } = await preparar();
+    await mover(agent, { modo: 'NUEVO', mismoLote: true, loteOrigenId: A.id, cabezas: 100, destinoPotreroId: P2.id }).expect(201);
+    const g = await ultimoLote({ potreroId: P2.id });
+    const ficha = (await agent.get(`${API}/lotes/${A.id}`).expect(200)).body;
+    expect(ficha.familia).toMatchObject({ raiz: { id: A.id, nombre: A.nombre }, cabezas: 500 });
+    expect(ficha.familia.partes.map((p) => [p.id, p.potrero.nombre, p.potrero.tipo, p.categoria, p.cabezas, p.estados, typeof p.dias])).toEqual([
+      [A.id, '1', 'POTRERO', 'Terneros', 400, [], 'number'],
+      [g.id, '2', 'POTRERO', 'Terneros', 100, [], 'number'],
+    ]);
+    // Un lote que no es de terneros no tiene madres.
+    expect(ficha.madres).toBeNull();
+    // Desde el grupo se ve lo mismo.
+    expect((await agent.get(`${API}/lotes/${g.id}`).expect(200)).body.familia.raiz.id).toBe(A.id);
+  });
+
+  it('un lote de terneros nacido donde había dos lotes de vacas: origen mixto', async () => {
+    const { agent, cat, base } = await preparar().then((b) => ({ ...b, base: b }));
+    const nac = await tipo('NACIMIENTO');
+    const { potrero: P7, lote } = await base.potrero('7', { hectareas: 80, lotes: [['W', 'Vacas', 50, 420], ['X', 'Vacas', 40, 420]] });
+    await entrada(agent, { tipoId: nac, potreroId: P7.id, lineas: [{ cabezas: 8, nuevoLote: { categoriaId: cat.Terneros } }] }).expect(201);
+    const T = await ultimoLote({ potreroId: P7.id });
+    const ficha = (await agent.get(`${API}/lotes/${T.id}`).expect(200)).body;
+    expect(ficha.madres).toEqual({ mixto: true, lotes: [{ id: lote.W.id, nombre: 'W' }, { id: lote.X.id, nombre: 'X' }] });
   });
 });

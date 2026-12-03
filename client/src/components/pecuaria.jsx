@@ -26,22 +26,12 @@ export const formatFecha = (iso) => (iso ? iso.split('-').reverse().join('/') : 
 // ("EG 8.1"): hay nombres repetidos entre estancias (pedido de Diego, 19/11).
 export const nombreConSigla = (potrero, todas) => (todas && potrero.campo?.sigla ? `${potrero.campo.sigla} ${potrero.nombre}` : potrero.nombre);
 
-// Partes de un mismo lote repartido (familia de lotes) que quedaron juntas en
-// un potrero, con la misma categoría: se pueden unir. Por cada grupo, la que
-// se queda (la raíz, o si no está, la más vieja) y las que se le suman.
-export function familiasJuntas(lineas = []) {
-  const grupos = new Map();
-  for (const l of lineas) {
-    if (l.familiaId == null || !(l.cabezas > 0)) continue;
-    const clave = `${l.familiaId}-${l.categoriaId}`;
-    grupos.set(clave, [...(grupos.get(clave) ?? []), l]);
-  }
-  return [...grupos.values()]
-    .filter((g) => g.length > 1)
-    .map((g) => {
-      const queda = g.find((l) => l.loteId === l.familiaId) ?? [...g].sort((a, b) => a.loteId - b.loteId)[0];
-      return { queda, suman: g.filter((l) => l !== queda) };
-    });
+// Los lotes de un potrero con sus cabezas (lotes en grupos, 02/12): los grupos
+// del mismo lote se suman. "26-07 · 100 cab, 26-12 · 50 cab".
+export function lotesConCabezas(lotes = []) {
+  const porLote = new Map();
+  for (const l of lotes) if (l.cabezas > 0) porLote.set(l.lote, (porLote.get(l.lote) ?? 0) + l.cabezas);
+  return [...porLote].map(([lote, cabezas]) => `${lote} · ${formatNumero(cabezas)} cab`).join(', ');
 }
 
 // Qué hay en un potrero, por categoría: "350 Terneros" o "120 Terneros · 80 Vacas"

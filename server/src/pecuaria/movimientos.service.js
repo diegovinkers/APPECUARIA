@@ -18,7 +18,8 @@ import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { automaticoDe, bloquearPotreros, controlarApodo, crearLote, crearVersion, fotoActual, nombreLibre, nombreOcupado, simular } from './lotes.js';
-import { detallePotrero, fechaUY, parametrosCarga } from './stock.service.js';
+import { detallePotrero, fechaUY, llegadasDeLotes, parametrosCarga } from './stock.service.js';
+import { estadosProceso } from './procesos.configuracion.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
 import { listPotrerosTodas } from './lugares.repository.js';
@@ -1577,17 +1578,23 @@ export async function revertirEvento(id, usuarioId, { motivo = null } = {}) {
 }
 
 // Un lote: dónde está, qué tiene hoy y por dónde pasó.
-// La familia de un lote (docs/LOGISTICA_MOVIMIENTOS.md §2): los lotes activos
-// con la misma raíz, con sus cabezas de hoy. null si no está repartido.
-// puede(campoId): las partes de estancias que el usuario no tiene solo se cuentan.
+// Los grupos de un lote (plan 2026-12-02-lotes-grupos): los renglones activos
+// con la misma raíz, con su lugar, categoría, estado en los procesos, cabezas y
+// días en el potrero. null si no está repartido (un solo grupo).
+// puede(campoId): los grupos de estancias que el usuario no tiene solo se cuentan.
 async function familiaDe(lote, puede) {
   const raizId = lote.raizId ?? lote.id;
   const miembros = await prisma.lote.findMany({
     where: { activo: true, OR: [{ id: raizId }, { raizId }] },
-    include: { categoria: { select: { nombre: true } }, potrero: { select: { id: true, nombre: true } } },
+    include: {
+      categoria: { select: { nombre: true } },
+      potrero: { select: { id: true, nombre: true, tipo: true } },
+      procesos: { where: { hasta: null, proceso: { estado: 'ABIERTO' } }, select: { rol: true, proceso: { select: { id: true, nombre: true } } } },
+    },
     orderBy: { id: 'asc' },
   });
   if (miembros.length < 2) return null;
+  const nombres = await estadosProceso();
   const partes = [];
   let otrasEstancias = 0;
   let cabezas = 0;
@@ -1599,10 +1606,31 @@ async function familiaDe(lote, puede) {
     const linea = (await fotoActual(prisma, l.potreroId)).lineas.find((x) => x.loteId === l.id);
     const n = linea?.cabezas ?? 0;
     cabezas += n;
-    partes.push({ id: l.id, nombre: l.nombre, potrero: l.potrero, categoria: l.categoria.nombre, cabezas: n, pesoPromedioKg: linea?.pesoPromedioKg ?? null });
+    const desde = (await llegadasDeLotes(l.potreroId, [l.id])).get(l.id) ?? null;
+    partes.push({
+      id: l.id,
+      nombre: l.nombre,
+      potrero: l.potrero,
+      categoria: l.categoria.nombre,
+      cabezas: n,
+      pesoPromedioKg: linea?.pesoPromedioKg ?? null,
+      // El estado en los procesos abiertos (fuera del proceso no cuenta).
+      estados: l.procesos.filter((p) => p.rol !== 'LIBRES').map((p) => ({ rol: p.rol, nombre: nombres[p.rol] ?? p.rol, proceso: p.proceso })),
+      desde,
+      dias: desde ? Math.max(0, Math.round((Date.parse(`${hoyISO()}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000)) : null,
+      operacionId: l.operacionId,
+    });
   }
   const raiz = miembros.find((l) => l.id === raizId) ?? (await prisma.lote.findUnique({ where: { id: raizId }, select: { id: true, nombre: true } }));
   return { raiz: { id: raiz.id, nombre: raiz.nombre }, partes, cabezas, otrasEstancias };
+}
+
+// Un lote de terneros: de qué lotes de madres viene (regla 8). Uno = exacto;
+// más de uno = origen mixto. null si no tiene (no es un lote de terneros).
+async function madresDe(raizId) {
+  const filas = await prisma.loteMadres.findMany({ where: { loteId: raizId }, select: { madres: { select: { id: true, nombre: true } } }, orderBy: { loteMadresId: 'asc' } });
+  if (!filas.length) return null;
+  return { mixto: filas.length > 1, lotes: filas.map((f) => f.madres) };
 }
 
 export async function historialLote(id, { puede = () => true } = {}) {
@@ -1651,6 +1679,7 @@ export async function historialLote(id, { puede = () => true } = {}) {
     // El historial de apartes (punta / medio / cola), del más nuevo al más viejo.
     apartes: await historialApartes(prisma, lote.id),
     familia: await familiaDe(lote, puede),
+    madres: await madresDe(lote.raizId ?? lote.id),
     movimientos,
     // Lo que se le hizo (pesadas, vacunas...), del más nuevo al más viejo.
     eventos: await listarEventos(undefined, { loteId: lote.id }),

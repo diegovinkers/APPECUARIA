@@ -77,37 +77,74 @@ export function EntradaCorral({ lote, puedeEditar, onGuardar }) {
   );
 }
 
-// Un lote repartido en varios potreros (familia de lotes): sus partes, con
-// las cabezas de cada una y el total.
-function Familia({ familia, loteId }) {
-  const potreros = new Set(familia.partes.map((p) => p.potrero.id)).size;
+// Dónde está el lote (lotes en grupos, 02/12): un renglón por grupo (lugar,
+// categoría, estado en el proceso, cabezas, peso y días ahí) y el total. Cada
+// grupo lleva el número del lote; tocarlo abre su ficha.
+function Grupos({ familia, loteId }) {
+  const grupos = familia.partes.length;
   return (
-    <section className="mt-4 rounded-lg border border-campo-200 bg-campo-50/60 px-4 py-3" aria-label="Lote repartido">
+    <section className="mt-4 rounded-lg border border-campo-200 bg-campo-50/60 px-4 py-3" aria-label="Dónde está el lote">
       <p className="font-semibold">
-        Repartido en {potreros} potrero{potreros === 1 ? '' : 's'} · {formatNumero(familia.cabezas)} cab en total
+        Repartido en {grupos} grupo{grupos === 1 ? '' : 's'} · {formatNumero(familia.cabezas)} cab en total
       </p>
-      <ul className="mt-2 space-y-1 text-sm">
-        {familia.partes.map((p) => (
-          <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
-            {p.id === loteId ? (
-              <span className="font-medium">{p.nombre} (este)</span>
-            ) : (
-              <Link to={`/pecuaria/lotes/${p.id}`} className="text-campo-700 hover:underline">
-                {p.nombre}
-              </Link>
-            )}
-            <span className="text-suelo-600">
-              {p.potrero.nombre} · {formatNumero(p.cabezas)} cab{p.categoria ? ` · ${p.categoria}` : ''}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <table className="mt-2 w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-suelo-500">
+            <th className="py-1 pr-2 font-normal">Dónde</th>
+            <th className="py-1 pr-2 font-normal">Categoría</th>
+            <th className="py-1 pr-2 text-right font-normal">Cab.</th>
+            <th className="hidden py-1 pr-2 text-right font-normal md:table-cell">Peso</th>
+            <th className="py-1 text-right font-normal">Días</th>
+          </tr>
+        </thead>
+        <tbody>
+          {familia.partes.map((p) => (
+            <tr key={p.id} className="border-t border-campo-200/70 align-top" data-testid="grupo-lote">
+              <td className="py-1.5 pr-2">
+                {p.id === loteId ? (
+                  <span className="font-medium">{p.potrero.nombre} (este)</span>
+                ) : (
+                  <Link to={`/pecuaria/lotes/${p.id}`} className="text-campo-700 hover:underline">
+                    {p.potrero.nombre}
+                  </Link>
+                )}
+                {p.estados?.length > 0 && <p className="text-xs text-suelo-600">{p.estados.map((e) => e.nombre).join(' · ')}</p>}
+              </td>
+              <td className="py-1.5 pr-2 text-suelo-700">{p.categoria}</td>
+              <td className="py-1.5 pr-2 text-right font-semibold tabular-nums">{formatNumero(p.cabezas)}</td>
+              <td className="hidden py-1.5 pr-2 text-right tabular-nums text-suelo-700 md:table-cell">{p.pesoPromedioKg ? formatNumero(p.pesoPromedioKg) : '—'}</td>
+              <td className="py-1.5 text-right tabular-nums text-suelo-700">{p.dias ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {familia.otrasEstancias > 0 && (
         <p className="mt-2 text-xs text-suelo-600">
-          Y {familia.otrasEstancias} parte{familia.otrasEstancias === 1 ? '' : 's'} en otra{familia.otrasEstancias === 1 ? '' : 's'} estancia
+          Y {familia.otrasEstancias} grupo{familia.otrasEstancias === 1 ? '' : 's'} en otra{familia.otrasEstancias === 1 ? '' : 's'} estancia
           {familia.otrasEstancias === 1 ? '' : 's'}.
         </p>
       )}
+    </section>
+  );
+}
+
+// Un lote de terneros: de qué lotes de madres viene. Uno = exacto; varios =
+// "origen mixto" (no se sabe de cuál es cada ternero).
+function Madres({ madres }) {
+  return (
+    <section className="mt-4 rounded-lg border border-suelo-200 px-4 py-3 text-sm" aria-label="Las madres" data-testid="madres-lote">
+      <p className="font-semibold">De qué madres vienen</p>
+      <p className="mt-1 text-suelo-700">
+        {madres.mixto ? 'Origen mixto: nacieron donde estaban los lotes ' : 'Hijos del lote '}
+        {madres.lotes.map((l, i) => (
+          <span key={l.id}>
+            {i > 0 && (i === madres.lotes.length - 1 ? ' y ' : ', ')}
+            <Link to={`/pecuaria/lotes/${l.id}`} className="text-campo-700 hover:underline">
+              {l.nombre}
+            </Link>
+          </span>
+        ))}
+      </p>
     </section>
   );
 }
@@ -202,7 +239,7 @@ export default function LotePage() {
       </main>
     );
   }
-  const { lote, actual, familia, movimientos, eventos = [], procesos = [], apartes = [] } = datos;
+  const { lote, actual, familia, madres = null, movimientos, eventos = [], procesos = [], apartes = [] } = datos;
   const listo = async (texto) => {
     setErrors([]);
     setAviso(texto);
@@ -278,7 +315,8 @@ export default function LotePage() {
       <AparteLote loteId={lote.id} aparteTexto={actual?.aparteTexto} apartes={apartes} activo={lote.activo} puedeAnotar={puedo('pecuaria:CREAR')} puedeAnular={puedo('pecuaria:ANULAR')} onListo={listo} />
       {conEntrada && <EntradaCorral key={`${lote.fechaEntrada}-${lote.pesoEntradaKg}`} lote={lote} puedeEditar={puedo('pecuaria:CREAR')} onGuardar={guardarEntrada} />}
 
-      {familia && <Familia familia={familia} loteId={lote.id} />}
+      {familia && <Grupos familia={familia} loteId={lote.id} />}
+      {madres?.lotes?.length > 0 && <Madres madres={madres} />}
 
       <h2 className="mb-2 mt-8 text-lg font-semibold">Movimientos</h2>
       {movimientos.length === 0 ? (

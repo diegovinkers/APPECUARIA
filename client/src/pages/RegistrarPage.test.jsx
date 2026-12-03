@@ -19,7 +19,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../api/pecuaria', () => api);
 
-const { default: RegistrarPage } = await import('./RegistrarPage.jsx');
+const { default: RegistrarPage, comoLoteDeEntrada, loteDeLinea } = await import('./RegistrarPage.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -123,5 +123,24 @@ describe('entradas y salidas con la Manga', () => {
     await act(async () => boton('Confirmar venta').click());
     await act(async () => {});
     expect(contenedor.querySelector('[data-testid="lugar"]').textContent).toBe('/pecuaria/operaciones/45');
+  });
+});
+
+// Lotes en grupos (02/12): una compra o un traslado forman siempre un lote
+// nuevo; un nacimiento va al lote de terneros del potrero (lo elige el servidor).
+describe('entradas: a qué lote van', () => {
+  it('cada tipo elige el lote a su manera', () => {
+    expect(comoLoteDeEntrada('COMPRA')).toBe('NUEVO');
+    expect(comoLoteDeEntrada('TRASLADO_ENTRADA')).toBe('NUEVO');
+    expect(comoLoteDeEntrada('NACIMIENTO')).toBe('TERNEROS');
+    expect(comoLoteDeEntrada('OTRA_ENTRADA')).toBe('OTRO');
+  });
+  it('la línea para la API', () => {
+    const l = { categoriaId: '3', destino: '9', nombre: '' };
+    expect(loteDeLinea(l, 'TERNEROS')).toEqual({ nuevoLote: { categoriaId: 3 } });
+    expect(loteDeLinea({ ...l, nombre: ' Del remate ' }, 'NUEVO')).toEqual({ nuevoLote: { nombre: 'Del remate', categoriaId: 3 } });
+    expect(loteDeLinea(l, 'NUEVO')).toEqual({ nuevoLote: { categoriaId: 3 } });
+    expect(loteDeLinea(l, 'OTRO')).toEqual({ loteId: 9 });
+    expect(loteDeLinea({ ...l, destino: 'nuevo' }, 'OTRO')).toEqual({ nuevoLote: { categoriaId: 3 } });
   });
 });

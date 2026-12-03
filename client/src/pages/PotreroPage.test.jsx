@@ -156,6 +156,20 @@ describe('la ficha del potrero', () => {
     expect(fila.querySelector('button[aria-label="Cambiar el nombre de 8.1 · Terneros chicos"]')).toBeNull();
   });
 
+  it('un renglón por grupo: dos grupos del mismo lote, cada uno con su estado en el proceso; ya no hay "Unirlas"', async () => {
+    const grupo = (loteId, estado, cabezas) => ({ ...linea, loteId, lote: '26-07', cabezas, estados: [{ rol: estado.rol, nombre: estado.nombre, proceso: { id: 3, nombre: 'Entore' } }] });
+    api.getPotrero.mockResolvedValue({
+      data: { ...potrero, stock: { ...potrero.stock, lineas: [grupo(7, { rol: 'PRENADAS', nombre: 'Preñada' }, 200), grupo(8, { rol: 'VACIAS', nombre: 'Vacía' }, 72)] } },
+    });
+    await montar();
+    const filas = [...contenedor.querySelectorAll('[data-testid="lotes-hoy"] tbody tr')];
+    expect(filas.map((f) => [f.querySelector('a').textContent, f.querySelector('[data-testid="partidas-lote"]').textContent])).toEqual([
+      ['26-07', 'Preñada'],
+      ['26-07', 'Vacía'],
+    ]);
+    expect(texto()).not.toMatch(/Unirlas/);
+  });
+
   it('la tabla de movimientos: qué pasó, el valor después y cuánto cambió', async () => {
     await montar();
     const filas = contenedor.querySelectorAll('[data-testid="fila-historial"]');

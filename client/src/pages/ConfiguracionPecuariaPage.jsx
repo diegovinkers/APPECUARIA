@@ -17,6 +17,7 @@ import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, inputClass } from '../components/ui';
 import { Causas, TiposMovimiento } from '../components/LibroRodeoConfig';
 import { ConfigProcesos, ConfigToros } from '../components/ProcesosConfig';
+import { RAZAS } from '../components/razas';
 
 const GRUPOS = [
   ['CN', 'CN (campo natural)'],
@@ -366,6 +367,19 @@ function Categoria({ categoria: c, guardar, opciones = { grupos: [], lineasDicos
         </p>
         {opciones.grupos.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-2">
+            {/* La raza (04/12): nunca vacía; General o Wagyu. */}
+            <select
+              value={c.raza ?? 'GENERAL'}
+              aria-label={`Raza de ${c.nombre}`}
+              onChange={(e) => guardar(() => editarCategoria(c.id, { raza: e.target.value }), `${c.nombre}: raza cambiada.`)}
+              className={selectClass}
+            >
+              {(opciones.razas ?? RAZAS).map((r) => (
+                <option key={r.clave} value={r.clave}>
+                  Raza: {r.nombre}
+                </option>
+              ))}
+            </select>
             <select
               value={c.grupoManejo ?? ''}
               aria-label={`Grupo de manejo de ${c.nombre}`}

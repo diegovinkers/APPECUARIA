@@ -18,6 +18,7 @@ import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { automaticoDe, bloquearPotreros, controlarApodo, crearLote, crearVersion, fotoActual, nombreLibre, nombreOcupado, simular } from './lotes.js';
+import { categoriasDeRaza } from './razas.js';
 import { detallePotrero, fechaUY, llegadasDeLotes, parametrosCarga } from './stock.service.js';
 import { estadosProceso } from './procesos.configuracion.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
@@ -1244,7 +1245,9 @@ export function listarTodas(filtro, filtros = {}) {
 // movimientos y los eventos que cambiaron las cabezas (un recuento con
 // diferencia); 'eventos', todos los eventos (pesada, vacuna...;
 // eventos.service.js); 'todo', todo. Los eventos van en su propia lista.
-async function listarDonde(campos, { ver = 'movimientos', ...filtros } = {}) {
+async function listarDonde(campos, { ver = 'movimientos', raza = null, ...filtros } = {}) {
+  // Una raza (04/12): los de las categorías de esa raza.
+  if (raza) filtros.categoriaIds = await categoriasDeRaza(raza);
   const conMovimientos = ver !== 'eventos';
   const soloCabezas = ver === 'movimientos';
   const [movimientos, eventos] = await Promise.all([
@@ -1335,7 +1338,7 @@ export async function detalleHistorial({ operacionId = null, grupoId = null }) {
   };
 }
 
-async function listarMovimientos(campos, { desde, hasta, potreroId, loteId, categoriaId, tipoId } = {}) {
+async function listarMovimientos(campos, { desde, hasta, potreroId, loteId, categoriaId, categoriaIds, tipoId } = {}) {
   const y = [];
   // Lo de estas estancias y lo que llegó o salió entre campos (un movimiento
   // entre campos tiene un potrero en cada una).
@@ -1346,6 +1349,7 @@ async function listarMovimientos(campos, { desde, hasta, potreroId, loteId, cate
   if (potreroId) y.push({ OR: [{ potreroOrigenId: potreroId }, { potreroDestinoId: potreroId }] });
   if (loteId) y.push({ OR: [{ loteOrigenId: loteId }, { loteDestinoId: loteId }] });
   if (categoriaId) y.push({ OR: [{ categoriaOrigenId: categoriaId }, { categoriaDestinoId: categoriaId }] });
+  if (categoriaIds) y.push({ OR: [{ categoriaOrigenId: { in: categoriaIds } }, { categoriaDestinoId: { in: categoriaIds } }] });
   return aItems(prisma, await prisma.movimiento.findMany({ where: { AND: y }, include: incluir, orderBy: ORDEN, take: 1000 }));
 }
 

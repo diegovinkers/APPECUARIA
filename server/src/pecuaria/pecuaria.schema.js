@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { VALORES_ALTURA } from './pasto.js';
 import { MM_MAXIMO } from './lluvia.js';
 import { CLAVES_DICOSE } from './dicose.js';
+import { CLAVES_RAZA } from './razas.js';
 
 // Texto opcional: "", "   ", null o ausente se guardan como null.
 const textoOpcional = (max, mensaje) =>
@@ -112,6 +113,8 @@ const precioPor = z.enum(['KG', 'CABEZA'], { error: 'El precio es por KG o por C
 // Grupo de manejo (avisos de mezcla) y línea de DICOSE (fase 2). null = ninguno.
 const grupoManejo = z.enum(['VIENTRES', 'ENGORDE_HEMBRAS', 'RECRIA', 'DESTETADOS', 'ENGORDE_MACHOS', 'TOROS'], { error: 'Ese grupo de manejo no existe' }).nullable();
 const lineaDicose = z.enum(CLAVES_DICOSE, { error: 'Esa línea de DICOSE no existe' }).nullable();
+// La raza (04/12): nunca vacía.
+const raza = z.enum(CLAVES_RAZA, { error: 'Esa raza no existe' });
 
 export const crearCategoriaSchema = z.object({
   nombre: nombre(60, 'de la categoría'),
@@ -127,6 +130,7 @@ export const crearCategoriaSchema = z.object({
   // Si no vienen, salen del nombre.
   grupoManejo: grupoManejo.optional(),
   lineaDicose: lineaDicose.optional(),
+  raza: raza.optional(),
 });
 
 export const editarCategoriaSchema = z.object({
@@ -142,6 +146,7 @@ export const editarCategoriaSchema = z.object({
   precioPor: precioPor.optional(),
   grupoManejo: grupoManejo.optional(),
   lineaDicose: lineaDicose.optional(),
+  raza: raza.optional(),
 });
 
 // --- Tipos de movimiento y causas ("libro del rodeo") ---
@@ -646,6 +651,12 @@ const fechaEnUrl = z
   .optional()
   .or(z.literal('').transform(() => undefined));
 
+// ?raza= (04/12): WAGYU o GENERAL; vacío o sin él, todas.
+const razaEnUrl = z
+  .preprocess((v) => (v === '' ? undefined : v), z.enum(CLAVES_RAZA, { error: 'La raza tiene que ser WAGYU o GENERAL' }).optional())
+  .transform((v) => v ?? null);
+export const razaSchema = z.object({ raza: razaEnUrl });
+
 export const filtrosMovimientosSchema = z.object({
   desde: fechaEnUrl,
   hasta: fechaEnUrl,
@@ -653,6 +664,7 @@ export const filtrosMovimientosSchema = z.object({
   loteId: idEnUrl,
   categoriaId: idEnUrl,
   tipoId: idEnUrl,
+  raza: razaEnUrl,
   // Qué se lista (eventos, 20/11): todo, los movimientos (como antes) o los eventos.
   ver: z
     .enum(['todo', 'movimientos', 'eventos'], { error: 'ver tiene que ser todo, movimientos o eventos' })

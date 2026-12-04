@@ -551,7 +551,7 @@ async function aItems(db, rows) {
 // las cabezas (ver cambiaCabezas).
 //   ids: solo esos eventos (los de la Manga que van en la ficha de un potrero).
 //   operacionId: los de esa operación (el detalle de Historial).
-export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, tipoId, grupoId, soloCabezas = false, ids, operacionId } = {}) {
+export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, categoriaIds, tipoId, grupoId, soloCabezas = false, ids, operacionId } = {}) {
   const y = [];
   if (ids) y.push({ id: { in: ids } });
   if (operacionId) y.push({ eventoId: operacionId });
@@ -567,6 +567,7 @@ export async function listarEventos(campos, { desde, hasta, potreroId, loteId, c
   if (potreroId) y.push({ potreroId });
   if (loteId) y.push({ loteId });
   if (categoriaId) y.push({ categoriaId });
+  if (categoriaIds) y.push({ categoriaId: { in: categoriaIds } });
   const rows = await prisma.eventoRegistro.findMany({ where: { AND: y }, include: incluir, orderBy: [{ fecha: 'desc' }, { id: 'desc' }], take: 2000 });
   return aItems(prisma, rows);
 }

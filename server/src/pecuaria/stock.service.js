@@ -38,7 +38,7 @@ const lineaSelect = {
   cabezas: true,
   pesoPromedioKg: true,
   lote: { select: { nombre: true, raizId: true, fechaEntrada: true, pesoEntradaKg: true } },
-  categoria: { select: { nombre: true, orden: true, pesoPromedioKg: true } },
+  categoria: { select: { nombre: true, orden: true, pesoPromedioKg: true, raza: true } },
 };
 
 // Por categoría (en el orden del catálogo) y, dentro de cada una, por nombre de lote.
@@ -55,6 +55,8 @@ const toLinea = (l) => {
     familiaId: l.lote.raizId ?? l.loteId,
     categoriaId: l.categoriaId,
     categoria: l.categoria.nombre,
+    // WAGYU o GENERAL (04/12), de la categoría.
+    raza: l.categoria.raza,
     cabezas: l.cabezas,
     pesoPromedioKg: l.pesoPromedioKg == null ? null : Number(l.pesoPromedioKg),
     // Feedlot: la entrada al corral.

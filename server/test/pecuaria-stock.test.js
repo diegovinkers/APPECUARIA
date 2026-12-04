@@ -62,6 +62,7 @@ describe('detalle del potrero', () => {
         categoriaId: expect.any(Number),
         categoria: 'Terneros',
         sexo: 'MACHO',
+        raza: 'GENERAL',
         cabezas: 350,
         pesoPromedioKg: 250,
         operacionId: null,

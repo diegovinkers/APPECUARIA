@@ -26,6 +26,7 @@ import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { findCampo } from './lugares.repository.js';
 import { parametrosCarga } from './stock.service.js';
 import { ultimasPesadas } from './eventos.service.js';
+import { porRaza, razasDeCategorias } from './razas.js';
 
 // Valores de CIGAM (TEA4SISTMANEJO), si el parámetro no está cargado.
 export const GMD_POR_DEFECTO = 1.5;
@@ -355,7 +356,7 @@ async function cargarCorrales(where) {
               cabezas: true,
               pesoPromedioKg: true,
               lote: { select: { nombre: true, fechaEntrada: true, pesoEntradaKg: true } },
-              categoria: { select: { nombre: true, orden: true } },
+              categoria: { select: { nombre: true, orden: true, raza: true } },
             },
             orderBy: { id: 'asc' },
           },
@@ -377,6 +378,7 @@ async function cargarCorrales(where) {
         categoriaId: l.categoriaId,
         categoria: l.categoria.nombre,
         categoriaOrden: l.categoria.orden,
+        raza: l.categoria.raza,
         cabezas: l.cabezas,
         pesoPromedioKg: l.pesoPromedioKg == null ? null : Number(l.pesoPromedioKg),
         fechaEntrada: fechaISO(l.lote.fechaEntrada),
@@ -467,9 +469,14 @@ async function ultimasVentas(campoId, hoy, gmdKg) {
   );
 }
 
-async function analizar(where) {
+// raza (04/12): solo los lotes de esa raza; un corral sin ella no aparece
+// (ni como vacío).
+async function analizar(where, raza = null) {
   const hoy = hoyISO();
-  const [corrales, p, parametros] = await Promise.all([cargarCorrales(where), parametrosFeedlot(), parametrosCarga()]);
+  const [todos, p, parametros] = await Promise.all([cargarCorrales(where), parametrosFeedlot(), parametrosCarga()]);
+  const corrales = raza
+    ? todos.map((c) => ({ ...c, lineas: c.lineas.filter((l) => l.raza === raza) })).filter((c) => c.lineas.some((l) => l.cabezas > 0))
+    : todos;
   const analisis = analisisFeedlot({ corrales, hoy, gmdKg: p.gmdKg, cicloDias: p.cicloDias, parametros });
   return { ...analisis, adaptacionDias: p.adaptacionDias, engordeDias: p.engordeDias, ventas: await ultimasVentas(where.campoId, hoy, p.gmdKg) };
 }
@@ -482,9 +489,9 @@ async function campoFeedlot(campoId) {
 }
 
 // Un feedlot. Un campo que no es confinamiento no tiene esta vista.
-export async function feedlotCampo(campoId) {
+export async function feedlotCampo(campoId, { raza = null } = {}) {
   const campo = await campoFeedlot(campoId);
-  return { campo, ...(await analizar({ campoId: campo.id })) };
+  return { campo, raza, ...(await analizar({ campoId: campo.id }, raza)) };
 }
 
 // Los feedlots del usuario (filtro: alcance.js, filtroGrupo).
@@ -507,29 +514,46 @@ function porFeedlot(campos, analisis) {
 }
 
 // "Todos los feedlots", con una fila por feedlot.
-export async function feedlotsTodos(filtro) {
+export async function feedlotsTodos(filtro, { raza = null } = {}) {
   const campos = await camposFeedlot(filtro);
-  const analisis = await analizar({ campoId: { in: campos.map((c) => c.id) } });
-  return { campo: null, feedlots: porFeedlot(campos, analisis), ...analisis };
+  const analisis = await analizar({ campoId: { in: campos.map((c) => c.id) } }, raza);
+  return { campo: null, raza, feedlots: porFeedlot(campos, analisis), ...analisis };
 }
 
 // --- La tabla de categorías por etapa (el Resumen del feedlot) ---
 
 const etapasDe = (analisis) => ({ adaptacionDias: analisis.adaptacionDias, engordeDias: analisis.engordeDias, cicloDias: analisis.cicloDias });
 
+// La raza (04/12): cada fila con la de su categoría; `razas`, las cabezas y
+// el valor de cada una (siempre todas); con una raza elegida, el análisis
+// queda solo con sus filas y su valor.
+async function conRaza(analisis, raza) {
+  const razas = await razasDeCategorias();
+  const filas = analisis.filas.map((f) => ({ ...f, raza: razas.get(f.categoriaId) ?? 'GENERAL' }));
+  const division = porRaza(filas);
+  if (!raza) return { analisis: { ...analisis, filas }, razas: division };
+  const suyas = filas.filter((f) => f.raza === raza);
+  const totales = {
+    ...analisis.totales,
+    valorUsd: r2(suyas.reduce((s, f) => s + (f.valorUsd ?? 0), 0)),
+    valorCompleto: suyas.every((f) => f.valorCompleto),
+  };
+  return { analisis: { ...analisis, filas: suyas, totales }, razas: division };
+}
+
 // El resumen de un feedlot (GET /campos/:id/resumen, si es un confinamiento).
-export async function resumenFeedlotCampo(campo) {
-  const analisis = await analizar({ campoId: campo.id });
+export async function resumenFeedlotCampo(campo, { raza = null } = {}) {
+  const { analisis, razas } = await conRaza(await analizar({ campoId: campo.id }), raza);
   const { kgPorUg } = await parametrosCarga();
-  return { campo: { id: campo.id, sigla: campo.sigla, nombre: campo.nombre }, kgPorUg, ...resumenPorEtapas(analisis, etapasDe(analisis)) };
+  return { campo: { id: campo.id, sigla: campo.sigla, nombre: campo.nombre }, kgPorUg, raza, razas, ...resumenPorEtapas(analisis, etapasDe(analisis)) };
 }
 
 // El de todos los feedlots del usuario (GET /resumen?grupo=feedlots), con una
 // fila por feedlot (como `estancias` en el de las estancias).
-export async function resumenFeedlots(filtro) {
+export async function resumenFeedlots(filtro, { raza = null } = {}) {
   const campos = await camposFeedlot(filtro);
-  const analisis = await analizar({ campoId: { in: campos.map((c) => c.id) } });
+  const { analisis, razas } = await conRaza(await analizar({ campoId: { in: campos.map((c) => c.id) } }), raza);
   const { kgPorUg } = await parametrosCarga();
   const estancias = porFeedlot(campos, analisis).map(({ corrales, vacios, ...f }) => ({ ...f, potreros: corrales + vacios, hectareas: 0 }));
-  return { campo: null, estancias, kgPorUg, ...resumenPorEtapas(analisis, etapasDe(analisis)) };
+  return { campo: null, estancias, kgPorUg, raza, razas, ...resumenPorEtapas(analisis, etapasDe(analisis)) };
 }

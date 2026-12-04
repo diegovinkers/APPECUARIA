@@ -39,6 +39,7 @@ import {
 import { sugerencias } from './procesos.sugerencias.js';
 import { avisosDeMezcla, grupoDeManejo } from './mezcla.js';
 import { lineaDicosePorNombre } from './dicose.js';
+import { razaPorNombre } from './razas.js';
 import { aplicar, revertirEventoEn } from './movimientos.service.js';
 import { esManga, mangaDe } from './manga.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, controlarDeshacer, deshacerPasos, pasosVigentes, siguientePaso } from './operaciones.service.js';
@@ -1282,7 +1283,7 @@ async function categoriaSinSexo(tx, nombre = CATEGORIA_SIN_SEXO, despuesDe = 'Te
   const vecina = await tx.categoria.findFirst({ where: { nombre: despuesDe }, select: { orden: true } });
   const ultima = await tx.categoria.aggregate({ _max: { orden: true } });
   return tx.categoria.create({
-    data: { nombre, sexo: null, grupoManejo: grupoDeManejo(nombre), lineaDicose: lineaDicosePorNombre(nombre), orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 },
+    data: { nombre, sexo: null, grupoManejo: grupoDeManejo(nombre), lineaDicose: lineaDicosePorNombre(nombre), raza: razaPorNombre(nombre), orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 },
   });
 }
 const categoriaWagyu = async (tx) => {

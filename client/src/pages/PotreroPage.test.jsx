@@ -108,6 +108,13 @@ describe('la ficha del potrero', () => {
   };
   const texto = () => contenedor.textContent;
 
+  it('raza (04/12): los lotes Wagyu llevan su marca en "Lotes hoy"; los General, no', async () => {
+    const wagyu = { ...linea, loteId: 8, familiaId: 8, lote: '26-08', categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 30 };
+    api.getPotrero.mockResolvedValue({ data: { ...potrero, stock: { ...potrero.stock, lineas: [{ ...linea, raza: 'GENERAL' }, wagyu] } } });
+    await montar();
+    const marcas = [...contenedor.querySelectorAll('[data-testid="raza-lote"]')].map((e) => e.textContent);
+    expect(marcas).toEqual(['Wagyu']);
+  });
   it('no repite las tarjetas de la tabla de Potreros ni los botones grandes', async () => {
     await montar();
     expect(texto()).not.toMatch(/kg PV\/ha/);

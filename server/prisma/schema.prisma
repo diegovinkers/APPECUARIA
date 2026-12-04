@@ -441,6 +441,10 @@ model Categoria {
   grupoManejo      GrupoManejo? @map("grupo_manejo")
   /// Línea de la declaración de DICOSE (dicose.js). null = sin línea.
   lineaDicose      String?      @map("linea_dicose") @db.VarChar(30)
+  /// La raza (04/12/2026): aparte del nombre, para ver Wagyu y General por
+  /// separado. Nunca vacía; por defecto General. Sale del nombre al crearla
+  /// (razas.js) y se cambia en Configuración.
+  raza             Raza         @default(GENERAL)
 
   alias          CategoriaAlias[]
   lineasStock    VersionStockLinea[]
@@ -453,6 +457,13 @@ model Categoria {
 }
 
 /// Igual que UsoSueloAlias, para las categorías.
+/// Las razas (04/12/2026). Por ahora solo Wagyu se separa; el resto es
+/// General. Más razas: un valor nuevo acá y en razas.js.
+enum Raza {
+  GENERAL
+  WAGYU
+}
+
 /// Grupos de manejo (decisión de Diego, 02/12): qué no se suele mezclar.
 enum GrupoManejo {
   VIENTRES

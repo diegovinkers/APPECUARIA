@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getMovimientos, getMovimientosTodas, getTiposMovimiento } from '../api/pecuaria';
+import { RAZAS, potrerosConRaza, razaDeParams } from './razas';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList } from './ui';
 import { formatNumero, nombreConSigla } from './pecuaria';
@@ -180,6 +181,8 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
     potreroId: params.get('mpotrero') ?? '',
     categoriaId: params.get('mcategoria') ?? '',
     tipoId: params.get('mtipo') ?? '',
+    // Raza (04/12): los movimientos y eventos de las categorías de esa raza.
+    raza: razaDeParams(params) ?? '',
   };
   const deEventos = ver === 'eventos';
   const poner = (cambios) =>
@@ -204,8 +207,8 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
     const desde =
       f.periodo === 'rango' ? f.desde : f.periodo === 'hoy' ? iso(new Date()) : f.periodo === 'mes' ? inicioDeMes() : f.periodo ? hace(Number(f.periodo)) : '';
     const hasta = f.periodo === 'rango' ? f.hasta : '';
-    return { desde, hasta, potreroId: f.potreroId, categoriaId: f.categoriaId, tipoId: f.tipoId, ver };
-  }, [f.periodo, f.desde, f.hasta, f.potreroId, f.categoriaId, f.tipoId, ver]);
+    return { desde, hasta, potreroId: f.potreroId, categoriaId: f.categoriaId, tipoId: f.tipoId, ...(f.raza && { raza: f.raza }), ver };
+  }, [f.periodo, f.desde, f.hasta, f.potreroId, f.categoriaId, f.tipoId, f.raza, ver]);
 
   const cargar = useCallback(
     () =>
@@ -265,9 +268,11 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
     navigate(ruta, { state: { desdeHistorial: true } });
   }
 
-  const activos = [f.periodo, f.potreroId, f.categoriaId, f.tipoId].filter(Boolean).length;
+  const activos = [f.periodo, f.potreroId, f.categoriaId, f.tipoId, f.raza].filter(Boolean).length;
   const hayFiltros = activos > 0;
-  const limpiar = () => poner({ periodo: '', desde: '', hasta: '', mpotrero: '', mcategoria: '', mtipo: '' });
+  const limpiar = () => poner({ periodo: '', desde: '', hasta: '', mpotrero: '', mcategoria: '', mtipo: '', raza: '' });
+  // El filtro Raza, solo si hay Wagyu en las estancias (o ya está elegido).
+  const hayRaza = potrerosConRaza(potreros) || Boolean(f.raza);
   const nombreLista = deEventos ? 'eventos' : 'movimientos';
   const titulos = columnasDe(todas, deEventos);
   const cuantosEventos = datos?.resumen.eventos ?? 0;
@@ -317,6 +322,16 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
               </option>
             ))}
           </Selector>
+          {hayRaza && (
+            <Selector etiqueta="Raza" valor={f.raza} onChange={(v) => poner({ raza: v })}>
+              <option value="">Todas</option>
+              {RAZAS.map((r) => (
+                <option key={r.clave} value={r.clave}>
+                  {r.nombre}
+                </option>
+              ))}
+            </Selector>
+          )}
           <Selector etiqueta="Tipo" valor={f.tipoId} onChange={(v) => poner({ mtipo: v })}>
             <option value="">Todos</option>
             {tiposDe(tipos, ver).map((t) => (

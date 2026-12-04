@@ -22,6 +22,7 @@ import { hace, textoDescanso, textoMomento } from '../components/pasto';
 import { rutaLluvia, rutaPasto } from '../navegacion/menu';
 import { mesesDeLluvia, textoComparacion, textoMm, textoSemanasSinDato } from '../components/lluvia';
 import { EsqueletoFicha } from '../components/Esqueleto';
+import { nombreRaza } from '../components/razas';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 // Acepta "250" o "250,5" (como se escribe acá).
@@ -735,6 +736,12 @@ function LoteFila({ linea: l, esCorral }) {
         <Link to={`/pecuaria/lotes/${l.loteId}`} className="font-semibold text-campo-700 hover:underline" title="Ver el historial del lote">
           {l.lote}
         </Link>
+        {/* La raza (04/12): solo se marca Wagyu, como la [W] de Potreros. */}
+        {l.raza && l.raza !== 'GENERAL' && (
+          <span className="ml-1.5 rounded bg-trigo-100 px-1 text-[11px] font-semibold text-trigo-600 ring-1 ring-inset ring-trigo-300" data-testid="raza-lote">
+            {nombreRaza(l.raza)}
+          </span>
+        )}
         {/* En el celular, la categoría va debajo (si el nombre no la dice ya). */}
         {!l.lote.includes(l.categoria) && <p className="text-xs text-suelo-600 md:hidden">{l.categoria}</p>}
         {/* Las etiquetas del grupo, al lado del número (lotes en grupos, 02/12):

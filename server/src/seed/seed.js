@@ -18,6 +18,7 @@ import { envolverLoYaCargado } from '../pecuaria/operaciones.migracion.js';
 import { rellenarPartidas } from '../pecuaria/partidas.migracion.js';
 import { grupoDeManejo } from '../pecuaria/mezcla.js';
 import { lineaDicosePorNombre } from '../pecuaria/dicose.js';
+import { razaPorNombre } from '../pecuaria/razas.js';
 
 export class SeedError extends Error {}
 
@@ -50,6 +51,7 @@ export async function seedPecuaria(prisma, log = console.log) {
           // Fase 2: el grupo de manejo y la línea de DICOSE de arranque.
           grupoManejo: grupoDeManejo(categoria.nombre),
           lineaDicose: lineaDicosePorNombre(categoria.nombre),
+          raza: razaPorNombre(categoria.nombre),
           orden: (i + 1) * 10,
           alias: { create: textosAlias(categoria).map((texto) => ({ texto })) },
         },

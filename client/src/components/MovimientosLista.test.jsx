@@ -225,6 +225,23 @@ describe('la tabla', () => {
   const titulos = () => [...contenedor.querySelectorAll('thead th')].map((th) => th.textContent.replace(/[↕▲▼]/g, '').trim());
   const filasTabla = () => contenedor.querySelectorAll('[data-testid="fila-historial"]');
 
+  it('raza (04/12): el filtro aparece si hay Wagyu y va a la API como ?raza=', async () => {
+    const conWagyu = [{ id: 1, nombre: '1', stock: { lotes: [{ loteId: 1, categoriaId: 5, categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 30 }] } }];
+    const selector = () => [...contenedor.querySelectorAll('label')].find((l) => l.textContent.startsWith('Raza'))?.querySelector('select');
+    await montar({ potreros: [{ id: 2, nombre: '2', stock: { lotes: [{ loteId: 2, categoriaId: 9, categoria: 'Vacas', raza: 'GENERAL', cabezas: 5 }] } }] });
+    expect(selector()).toBeUndefined();
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    await montar({ potreros: conWagyu });
+    expect(api.getMovimientos).toHaveBeenLastCalledWith(EG.id, expect.not.objectContaining({ raza: expect.anything() }));
+    await act(async () => {
+      const s = selector();
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'WAGYU');
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(api.getMovimientos).toHaveBeenLastCalledWith(EG.id, expect.objectContaining({ raza: 'WAGYU' }));
+  });
+
   it('una fila por operación, con los totales de lo filtrado abajo (cuenta las filas)', async () => {
     await montar();
     expect(filasDelCuerpo()).toHaveLength(3);

@@ -88,14 +88,12 @@ async function preparar() {
   base.cat['Vacas Wagyu'] = wagyu.id;
   await prisma.categoria.update({ where: { id: base.cat.Vacas }, data: { precioUsd: 1000, precioPor: 'CABEZA' } });
   await prisma.categoria.update({ where: { id: wagyu.id }, data: { precioUsd: 3000, precioPor: 'CABEZA' } });
-  const A = await base.potrero('A', {
-    hectareas: 100,
-    usoNombre: 'Campo natural',
-    lotes: [
-      ['A vacas', 'Vacas', 100, 450],
-      ['A wagyu', 'Vacas Wagyu', 30, 500],
-    ],
-  });
+  const A = await base.potrero('A', { hectareas: 100, usoNombre: 'Campo natural', lotes: [['A vacas', 'Vacas', 100, 450]] });
+  // A tiene Wagyu y General juntos, como algo cargado antes de la regla del
+  // 04/12 (hoy la app no lo deja hacer): la línea va directo a la foto.
+  A.lote['A wagyu'] = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: base.campo.id, potreroId: A.potrero.id, categoriaId: wagyu.id, nombre: 'A wagyu' } });
+  const vA = await prisma.versionStock.findFirst({ where: { potreroId: A.potrero.id }, orderBy: { id: 'desc' } });
+  await prisma.versionStockLinea.create({ data: { versionId: vA.id, loteId: A.lote['A wagyu'].id, categoriaId: wagyu.id, cabezas: 30, pesoPromedioKg: 500 } });
   const B = await base.potrero('B', { hectareas: 40, usoNombre: 'Raygras', lotes: [['B terneros', 'Terneros', 50, 200]] });
   const C = await base.potrero('C', { hectareas: 50, usoNombre: 'Campo natural', lotes: [['C wagyu', 'Vacas Wagyu', 20, 500]] });
   const D = await base.potrero('D', { hectareas: 10, usoNombre: 'Campo natural' });

@@ -56,7 +56,7 @@ export async function stockManga(campoId) {
           loteId: true,
           cabezas: true,
           pesoPromedioKg: true,
-          categoria: { select: { id: true, nombre: true, orden: true } },
+          categoria: { select: { id: true, nombre: true, orden: true, raza: true } },
           lote: { select: { nombre: true, operacion: { select: { id: true, titulo: true, estado: true } } } },
         },
       },
@@ -78,6 +78,8 @@ export async function stockManga(campoId) {
       lote: l.lote.nombre,
       categoriaId: l.categoria.id,
       categoria: l.categoria.nombre,
+      // La raza (04/12): para el filtro de arriba.
+      raza: l.categoria.raza,
       cabezas: l.cabezas,
       pesoPromedioKg: num(l.pesoPromedioKg),
     });

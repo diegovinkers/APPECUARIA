@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { crearProceso, getProceso, getProcesos, getToros, registrarEtapa, vistaPreviaEtapa, vistaPreviaProceso } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
-import usePotreros from '../../hooks/usePotreros';
+import usePotrerosParaElegir from '../../hooks/usePotrerosParaElegir';
 import Camino from '../../components/Camino';
 import { ErrorList, inputClass } from '../../components/ui';
 import { formatNumero, opcionPotrero } from '../../components/pecuaria';
@@ -12,6 +12,8 @@ import { cuerpoProceso, esEmbriones, normalizarModalidad, palabrasServicio, porT
 import { ElegirEstancia } from './comun';
 import { ListaToros, torosLibres } from '../../components/TorosProceso';
 import { EsqueletoLista } from '../../components/Esqueleto';
+import AvisoRaza from '../../components/AvisoRaza';
+import { useRaza } from '../../context/RazaContext';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -80,7 +82,8 @@ export default function NuevoProcesoPage() {
   const { campoId: campoElegido, todas } = useEstancia();
   const [proceso, setProceso] = useState(null);
   const campoId = tandaDe ? (proceso?.campoId ?? null) : campoElegido;
-  const { potreros } = usePotreros(campoId);
+  const { potreros } = usePotrerosParaElegir(campoId);
+  const { raza } = useRaza();
   const [toros, setToros] = useState([]);
   const [toroIds, setToroIds] = useState({}); // { [toroId]: '' } (van al potrero de las vacas)
   const [paso, setPaso] = useState(0);
@@ -129,7 +132,7 @@ export default function NuevoProcesoPage() {
 
   useEffect(() => {
     if (!campoId) return;
-    getProcesos(campoId, { estado: 'ABIERTO' })
+    getProcesos(campoId, { estado: 'ABIERTO', ...(raza && { raza }) })
       .then(({ data }) => {
         setEnProceso(new Set(data.flatMap((p) => p.loteIds ?? [])));
         setParaServir(new Set(data.flatMap((p) => p.reentoreIds ?? [])));
@@ -141,7 +144,7 @@ export default function NuevoProcesoPage() {
         if (deOrigen.length) setElegidos((e) => (e.length ? e : deOrigen));
       })
       .catch(() => setEnProceso(new Set()));
-  }, [campoId, desde]);
+  }, [campoId, desde, raza]);
 
   // Las vacías que quedaron para volver a servir y las paridas, primero.
   const hembras = useMemo(
@@ -229,6 +232,7 @@ export default function NuevoProcesoPage() {
     return (
       <main className="mx-auto max-w-3xl px-4 py-6">
         <h1 className="mb-3 text-xl font-bold">Nuevo proceso</h1>
+        <AvisoRaza />
         <ElegirEstancia />
       </main>
     );

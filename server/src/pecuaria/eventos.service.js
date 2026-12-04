@@ -129,16 +129,16 @@ async function resolverLotes(db, tipo, body) {
     if (candidatos.some((c) => c.potrero.campoId !== campoId)) throw badRequest('Los lotes tienen que ser de la misma estancia');
   }
 
-  // El sexo de cada categoría.
-  const sexos = new Map(
-    (await db.categoria.findMany({ where: { id: { in: [...new Set(candidatos.map((c) => c.linea.categoriaId))] } }, select: { id: true, sexo: true } })).map((c) => [
-      c.id,
-      c.sexo,
-    ]),
-  );
+  // El sexo y la raza de cada categoría.
+  const cats = await db.categoria.findMany({ where: { id: { in: [...new Set(candidatos.map((c) => c.linea.categoriaId))] } }, select: { id: true, sexo: true, raza: true } });
+  const sexos = new Map(cats.map((c) => [c.id, c.sexo]));
+  const razas = new Map(cats.map((c) => [c.id, c.raza]));
   let omitidos = 0;
   const elegidos = [];
   for (const c of candidatos) {
+    // Con el filtro de raza (04/12), los atajos solo toman los lotes de esa
+    // raza: los otros no se ven en la pantalla, así que no se tocan.
+    if (body.raza && nivel !== 'LOTE' && razas.get(c.linea.categoriaId) !== body.raza) continue;
     if (sexoCorresponde(tipo, sexos.get(c.linea.categoriaId))) {
       elegidos.push(c);
     } else if (nivel === 'LOTE') {

@@ -10,12 +10,15 @@ import { diasCorto, estiloSugerencia, nombreProceso } from './procesos';
 import { SECCIONES_TABLERO, accionDeGrupo, armarTablero, avance, avisoDeSeccion, ordenarGrupos, textoDeOrigen, textoEstadoGrupo, textoVieneDe } from './tablero';
 import { TituloOrdenable, celda } from './tabla';
 import { EsqueletoBloques } from './Esqueleto';
+import { useRaza } from '../context/RazaContext';
 
 const hoyIso = () => new Date().toLocaleDateString('sv-SE');
 
 // El tablero de Procesos (24/11). Los datos son la lista de procesos
 // abiertos (cada uno trae sus grupos).
 export function useTablero({ campoId, todas, grupo }) {
+  // El filtro de raza de arriba (04/12): solo los procesos con lotes de esa raza.
+  const { raza } = useRaza();
   const [datos, setDatos] = useState(null);
   const [errors, setErrors] = useState([]);
   useEffect(() => {
@@ -23,14 +26,14 @@ export function useTablero({ campoId, todas, grupo }) {
     setDatos(null);
     setErrors([]);
     if (!campoId && !todas) return undefined;
-    const filtros = { estado: 'ABIERTO' };
+    const filtros = { estado: 'ABIERTO', ...(raza && { raza }) };
     (todas ? getProcesosTodas(filtros, grupo) : getProcesos(campoId, filtros))
       .then(({ data }) => vigente && setDatos(data))
       .catch((error) => vigente && setErrors(getErrorMessages(error, 'No se pudieron cargar los procesos')));
     return () => {
       vigente = false;
     };
-  }, [campoId, todas, grupo]);
+  }, [campoId, todas, grupo, raza]);
   const tablero = useMemo(() => (datos ? armarTablero(datos) : null), [datos]);
   return { tablero, errors };
 }

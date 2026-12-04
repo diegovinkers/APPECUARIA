@@ -174,7 +174,9 @@ const sinIndefinidos = (o) => Object.fromEntries(Object.entries(o).filter(([, v]
 //   comunes: { producto } o { racion, kgPorCabezaDia }; datosLote: { [loteId]: {...} }.
 // En los atajos (estancia, potrero, categoría) solo van las líneas con algo
 // propio (el peso, las cabezas contadas, o menos cabezas que el lote).
-export function cuerpoEvento({ tipo, sel, campoId, lotes, datosLote = {}, comunes = {}, fecha, nota }) {
+// raza: el filtro de arriba (04/12). En la estancia, una categoría o potreros
+// enteros, el servidor toma solo los lotes de esa raza (lo que no se ve no se toca).
+export function cuerpoEvento({ tipo, sel, campoId, lotes, datosLote = {}, comunes = {}, fecha, nota, raza = null }) {
   const formulario = formularioDe(tipo);
   const elegidos = lotesElegidos(sel, lotes);
   const lineas = elegidos
@@ -195,6 +197,7 @@ export function cuerpoEvento({ tipo, sel, campoId, lotes, datosLote = {}, comune
     ...((sel.nivel === 'CAMPO' || sel.nivel === 'CATEGORIA') && { campoId }),
     ...(sel.nivel === 'CATEGORIA' && { categoriaId: sel.categoriaId }),
     ...(sel.nivel === 'POTRERO' && { potreroIds: sel.potreroIds }),
+    ...(raza && sel.nivel !== 'LOTE' && { raza }),
     ...(Object.keys(datos).length > 0 && { datos }),
     ...(lineas.length > 0 && { lineas }),
   };

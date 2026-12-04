@@ -3,12 +3,12 @@
 // escribe, normalizadas. El nombre del registro siempre es uno de sus alias.
 import { prisma } from '../db.js';
 import { Prisma } from '../generated/prisma/client.ts';
-import { conflict, parseId } from '../errors.js';
+import { badRequest, conflict, parseId } from '../errors.js';
 import { normalizarTexto } from './normalizar.js';
 import { deducirSexo } from './sexo.js';
 import { grupoDeManejo } from './mezcla.js';
 import { lineaDicosePorNombre } from './dicose.js';
-import { razaPorNombre } from './razas.js';
+import { potrerosQueSeMezclarian, razaPorNombre } from './razas.js';
 
 // Lo que una categoría nueva toma de su nombre si no viene elegido. Lo usan
 // la Configuración, el seed y los procesos (Terneros/as).
@@ -26,7 +26,7 @@ const isPrismaError = (error, code) => error instanceof Prisma.PrismaClientKnown
 // modelo: el catálogo; aliasModelo y fk: su tabla de alias; etiqueta: para los
 // mensajes ("Ya existe el uso...", "ya corresponde al uso..."); alCrear:
 // completa lo que falta antes de crear (por ejemplo, el sexo de una categoría).
-function catalogoConAlias({ modelo, aliasModelo, fk, etiqueta, campos, alCrear = (data) => data }) {
+function catalogoConAlias({ modelo, aliasModelo, fk, etiqueta, campos, alCrear = (data) => data, antesDeEditar = async () => {} }) {
   const select = {
     id: true,
     nombre: true,
@@ -83,6 +83,7 @@ function catalogoConAlias({ modelo, aliasModelo, fk, etiqueta, campos, alCrear =
     async update(id, { alias, ...data }) {
       const antes = await findById(id);
       if (!antes) return null;
+      await antesDeEditar(antes, data);
       const nombre = data.nombre ?? antes.nombre;
       const lista = textos(alias ? [nombre, ...alias] : [...antes.alias, nombre]);
       await assertAliasLibres(lista, antes.id);
@@ -126,6 +127,14 @@ export const categorias = catalogoConAlias({
   // Lo que no viene sale del nombre: el sexo ("Terneras" → HEMBRA), el grupo
   // de manejo, la línea de DICOSE (fase 2) y la raza ("… Wagyu" → WAGYU).
   alCrear: (data) => ({ ...data, ...deLaCategoria(data.nombre, data) }),
+  // Cambiar la raza (04/12): no, si algún potrero quedaría con Wagyu y General.
+  antesDeEditar: async (antes, data) => {
+    if (!data.raza || data.raza === antes.raza) return;
+    const potreros = await potrerosQueSeMezclarian(prisma, antes.id, data.raza);
+    if (potreros.length) {
+      throw badRequest(`Cambiar la raza de ${antes.nombre} juntaría Wagyu y General en ${potreros.join(', ')}: primero separalos`);
+    }
+  },
 });
 
 export const resolverUsoSuelo = (texto) => usosSuelo.resolver(texto);

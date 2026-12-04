@@ -9,6 +9,7 @@ import usePuede from '../hooks/usePuede';
 import { EsqueletoFicha } from '../components/Esqueleto';
 import { AparteLote, DeDondeSon } from '../components/PartidasLote';
 import { useAuth } from '../context/AuthContext';
+import { AvisoOtraRaza } from '../components/AvisoRaza';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -281,6 +282,7 @@ export default function LotePage() {
         {lote.automatico && <span className="ml-2 align-middle text-base font-normal text-suelo-500">· {lote.automatico}</span>}
         {!lote.activo && <span className="ml-2 align-middle text-sm font-medium text-suelo-600">cerrado</span>}
       </h1>
+      <AvisoOtraRaza razaLote={lote.raza} />
       <p className="text-suelo-600">
         {lote.categoria} · {lote.activo ? 'está en' : 'estuvo por última vez en'}{' '}
         <Link to={`/pecuaria/potreros/${lote.potrero.id}`} className="text-campo-700 hover:underline">

@@ -41,6 +41,7 @@ vi.mock('../../context/AuthContext', () => ({
 vi.mock('./ProcesosPage', () => ({ default: ({ pie }) => <div data-testid="procesos">{pie}</div> }));
 
 const { default: OperacionesPage, rangoPeriodo } = await import('./OperacionesPage.jsx');
+const { RazaProvider } = await import('../../context/RazaContext.jsx');
 const { default: OperacionPage, accionesDelLote } = await import('./OperacionPage.jsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -97,6 +98,27 @@ afterEach(() => {
 });
 
 describe('la página Operaciones', () => {
+  it('con el filtro Wagyu: la lista lo pide y la Manga muestra solo lo de esa raza (04/12)', async () => {
+    localStorage.setItem('sapsa.raza', 'WAGYU');
+    act(() =>
+      root.render(
+        <RazaProvider>
+          <MemoryRouter initialEntries={['/pecuaria/operaciones']}>
+            <Routes>
+              <Route path="/pecuaria/operaciones" element={<OperacionesPage />} />
+            </Routes>
+          </MemoryRouter>
+        </RazaProvider>,
+      ),
+    );
+    await act(async () => {});
+    await act(async () => {});
+    expect(api.getOperaciones).toHaveBeenCalledWith({ campoId: 1, pagina: 1, raza: 'WAGYU' }, 'estancias');
+    // Los 120 Terneros de la Manga son General: con Wagyu, la Manga se ve vacía.
+    expect(contenedor.querySelector('[data-testid="manga-arriba"]').textContent).toBe('Manga vacía');
+    localStorage.clear();
+  });
+
   it('la Manga arriba, abiertas y cerradas, y las pestañas abajo', async () => {
     await montar('/pecuaria/operaciones');
     expect(api.getOperaciones).toHaveBeenCalledWith({ campoId: 1, pagina: 1 }, 'estancias');

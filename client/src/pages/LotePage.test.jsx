@@ -9,6 +9,7 @@ vi.mock('../api/pecuaria', () => api);
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: ['pecuaria:VER', 'pecuaria:CREAR'] } }) }));
 
 const { default: LotePage } = await import('./LotePage.jsx');
+const { RazaProvider } = await import('../context/RazaContext.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -43,6 +44,40 @@ describe('la ficha del lote', () => {
     );
     await act(async () => {});
   };
+
+  // El filtro de raza de arriba (04/12): un lote de la otra raza avisa.
+  const montarConRaza = async (raza) => {
+    localStorage.setItem('sapsa.raza', raza);
+    act(() =>
+      root.render(
+        <RazaProvider>
+          <MemoryRouter initialEntries={['/pecuaria/lotes/5']}>
+            <Routes>
+              <Route path="/pecuaria/lotes/:id" element={<LotePage />} />
+            </Routes>
+          </MemoryRouter>
+        </RazaProvider>,
+      ),
+    );
+    await act(async () => {});
+  };
+
+  it('con el filtro General, un lote Wagyu avisa que no se ve y "Ver todo" saca el filtro', async () => {
+    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, raza: 'WAGYU' } } });
+    await montarConRaza('GENERAL');
+    const aviso = contenedor.querySelector('[data-testid="otra-raza"]');
+    expect(aviso.textContent).toContain('Este lote es Wagyu');
+    act(() => aviso.querySelector('button').click());
+    expect(contenedor.querySelector('[data-testid="otra-raza"]')).toBeNull();
+    expect(localStorage.getItem('sapsa.raza')).toBeNull();
+  });
+
+  it('con el filtro de su raza, no avisa', async () => {
+    api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, raza: 'WAGYU' } } });
+    await montarConRaza('WAGYU');
+    expect(contenedor.querySelector('[data-testid="otra-raza"]')).toBeNull();
+    localStorage.clear();
+  });
 
   it('repartido en grupos: dónde está cada uno (lugar, estado, categoría, cabezas, días), el total y los de otras estancias', async () => {
     api.getLote.mockResolvedValue({

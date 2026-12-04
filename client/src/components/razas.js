@@ -80,3 +80,42 @@ export function conRaza(p, raza) {
   if (!raza || !p.stock) return p;
   return { ...p, stock: stockDeRaza(p.stock, raza) };
 }
+
+// --- Wagyu y General nunca juntos (04/12, plan 2026-12-04-raza-sin-mezcla) ---
+// Un potrero vacío está libre; con ganado, es de esa raza. Lo controla el
+// servidor; acá, para que las listas no ofrezcan lo que no se puede.
+
+// Las razas que hay hoy en un potrero (de sus lotes con cabezas).
+export const razasDelPotrero = (p) => [...new Set((p?.stock?.lotes ?? p?.stock?.lineas ?? []).filter((l) => l.cabezas > 0 && l.raza).map((l) => l.raza))];
+
+// Por qué no puede ir ganado de esa raza a ese potrero: "tiene Wagyu" o null.
+export function motivoRaza(p, raza) {
+  if (!raza) return null;
+  const otra = razasDelPotrero(p).find((r) => r !== raza);
+  return otra ? `tiene ${nombreRaza(otra)}` : null;
+}
+
+// Las listas para elegir (el "+", Mover, Anotar evento, Registrar, Procesos)
+// con el filtro de arriba: solo los potreros de esa raza y los vacíos, y en
+// cada uno solo sus lotes de esa raza. Lo que no se ve no se toca.
+export function paraElegir(potreros, raza) {
+  if (!raza || !potreros) return potreros;
+  return potreros.filter((p) => !motivoRaza(p, raza)).map((p) => conRaza(p, raza));
+}
+
+// Las categorías de una raza: las que se ofrecen con el filtro (Registrar una
+// entrada) y a las que puede pasar un lote (un animal no cambia de raza).
+export const categoriasDeRaza = (categorias, raza) => (raza ? (categorias ?? []).filter((c) => (c.raza ?? 'GENERAL') === raza) : categorias);
+
+// La Manga de arriba en Operaciones con el filtro (04/12): de cada operación,
+// solo los lotes de esa raza; las que quedan sin nada no se muestran.
+export function mangaDeRaza(m, raza) {
+  if (!raza || !m) return m;
+  const operaciones = (m.operaciones ?? [])
+    .map((g) => {
+      const lotes = (g.lotes ?? []).filter((l) => (l.raza ?? 'GENERAL') === raza);
+      return { ...g, lotes, cabezas: lotes.reduce((s, l) => s + l.cabezas, 0) };
+    })
+    .filter((g) => g.cabezas > 0);
+  return { ...m, operaciones, cabezas: operaciones.reduce((s, g) => s + g.cabezas, 0) };
+}

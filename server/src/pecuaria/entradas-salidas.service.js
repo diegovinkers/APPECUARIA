@@ -14,6 +14,7 @@ import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, mangaDe } from './man
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { crearGrupo, crearLote, crearVersion, fotoActual, loteDe, nombreOcupado, pareceAutomatico, zafraDe } from './lotes.js';
+import { controlarRazas } from './razas.js';
 import { comoPedido, composicionDelLote, partidaDeEntrada } from './partidas.js';
 import { repartir } from './composicion.js';
 import { controlarCorrigeA } from './corrige.js';
@@ -305,6 +306,11 @@ export async function vistaPrevia(body) {
   const aviso = body.porManga ? await avisoManga(plan.campoId, body.operacionId ?? null) : null;
   const kg = await parametrosCarga();
   const final = plan.pasos.at(-1).lineas;
+  // Wagyu y General nunca juntos (04/12): la vista previa ya lo dice. Un
+  // nacimiento se controla al registrar (sus terneros son crías al pie).
+  if (plan.tipo.efecto === 'ENTRA' && plan.tipo.clave !== 'NACIMIENTO') {
+    await controlarRazas(prisma, { potreroId: plan.potrero.id, lineas: final, anteriorId: plan.foto.version?.id ?? null });
+  }
   return {
     fecha: plan.dia,
     efecto: plan.tipo.efecto,
@@ -405,6 +411,14 @@ export async function aplicarEntradaSalida(
       comoPedido(() => repartir(comp, paso.cabezas, body.partidas));
       if (delPaso) delPaso.salen = body.partidas;
     }
+    // Un nacimiento: de qué lotes de madres viene el lote de terneros (exacto o
+    // mixto). Antes de la foto: así crearVersion sabe que son crías al pie (los
+    // terneros Wagyu de una receptora General pueden estar con su madre).
+    if (!sale && plan.tipo.clave === 'NACIMIENTO' && !esManga(plan.potrero)) {
+      const terneros = await loteDe(tx, paso.lote.id);
+      const madres = await lotesDeMadres(tx, plan.foto.lineas, { sin: terneros, elegido: plan.madres?.id ?? null });
+      if (madres.length) await tx.loteMadres.createMany({ data: madres.map((loteMadresId) => ({ loteId: terneros, loteMadresId })), skipDuplicates: true });
+    }
     const v = await crearVersion(tx, { ...version, potreroId: plan.potrero.id, lineas });
     const lado = sale
       ? { loteOrigenId: paso.lote.id, potreroOrigenId: plan.potrero.id, categoriaOrigenId: paso.categoria.id, versionOrigenId: v.id }
@@ -412,12 +426,6 @@ export async function aplicarEntradaSalida(
     const venta = paso.precioVentaUsd != null ? { precioVentaUsd: paso.precioVentaUsd, precioVentaPor: paso.precioVentaPor } : {};
     const m = await tx.movimiento.create({ data: { ...comun, ...lado, cabezas: paso.cabezas, pesoPromedioKg: paso.pesoPromedioKg, ...venta } });
     if (partida) await tx.partida.update({ where: { id: partida.id }, data: { movimientoId: m.id } });
-    // Un nacimiento: de qué lotes de madres viene el lote de terneros (exacto o mixto).
-    if (plan.tipo.clave === 'NACIMIENTO' && !esManga(plan.potrero)) {
-      const terneros = await loteDe(tx, paso.lote.id);
-      const madres = await lotesDeMadres(tx, plan.foto.lineas, { sin: terneros, elegido: plan.madres?.id ?? null });
-      if (madres.length) await tx.loteMadres.createMany({ data: madres.map((loteMadresId) => ({ loteId: terneros, loteMadresId })), skipDuplicates: true });
-    }
     ids.push(m.id);
   }
   if (sale && plan.cierraLote) await tx.lote.update({ where: { id: plan.pasos[0].lote.id }, data: { activo: false, operacionId: null } });

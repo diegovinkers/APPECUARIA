@@ -10,6 +10,8 @@ import { EsqueletoLista } from '../../components/Esqueleto';
 import { llevaManga, textoDesde, textoEnLaManga } from '../../components/manga';
 import ProcesosPage from './ProcesosPage';
 import { BarraAbajo, PantallaTabla, SinEstancia } from './comun';
+import { mangaDeRaza } from '../../components/razas';
+import { useRaza } from '../../context/RazaContext';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 
@@ -61,8 +63,9 @@ export default function OperacionesPage() {
 }
 
 // Arriba de todo, lo que hay en la Manga (de la estancia, o de cada una).
-export function MangaArriba({ mangas, todas }) {
-  const lista = (Array.isArray(mangas) ? mangas : [mangas]).filter(Boolean);
+export function MangaArriba({ mangas, todas, raza = null }) {
+  // Con el filtro de raza, solo lo de esa raza (04/12).
+  const lista = (Array.isArray(mangas) ? mangas : [mangas]).filter(Boolean).map((m) => mangaDeRaza(m, raza));
   const conAnimales = lista.filter((m) => m.cabezas > 0);
   if (!conAnimales.length) {
     return (
@@ -133,6 +136,7 @@ export function FilaOperacion({ op, todas }) {
 function ListaOperaciones({ pie }) {
   const location = useLocation();
   const { campoId, campo, todas, grupo, esFeedlot } = useEstancia();
+  const { raza } = useRaza();
   const [params, setParams] = useSearchParams();
   const periodo = params.get('periodo') ?? '';
   const pagina = Number(params.get('pagina')) || 1;
@@ -146,13 +150,13 @@ function ListaOperaciones({ pie }) {
     let vigente = true;
     setDatos(null);
     setErrors([]);
-    getOperaciones({ ...(!todas && { campoId }), ...rangoPeriodo(periodo, hoy()), pagina }, grupo)
+    getOperaciones({ ...(!todas && { campoId }), ...rangoPeriodo(periodo, hoy()), pagina, ...(raza && { raza }) }, grupo)
       .then(({ data }) => vigente && setDatos(data))
       .catch((error) => vigente && setErrors(getErrorMessages(error, 'No se pudieron cargar las operaciones')));
     return () => {
       vigente = false;
     };
-  }, [hayEstancia, campoId, todas, grupo, periodo, pagina]);
+  }, [hayEstancia, campoId, todas, grupo, periodo, pagina, raza]);
 
   // La Manga (los feedlots no tienen).
   useEffect(() => {
@@ -187,7 +191,7 @@ function ListaOperaciones({ pie }) {
           {esFeedlot ? (
             <p className="mb-3 shrink-0 text-sm text-suelo-600">Los feedlots no tienen Manga.</p>
           ) : (
-            mangas && <MangaArriba mangas={mangas} todas={todas} />
+            mangas && <MangaArriba mangas={mangas} todas={todas} raza={raza} />
           )}
           <div className="mb-2 flex shrink-0 flex-wrap gap-1.5" role="group" aria-label="Período">
             {PERIODOS.map((p) => (

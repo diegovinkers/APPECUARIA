@@ -624,6 +624,9 @@ export const eventoSchema = z.object({
     .array(idPositivo('El potrero no es válido'), { error: 'Los potreros tienen que ser una lista' })
     .max(200, 'Demasiados potreros juntos')
     .optional(),
+  // El filtro de raza de la app (04/12): en la estancia, una categoría o
+  // potreros enteros, solo los lotes de esa raza (lo que no se ve no se toca).
+  raza: raza.optional(),
   // Lo común a toda la carga (el producto de la vacuna, la ración).
   datos: z.looseObject({}, { error: 'Los datos tienen que ser un objeto' }).optional(),
   // Lo de cada lote: { loteId, cabezas?, pesoPromedioKg?, pesadas?, contadas?, motivo?, prenadas?, vacias? }.
@@ -683,6 +686,7 @@ export const filtrosOperacionesSchema = z.object({
   desde: fechaEnUrl,
   hasta: fechaEnUrl,
   pagina: z.coerce.number({ error: 'La página tiene que ser un número' }).int('La página tiene que ser un número').min(1, 'La página tiene que ser 1 o más').max(10_000).optional(),
+  raza: razaEnUrl,
 });
 
 // "Todas las estancias" o "Todos los feedlots" (?grupo=): sin el parámetro,
@@ -813,6 +817,7 @@ export const filtrosProcesosSchema = z.object({
   etapa: textoEnUrl(30),
   desde: fechaEnUrl,
   hasta: fechaEnUrl,
+  raza: razaEnUrl,
 });
 
 export const cerrarProcesoSchema = z.object({

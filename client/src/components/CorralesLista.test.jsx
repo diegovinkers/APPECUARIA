@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import CorralesLista, { ordenarCorrales, textoGmd, totalesCorrales } from './CorralesLista.jsx';
 import { ConPanel, textoCompu } from '../test-utils.jsx';
+import { RazaProvider } from '../context/RazaContext.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -187,5 +188,24 @@ describe('la tabla de corrales', () => {
     expect(nombres()).toEqual(['C1', 'C2', 'C3']);
     act(() => boton.click());
     expect(nombres()).toEqual(['C2', 'C1', 'C3']);
+  });
+
+  it('con el filtro de raza de arriba, solo los corrales con esa raza (04/12)', () => {
+    localStorage.setItem('sapsa.raza', 'WAGYU');
+    const wagyu = corral(5, 'C5', datos({ cabezas: 30 }));
+    wagyu.stock.lotes[0].raza = 'WAGYU';
+    act(() =>
+      root.render(
+        <RazaProvider>
+          <MemoryRouter initialEntries={['/pecuaria/potreros']}>
+            <Routes>
+              <Route path="/pecuaria/potreros" element={<ConPanel><CorralesLista potreros={[...tres(), wagyu]} /></ConPanel>} />
+            </Routes>
+          </MemoryRouter>
+        </RazaProvider>,
+      ),
+    );
+    expect(nombres()).toEqual(['C5']);
+    localStorage.clear();
   });
 });

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useEstancia } from '../context/EstanciaContext';
-import usePotreros from '../hooks/usePotreros';
+import usePotrerosParaElegir from '../hooks/usePotrerosParaElegir';
+import AvisoRaza from './AvisoRaza';
 import { getManga, getMangas, getTiposMovimiento } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
 import { rutaEvento, rutaLluvia, rutaNuevoProceso, rutaPasto } from '../navegacion/menu';
@@ -250,7 +251,7 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, pro
   const [pregunta, setPregunta] = useState(null);
   const [via, setVia] = useState(null);
   const conManga = llevaManga(campo);
-  const { potreros, errors } = usePotreros(accion ? campoId : null, false, 'estancias', { conManga: accion?.manga === 'lote' && conManga });
+  const { potreros, errors } = usePotrerosParaElegir(accion ? campoId : null, false, 'estancias', { conManga: accion?.manga === 'lote' && conManga });
 
   // Las operaciones abiertas (con animales en la Manga) de la estancia, o de todas.
   const [mangas, setMangas] = useState(null);
@@ -358,6 +359,7 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, pro
             <Icono nombre="cerrar" />
           </button>
         </div>
+        {accion && <AvisoRaza />}
 
         {!accion && vistas.length > 1 && (
           <>

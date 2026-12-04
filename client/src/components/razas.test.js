@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conRaza, filtroDeRaza, hayDeRaza, marcaRaza, nombreFiltro, nombreRaza, potrerosConRaza, razaValida, stockDeRaza, textoRaza } from './razas';
+import { categoriasDeRaza, conRaza, mangaDeRaza, filtroDeRaza, motivoRaza, paraElegir, razasDelPotrero, hayDeRaza, marcaRaza, nombreFiltro, nombreRaza, potrerosConRaza, razaValida, stockDeRaza, textoRaza } from './razas';
 
 const lote = (raza, cabezas) => ({ loteId: cabezas, raza, cabezas });
 
@@ -68,5 +68,59 @@ describe('razas (04/12)', () => {
     const solo = conRaza({ id: 2, stock: { cabezas: 10, lotes: [lote('GENERAL', 10)], porRaza: { GENERAL: { cabezas: 10 } } } }, 'WAGYU');
     expect(solo.stock).toMatchObject({ cabezas: 0, lotes: [], cabHa: null });
     expect(conRaza({ id: 3, stock: null }, 'WAGYU').stock).toBeNull();
+  });
+});
+
+describe('Wagyu y General nunca juntos: las listas para elegir (04/12)', () => {
+  const pot = (id, ...lotes) => ({ id, nombre: String(id), stock: { cabezas: lotes.reduce((s, l) => s + l.cabezas, 0), lotes } });
+  const G = pot(1, lote('GENERAL', 50));
+  const W = pot(2, lote('WAGYU', 20));
+  const V = pot(3);
+
+  it('las razas de un potrero y el motivo para no llevar otra', () => {
+    expect(razasDelPotrero(G)).toEqual(['GENERAL']);
+    expect(razasDelPotrero(V)).toEqual([]);
+    expect(motivoRaza(G, 'WAGYU')).toBe('tiene General');
+    expect(motivoRaza(W, 'GENERAL')).toBe('tiene Wagyu');
+    expect(motivoRaza(W, 'WAGYU')).toBeNull();
+    expect(motivoRaza(V, 'WAGYU')).toBeNull();
+    // Sin raza conocida, no se bloquea nada.
+    expect(motivoRaza(G, undefined)).toBeNull();
+  });
+
+  it('con el filtro: los de esa raza y los vacíos; sin filtro, todos', () => {
+    expect(paraElegir([G, W, V], 'WAGYU').map((p) => p.id)).toEqual([2, 3]);
+    expect(paraElegir([G, W, V], 'GENERAL').map((p) => p.id)).toEqual([1, 3]);
+    expect(paraElegir([G, W, V], null)).toEqual([G, W, V]);
+    expect(paraElegir(null, 'WAGYU')).toBeNull();
+  });
+
+  it('las categorías de una raza (lo que no dice raza es General)', () => {
+    const cats = [{ id: 1, nombre: 'Vacas', raza: 'GENERAL' }, { id: 2, nombre: 'Vacas Wagyu', raza: 'WAGYU' }, { id: 3, nombre: 'Toros' }];
+    expect(categoriasDeRaza(cats, 'WAGYU').map((c) => c.id)).toEqual([2]);
+    expect(categoriasDeRaza(cats, 'GENERAL').map((c) => c.id)).toEqual([1, 3]);
+    expect(categoriasDeRaza(cats, null)).toBe(cats);
+  });
+});
+
+describe('la Manga con el filtro de raza (04/12)', () => {
+  const manga = {
+    cabezas: 130,
+    operaciones: [
+      { id: 45, cabezas: 100, lotes: [{ id: 1, cabezas: 100, raza: 'GENERAL' }] },
+      { id: 46, cabezas: 30, lotes: [{ id: 2, cabezas: 30, raza: 'WAGYU' }] },
+    ],
+  };
+  it('sin filtro, igual', () => {
+    expect(mangaDeRaza(manga, null)).toBe(manga);
+  });
+  it('con Wagyu, solo esa operación y sus cabezas', () => {
+    const m = mangaDeRaza(manga, 'WAGYU');
+    expect(m.cabezas).toBe(30);
+    expect(m.operaciones.map((o) => o.id)).toEqual([46]);
+  });
+  it('un lote sin raza cuenta como General', () => {
+    const m = mangaDeRaza({ operaciones: [{ id: 1, lotes: [{ cabezas: 5 }] }] }, 'GENERAL');
+    expect(m.cabezas).toBe(5);
   });
 });

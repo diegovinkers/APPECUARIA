@@ -38,7 +38,10 @@ export function lotesConCabezas(lotes = []) {
 // (los lotes de la misma categoría se suman). Sin animales: "vacío".
 export function cabezasPorCategoria(lotes = []) {
   const porCategoria = new Map();
-  for (const l of lotes) if (l.cabezas > 0) porCategoria.set(l.categoria, (porCategoria.get(l.categoria) ?? 0) + l.cabezas);
+  // Lo Wagyu se nota sin exagerar (04/12): las categorías Wagyu ya lo dicen en
+  // el nombre; si alguna no, va "(W)".
+  const nombre = (l) => (l.raza === 'WAGYU' && !/wagyu/i.test(l.categoria) ? `${l.categoria} (W)` : l.categoria);
+  for (const l of lotes) if (l.cabezas > 0) porCategoria.set(nombre(l), (porCategoria.get(nombre(l)) ?? 0) + l.cabezas);
   if (!porCategoria.size) return 'vacío';
   return [...porCategoria]
     .sort((a, b) => b[1] - a[1])

@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { fotoActual } from '../src/pecuaria/lotes.js';
 import { useTestDatabase } from './helpers.js';
-import { prepararCampo } from './pecuaria-helpers.js';
+import { loteDelProceso, prepararCampo, sinErroresDeStock, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -69,8 +69,10 @@ async function stock(campoId) {
   return { porPotrero, porCategoria };
 }
 
-async function lote(nombre) {
-  const l = await prisma.lote.findFirst({ where: { nombre, activo: true } });
+// Un lote (el registro, o la promesa de buscarlo) con sus cabezas de hoy.
+async function lote(x) {
+  x = await x;
+  const l = x && (await prisma.lote.findFirst({ where: { id: x.id, activo: true } }));
   if (!l) return null;
   const linea = (await fotoActual(prisma, l.potreroId))?.lineas.find((x) => x.loteId === l.id);
   return { id: l.id, cabezas: linea?.cabezas ?? 0, potreroId: l.potreroId };
@@ -99,7 +101,7 @@ describe('el ejemplo de punta a punta (reglas del campo)', () => {
     // 1. IATF de 80 de las 103: las inseminadas a P8 (las 23 se quedan en P1).
     await crear(agent, { fecha: '2025-08-01', modalidad: 'IATF', nombre: 'IATF EJ', lineas: [{ loteId: base.Vacas.id, cabezas: 80 }] }, 400);
     const iatf = await crear(agent, { fecha: '2025-08-01', modalidad: 'IATF', nombre: 'IATF EJ', lineas: [{ loteId: base.Vacas.id, cabezas: 80, potreroId: P8.id }] });
-    const inseminadas = await lote('Lote 1-a · IATF 01/08');
+    const inseminadas = await lote(ultimoLote({ potreroId: P8.id }));
     expect(await enPotreros()).toMatchObject({ 'P1 Vacas de cría': 23, 'P8 Vacas de cría': 80 });
     expect(await rol(iatf.id, base.Vacas.id)).toMatchObject({ rol: 'SIN_SERVIR' });
     await cuadra();
@@ -136,8 +138,8 @@ describe('el ejemplo de punta a punta (reglas del campo)', () => {
         },
       ],
     });
-    const vacias = await lote('Lote 1-b · vacías');
-    expect(await lote('Lote 1-a · IATF 01/08')).toMatchObject({ cabezas: 78, potreroId: P8.id });
+    const vacias = await lote(ultimoLote({ potreroId: P10.id, activo: true }));
+    expect(await lote(inseminadas)).toMatchObject({ cabezas: 78, potreroId: P8.id });
     expect(vacias).toMatchObject({ cabezas: 25, potreroId: P10.id });
     f = await ficha(agent, iatf.id);
     expect(f.etapa).toBe('PRENEZ');
@@ -179,7 +181,7 @@ describe('el ejemplo de punta a punta (reglas del campo)', () => {
     await cuadra();
 
     // 9. Destete: los 70 terneros a P12; las vacas se quedan en P8.
-    const terneros = await lote('Lote 3 · may-2026');
+    const terneros = await lote(loteDelProceso(iatf.id, 'CRIAS', { mes: '2026-05' }));
     const destete = await etapa(agent, iatf.id, 'DESTETE', { fecha: '2026-11-10', lineas: [{ loteId: terneros.id, destinoPotreroId: P12.id }] });
     expect(destete.ficha.embudo).toMatchObject({ servidas: 103, prenadas: 78, vacias: 25, paridas: 70, ternerosVivos: 70, destetados: 70 });
     expect(await enPotreros()).toEqual({
@@ -190,6 +192,8 @@ describe('el ejemplo de punta a punta (reglas del campo)', () => {
       'P3 Toros': 4,
     });
     await cuadra();
+    // Partidas: cada foto con su composición y los cambios dan el stock de hoy.
+    await sinErroresDeStock();
   });
 });
 
@@ -209,7 +213,7 @@ describe('bajas (fase 8)', () => {
     expect(m).toMatchObject({ cabezas: 2, causaId: causa.id });
     expect(m.tipo.clave).toBe('MUERTE');
     // Una muerte de un proceso no se revierte desde Registro.
-    await agent.post(`${API}/movimientos/${m.id}/revertir`).expect(400);
+    await agent.post(`${API}/movimientos/${m.id}/revertir`).send({ motivo: 'Prueba' }).expect(400);
     const grupo = r.ficha.etapas.find((e) => e.clave === 'BAJA').cargas[0].grupoId;
     await agent.post(`${API}/procesos/${proceso.id}/cargas/${grupo}/anular`).expect(200);
     expect((await stock(campo.id)).porCategoria['Vacas de cría']).toBe(200);

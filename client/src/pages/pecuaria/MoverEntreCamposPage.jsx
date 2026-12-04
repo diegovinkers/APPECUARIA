@@ -13,12 +13,21 @@ import { esManga, llevaManga, rutaDespues } from '../../components/manga';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
+
+// Cómo llegan (lotes en grupos, 02/12): siguen siendo del mismo lote. Todas =
+// el grupo entero; una parte = un grupo del mismo lote. La categoría, solo si cambia.
+export function comoLlegan(lote, n, categoriaId) {
+  return {
+    ...(n === lote.cabezas ? { modo: 'ENTERO' } : { modo: 'NUEVO', mismoLote: true }),
+    ...(categoriaId && Number(categoriaId) !== lote.categoriaId && { categoriaId: Number(categoriaId) }),
+  };
+}
 const seccion = 'space-y-3 rounded-lg border border-suelo-200 bg-superficie p-4';
 
 // Mover entre campos (paso 5 del rediseño, DECISIONES §11): animales de un
 // lote a un potrero de otra estancia. El campo de origen se elige acá (solo
-// los del usuario); el destino, cualquier otra estancia. Allá forman un lote
-// nuevo o va el lote entero. Se guarda como un evento que se ve en las dos
+// los del usuario); el destino, cualquier otra estancia. Allá siguen siendo
+// del mismo lote (lotes en grupos, 02/12), con la categoría que se elija. Se guarda como un evento que se ve en las dos
 // estancias y se revierte entero.
 // Operaciones (fase 4): va por las dos Mangas (el servidor arma los pasos). El
 // potrero de destino es opcional: sin él, quedan en la Manga de destino. Con
@@ -40,8 +49,7 @@ export default function MoverEntreCamposPage() {
   const [peso, setPeso] = useState('');
   const [campoDestinoId, setCampoDestinoId] = useState('');
   const [potreroDestinoId, setPotreroDestinoId] = useState('');
-  const [modo, setModo] = useState('NUEVO');
-  const [nombre, setNombre] = useState('');
+  // La categoría al llegar ('' = la del lote). Siguen siendo del mismo lote (02/12).
   const [categoriaId, setCategoriaId] = useState('');
   const [guia, setGuia] = useState('');
   const [fecha, setFecha] = useState(hoy());
@@ -83,21 +91,17 @@ export default function MoverEntreCamposPage() {
   useEffect(() => {
     if (conInicial || !lote) return;
     setCabezas(String(lote.cabezas));
-    setCategoriaId(String(lote.categoriaId));
     setConInicial(true);
   }, [lote, conInicial]);
   const n = Number.parseInt(cabezas, 10) || 0;
   const todos = lote && n === lote.cabezas;
-  const modoReal = modo === 'ENTERO' && !todos ? 'NUEVO' : modo;
 
-  // Al elegir el lote: todas sus cabezas y su categoría para el lote nuevo.
+  // Al elegir el lote: todas sus cabezas, con su categoría.
   function elegirLote(id) {
     setLoteId(id);
+    setCategoriaId('');
     const l = potrero?.stock.lotes.find((x) => String(x.loteId) === id);
-    if (l) {
-      setCabezas(String(l.cabezas));
-      setCategoriaId(String(l.categoriaId));
-    }
+    if (l) setCabezas(String(l.cabezas));
   }
 
   function cambiarOrigen(id) {
@@ -114,18 +118,14 @@ export default function MoverEntreCamposPage() {
       loteOrigenId: lote.loteId,
       cabezas: n,
       ...(aLaManga ? { campoDestinoId: Number(campoDestinoId) } : { destinoPotreroId: Number(potreroDestinoId) }),
-      modo: modoReal,
+      ...comoLlegan(lote, n, categoriaId),
       fecha,
       ...(peso.trim() && { pesoPromedioKg: Number(peso.replace(',', '.')) }),
       ...(guia.trim() && { guia: guia.trim() }),
       ...(nota.trim() && { nota: nota.trim() }),
     };
-    if (modoReal === 'NUEVO') {
-      if (!categoriaId) return null;
-      return { ...base, nuevoLote: { categoriaId: Number(categoriaId), ...(nombre.trim() && { nombre: nombre.trim() }) } };
-    }
     return base;
-  }, [lote, n, potreroDestinoId, aLaManga, campoDestinoId, modoReal, fecha, peso, guia, nota, categoriaId, nombre]);
+  }, [lote, n, todos, potreroDestinoId, aLaManga, campoDestinoId, fecha, peso, guia, nota, categoriaId]);
 
   // Cualquier cambio invalida la vista previa.
   useEffect(() => setPrevia(null), [cuerpo]);
@@ -282,32 +282,21 @@ export default function MoverEntreCamposPage() {
 
       <section className={seccion}>
         <h2 className="font-semibold">3. Cómo llegan</h2>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="radio" name="modo" checked={modoReal === 'NUEVO'} onChange={() => setModo('NUEVO')} className="mt-1" />
-          <span>
-            Forman un lote nuevo
-            <span className="block text-xs text-suelo-500">Allá se pueden juntar después con otro lote.</span>
-          </span>
-        </label>
-        {modoReal === 'NUEVO' && (
-          <div className="grid gap-2 pl-6 sm:grid-cols-2">
-            <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre (si no, potrero · categoría)" aria-label="Nombre del lote nuevo" className={inputClass} />
-            <select required value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} aria-label="Categoría del lote nuevo" className={inputClass}>
-              <option value="">Categoría…</option>
-              {categorias.map((c) => (
+        <p className="text-sm text-suelo-700" data-testid="mismo-lote">
+          {lote ? (todos ? `Va el grupo entero: sigue siendo el lote ${lote.lote}.` : `Siguen siendo del lote ${lote.lote}, ahora también en la otra estancia.`) : 'Siguen siendo del mismo lote.'}
+        </p>
+        <label className={etiqueta}>
+          Categoría al llegar
+          <select value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} aria-label="Categoría al llegar" className={`${inputClass} mt-1`}>
+            <option value="">Sin cambio{lote ? ` (${lote.categoria})` : ''}</option>
+            {categorias
+              .filter((c) => c.id !== lote?.categoriaId)
+              .map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nombre}
                 </option>
               ))}
-            </select>
-          </div>
-        )}
-        <label className={`flex items-start gap-2 text-sm ${todos ? '' : 'text-suelo-400'}`}>
-          <input type="radio" name="modo" disabled={!todos} checked={modoReal === 'ENTERO'} onChange={() => setModo('ENTERO')} className="mt-1" />
-          <span>
-            Va el lote entero
-            <span className="block text-xs text-suelo-500">{todos ? 'Mantiene su nombre y pasa a la otra estancia.' : 'Solo si van todas sus cabezas.'}</span>
-          </span>
+          </select>
         </label>
       </section>
 
@@ -343,7 +332,7 @@ export default function MoverEntreCamposPage() {
           <p>
             Llegan <strong>{formatNumero(previa.destino.cabezas)} {previa.destino.categoria}</strong> a{' '}
             <strong>{previa.destino.campo.nombre} · {previa.destino.potrero}</strong>,{' '}
-            {previa.destino.loteEntero ? `con su lote (${previa.destino.lote})` : `lote nuevo "${previa.destino.lote}"`}.
+            {previa.destino.loteEntero ? `con su lote (${previa.destino.lote})` : `siguen siendo del lote ${previa.destino.lote}`}.
           </p>
           <div className="flex gap-2">
             <button type="button" disabled={ocupado} onClick={confirmar} className={`${buttonClass} sm:w-auto`}>

@@ -7,7 +7,7 @@ import { seedPecuaria } from '../src/seed/seed.js';
 import { PLAZOS_INICIALES, completarPlazos, fechaAviso, fechaPlazo, fechasDelPlan, sumarMeses } from '../src/pecuaria/procesos.plazos.js';
 import { parametrosProceso } from '../src/pecuaria/procesos.service.js';
 import { BOB, loggedAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { auditoria, prepararCampo } from './pecuaria-helpers.js';
+import { auditoria, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -136,7 +136,7 @@ describe('toros uno por uno', () => {
     base.cat.Toros = toros.id;
     const p3 = await base.potrero('P3', { hectareas: 20, usoNombre: 'Campo natural', lotes: [['Toros P3', 'Toros', 4, 800]] });
     const otro = await prisma.campo.create({ data: { sigla: 'OT', nombre: 'Otra estancia' } });
-    const loteOtro = await prisma.lote.create({ data: { campoId: otro.id, potreroId: (await prisma.potrero.create({ data: { campoId: otro.id, nombre: 'X1' } })).id, categoriaId: toros.id, nombre: 'Toros X1' } });
+    const loteOtro = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: otro.id, potreroId: (await prisma.potrero.create({ data: { campoId: otro.id, nombre: 'X1' } })).id, categoriaId: toros.id, nombre: 'Toros X1' } });
     return { ...base, lote: p3.lote['Toros P3'], otro, loteOtro };
   }
 

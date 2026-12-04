@@ -116,6 +116,9 @@ export default function RegistrarPage() {
   const esNacimiento = tipo?.clave === 'NACIMIENTO';
   const esTraslado = tipo?.clave?.startsWith('TRASLADO');
   const esVenta = tipo?.clave === 'VENTA';
+  // Lotes en grupos (02/12): una compra o un traslado que llega forman siempre
+  // un lote nuevo; un nacimiento va al lote de terneros del potrero.
+  const comoLote = comoLoteDeEntrada(tipo?.clave);
   const causasDelTipo = tipo ? causas.filter((c) => c.tipos.some((t) => t.id === tipo.id)) : [];
   const sexoDe = useMemo(() => new Map(categorias.map((c) => [c.id, c.sexo])), [categorias]);
   // Por la Manga, siempre lotes nuevos (no se suman a los de otra operación).
@@ -182,10 +185,10 @@ export default function RegistrarPage() {
       lineas: conAnimales.map((l) => ({
         cabezas: entero(l.cabezas),
         pesoPromedioKg: aNumero(l.peso),
-        ...(l.destino === 'nuevo' ? { nuevoLote: { nombre: l.nombre, categoriaId: Number(l.categoriaId) } } : { loteId: Number(l.destino) }),
+        ...loteDeLinea(l, comoLote),
       })),
     };
-  }, [tipo, potrero, fecha, nota, causaId, guia, campoOtroId, sale, lote, cabezas, peso, esVenta, precioVenta, precioPor, lineas, esNacimiento, madresId, porManga, operacionId]);
+  }, [tipo, potrero, fecha, nota, causaId, guia, campoOtroId, sale, lote, cabezas, peso, esVenta, precioVenta, precioPor, lineas, esNacimiento, madresId, porManga, operacionId, comoLote]);
 
   // Vista previa: se pide de nuevo cada vez que cambia el formulario.
   useEffect(() => {
@@ -379,7 +382,7 @@ export default function RegistrarPage() {
             <>
               {esNacimiento && (
                 <label className={etiqueta}>
-                  Lote de las madres (opcional)
+                  Lote de las madres (opcional: si no, quedan los lotes de vacas del potrero)
                   <select value={madresId} onChange={(e) => setMadresId(e.target.value)} className={`${inputClass} mt-1`}>
                     <option value="">Sin indicar</option>
                     {lotes
@@ -399,6 +402,7 @@ export default function RegistrarPage() {
                   categorias={categorias}
                   lotes={lotes}
                   potrero={potrero}
+                  comoLote={comoLote}
                   onCambiar={(campo, valor) => cambiarLinea(i, campo, valor)}
                   onQuitar={lineas.length > 1 ? () => setLineas((ls) => ls.filter((_, j) => j !== i)) : null}
                 />
@@ -480,9 +484,28 @@ export default function RegistrarPage() {
   );
 }
 
-function LineaEntrada({ linea: l, categorias, lotes, potrero, onCambiar, onQuitar }) {
-  // Se puede sumar a un lote del potrero que sea de esa categoría.
-  const mismos = lotes.filter((x) => String(x.categoriaId) === l.categoriaId);
+// Cómo elige el lote cada tipo de entrada: NUEVO (compra, traslado: siempre
+// un lote nuevo, con apodo opcional), TERNEROS (nacimiento: el lote de terneros
+// del potrero, lo elige el servidor) u OTRO (sumar a uno del potrero o nuevo).
+export function comoLoteDeEntrada(clave) {
+  if (clave === 'NACIMIENTO') return 'TERNEROS';
+  if (clave === 'COMPRA' || clave === 'TRASLADO_ENTRADA') return 'NUEVO';
+  return 'OTRO';
+}
+
+// El lote de una línea, para la API.
+export function loteDeLinea(l, comoLote) {
+  if (comoLote === 'TERNEROS') return { nuevoLote: { categoriaId: Number(l.categoriaId) } };
+  if (comoLote === 'NUEVO' || l.destino === 'nuevo') {
+    return { nuevoLote: { ...(l.nombre.trim() && { nombre: l.nombre.trim() }), categoriaId: Number(l.categoriaId) } };
+  }
+  return { loteId: Number(l.destino) };
+}
+
+function LineaEntrada({ linea: l, categorias, lotes, potrero, comoLote, onCambiar, onQuitar }) {
+  // Se puede sumar a un lote del potrero que sea de esa categoría (solo las entradas que no forman lote).
+  const mismos = comoLote === 'OTRO' ? lotes.filter((x) => String(x.categoriaId) === l.categoriaId) : [];
+  const eligeLote = comoLote === 'OTRO';
   const categoria = categorias.find((c) => String(c.id) === l.categoriaId);
   return (
     <div className="space-y-2 rounded-md bg-superficie p-3">
@@ -515,14 +538,20 @@ function LineaEntrada({ linea: l, categorias, lotes, potrero, onCambiar, onQuita
         />
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <select value={l.destino} onChange={(e) => onCambiar('destino', e.target.value)} className={inputClass} aria-label="A qué lote">
-          <option value="nuevo">Lote nuevo</option>
-          {mismos.map((x) => (
-            <option key={x.loteId} value={x.loteId}>
-              Sumar a {x.lote}
-            </option>
-          ))}
-        </select>
+        {eligeLote ? (
+          <select value={l.destino} onChange={(e) => onCambiar('destino', e.target.value)} className={inputClass} aria-label="A qué lote">
+            <option value="nuevo">Lote nuevo</option>
+            {mismos.map((x) => (
+              <option key={x.loteId} value={x.loteId}>
+                Sumar a {x.lote}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <p className="self-center text-xs text-suelo-600" data-testid="lote-de-entrada">
+            {comoLote === 'TERNEROS' ? `Al lote de terneros de ${potrero.nombre} (si no hay, se forma)` : 'Forman un lote nuevo, con su número'}
+          </p>
+        )}
         <input
           inputMode="decimal"
           value={l.peso}
@@ -532,11 +561,11 @@ function LineaEntrada({ linea: l, categorias, lotes, potrero, onCambiar, onQuita
           aria-label="Peso promedio"
         />
       </div>
-      {l.destino === 'nuevo' && (
+      {comoLote !== 'TERNEROS' && (comoLote === 'NUEVO' || l.destino === 'nuevo') && (
         <input
           value={l.nombre}
           onChange={(e) => onCambiar('nombre', e.target.value)}
-          placeholder={`Nombre del lote (si no, "${potrero.nombre} · ${categoria?.nombre ?? 'categoría'}")`}
+          placeholder="Apodo del lote (opcional; si no, solo su número)"
           className={inputClass}
           aria-label="Nombre del lote nuevo"
         />

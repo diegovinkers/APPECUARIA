@@ -1,5 +1,30 @@
 import api from './axios';
 
+// Sin conexión (plan 2026-12-02-partidas-fase1): cada envío lleva su código.
+// Si el mismo envío llega dos veces al servidor, se carga una sola vez. Si se
+// cortó la señal antes de la respuesta, volver a mandar lo mismo lleva el
+// mismo código (no se carga dos veces); con respuesta, el próximo es otro.
+export const nuevoUid = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    return (c === 'x' ? r : (r % 4) + 8).toString(16);
+  });
+const sinRespuesta = new Map(); // ruta + lo enviado → código
+export async function enviarConUid(ruta, datos) {
+  const clave = `${ruta}|${JSON.stringify(datos)}`;
+  const uid = sinRespuesta.get(clave) ?? nuevoUid();
+  sinRespuesta.set(clave, uid);
+  try {
+    const respuesta = await api.post(ruta, { uid, ...datos });
+    sinRespuesta.delete(clave);
+    return respuesta;
+  } catch (e) {
+    if (e.response) sinRespuesta.delete(clave);
+    throw e;
+  }
+}
+
 export const getCampos = () => api.get('/pecuaria/campos');
 // conManga (operaciones, fase 3): la Manga primera de su estancia, si tiene animales.
 export const getPotreros = (campoId, { conManga = false } = {}) => api.get(`/pecuaria/campos/${campoId}/potreros`, conManga ? { params: { conManga: 1 } } : undefined);
@@ -48,9 +73,10 @@ export const renombrarLote = (id, nombre) => api.patch(`/pecuaria/lotes/${id}`, 
 // El nombre y, en el feedlot, la entrada al corral (fechaEntrada, pesoEntradaKg).
 export const editarLote = (id, datos) => api.patch(`/pecuaria/lotes/${id}`, datos);
 export const vistaPreviaMovimiento = (datos) => api.post('/pecuaria/movimientos/vista-previa', datos);
-export const registrarMovimiento = (datos) => api.post('/pecuaria/movimientos', datos);
+export const registrarMovimiento = (datos) => enviarConUid('/pecuaria/movimientos', datos);
 export const getMovimientos = (campoId, filtros = {}) => api.get(`/pecuaria/campos/${campoId}/movimientos`, { params: filtros });
-export const revertirMovimiento = (id) => api.post(`/pecuaria/movimientos/${id}/revertir`);
+// Revertir y anular piden el motivo (fase 4 del diseño, 02/12/2026).
+export const revertirMovimiento = (id, motivo) => api.post(`/pecuaria/movimientos/${id}/revertir`, { motivo });
 export const getLote = (id) => api.get(`/pecuaria/lotes/${id}`);
 export const editarCategoria = (id, datos) => api.patch(`/pecuaria/categorias/${id}`, datos);
 
@@ -64,7 +90,7 @@ export const editarCausa = (id, datos) => api.patch(`/pecuaria/causas/${id}`, da
 
 // Entradas (nacimiento, compra...) y salidas (muerte, venta...).
 export const vistaPreviaEntradaSalida = (datos) => api.post('/pecuaria/entradas-salidas/vista-previa', datos);
-export const registrarEntradaSalida = (datos) => api.post('/pecuaria/entradas-salidas', datos);
+export const registrarEntradaSalida = (datos) => enviarConUid('/pecuaria/entradas-salidas', datos);
 
 // Paso 5 del rediseño: mover entre campos y movimiento múltiple. Los dos se
 // guardan como un evento con sus pasos, que se revierte entero.
@@ -73,7 +99,7 @@ export const vistaPreviaEntreCampos = (datos) => api.post('/pecuaria/movimientos
 export const registrarEntreCampos = (datos) => api.post('/pecuaria/movimientos/entre-campos', datos);
 export const vistaPreviaMultiple = (datos) => api.post('/pecuaria/movimientos/multiple/vista-previa', datos);
 export const registrarMultiple = (datos) => api.post('/pecuaria/movimientos/multiple', datos);
-export const revertirEvento = (id) => api.post(`/pecuaria/eventos/${id}/revertir`);
+export const revertirEvento = (id, motivo) => api.post(`/pecuaria/eventos/${id}/revertir`, { motivo });
 
 // Operaciones y la Manga (docs/superpowers/specs/2026-11-30-operaciones-design.md).
 // Lo que hay en la Manga de una estancia (por operación), o en las de todas.
@@ -83,17 +109,22 @@ export const getOperaciones = (filtros = {}, grupo = 'estancias') => api.get('/p
 export const getOperacion = (id) => api.get(`/pecuaria/operaciones/${id}`);
 // Lo que queda en la Manga: { loteId, como: 'VOLVER' | 'NO_ESTA' | 'MURIO', cabezas, causaId?, motivo? }.
 export const salidaRapida = (id, datos) => api.post(`/pecuaria/operaciones/${id}/salidas-rapidas`, datos);
-export const revertirOperacion = (id) => api.post(`/pecuaria/operaciones/${id}/revertir`);
+export const revertirOperacion = (id, motivo) => api.post(`/pecuaria/operaciones/${id}/revertir`, { motivo });
 // paso: el último que se ve; si ya no lo es (doble toque), el servidor no anula otro.
-export const anularUltimoPaso = (id, paso) => api.post(`/pecuaria/operaciones/${id}/anular-ultimo`, paso != null ? { paso } : {});
+export const anularUltimoPaso = (id, paso, motivo) => api.post(`/pecuaria/operaciones/${id}/anular-ultimo`, { motivo, ...(paso != null && { paso }) });
 
 // Eventos (pesada, recuento, vacuna...): no mueven animales. Se anotan lote por
 // lote (con atajos: la estancia, un potrero, una categoría). En la lista de
 // movimientos van con ?ver=eventos o ?ver=todo.
 export const vistaPreviaEventoRegistro = (datos) => api.post('/pecuaria/eventos-registro/vista-previa', datos);
-export const registrarEventoRegistro = (datos) => api.post('/pecuaria/eventos-registro', datos);
-export const anularEventoRegistro = (id) => api.post(`/pecuaria/eventos-registro/${id}/anular`);
-export const anularGrupoEventos = (grupoId) => api.post(`/pecuaria/eventos-registro/grupo/${grupoId}/anular`);
+export const registrarEventoRegistro = (datos) => enviarConUid('/pecuaria/eventos-registro', datos);
+export const anularEventoRegistro = (id, motivo) => api.post(`/pecuaria/eventos-registro/${id}/anular`, { motivo });
+export const anularGrupoEventos = (grupoId, motivo) => api.post(`/pecuaria/eventos-registro/grupo/${grupoId}/anular`, { motivo });
+// El detalle de una fila de Historial y corregir sin revertir (fase 4 del diseño).
+export const getHistorialOperacion = (id) => api.get(`/pecuaria/historial/operaciones/${id}`);
+export const getHistorialCarga = (grupoId) => api.get(`/pecuaria/historial/cargas/${grupoId}`);
+export const corregirRegistro = (id, body) => api.post(`/pecuaria/eventos-registro/${id}/corregir`, body);
+export const corregirPesoMovimiento = (id, body) => api.post(`/pecuaria/movimientos/${id}/corregir-peso`, body);
 
 // Procesos (ciclo reproductivo): docs/superpowers/specs/2026-11-20-procesos-design.md.
 export const getProcesos = (campoId, filtros = {}) => api.get(`/pecuaria/campos/${campoId}/procesos`, { params: filtros });
@@ -103,7 +134,7 @@ export const vistaPreviaProceso = (datos) => api.post('/pecuaria/procesos/vista-
 export const crearProceso = (datos) => api.post('/pecuaria/procesos', datos);
 export const editarProceso = (id, datos) => api.patch(`/pecuaria/procesos/${id}`, datos);
 export const vistaPreviaEtapa = (id, etapa, datos) => api.post(`/pecuaria/procesos/${id}/etapas/${etapa}/vista-previa`, datos);
-export const registrarEtapa = (id, etapa, datos) => api.post(`/pecuaria/procesos/${id}/etapas/${etapa}`, datos);
+export const registrarEtapa = (id, etapa, datos) => enviarConUid(`/pecuaria/procesos/${id}/etapas/${etapa}`, datos);
 export const anularCargaProceso = (id, grupoId) => api.post(`/pecuaria/procesos/${id}/cargas/${grupoId}/anular`);
 // Plazos, avisos y nombres de los estados de los procesos (docs/PECUARIA.md §9).
 // Descartar una sugerencia del cronograma (o volver a activarla). Devuelve la ficha.
@@ -131,3 +162,9 @@ export const registrarLluvia = (datos) => api.post('/pecuaria/lluvia', datos);
 export const getLluviaDelDia = (campoId, fecha) => api.get(`/pecuaria/campos/${campoId}/lluvia`, { params: { fecha } });
 export const anularLluvia = (id) => api.post(`/pecuaria/lluvia/${id}/anular`);
 export const anularCargaLluvia = (grupoId) => api.post(`/pecuaria/lluvia/grupo/${grupoId}/anular`);
+
+// Partidas, fase 2: completar una partida (carga firme), apartes y opciones de las categorías.
+export const completarPartida = (loteId, partidaId, datos) => api.patch(`/pecuaria/lotes/${loteId}/partidas/${partidaId}`, datos);
+export const anotarAparte = (loteId, datos) => api.post(`/pecuaria/lotes/${loteId}/apartes`, datos);
+export const anularAparte = (id) => api.post(`/pecuaria/apartes/${id}/anular`);
+export const getOpcionesCategoria = () => api.get('/pecuaria/categorias/opciones');

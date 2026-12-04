@@ -38,6 +38,17 @@ const TRAZOS = {
   recuento: 'M5 9h14M5 15h14M11 4 7 20M17 4l-4 16',
   destete: 'M10 3h4M12 3v2M9 7h6l1 3v9a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-9zM8 13h8',
   vacuna: 'M17 3l4 4M19 5l-4.5 4.5M11.5 6.5l6 6M16.5 11.5 10 18H6v-4l6.5-6.5M7.5 12.5 9 14M10.5 9.5 12 11M3 21l3-3',
+  // Los eventos que no tenían ícono (fase 5 del diseño, 02/12): mismo trazo.
+  ecografia: 'M3 5h18v11H3zM8 20h8M12 16v4M6 11h2l2-3 2 6 2-3h4',
+  aborto: 'M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11zM9 14h6',
+  finServicio: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  caravana: 'M8 3h8l2 5v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8zM10.5 7.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M9 14h6M9 17h4',
+  castracion: 'M4 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0M4 17a3 3 0 1 0 6 0 3 3 0 1 0-6 0M9.1 8.5 20 18M9.1 15.5 20 6',
+  alimentacion: 'M3 10h18l-2 7H5zM7 17v3M17 17v3M8 7l1-3M12 7V3M16 7l-1-3',
+  entore: 'M4 5c0 3 2 5 4 5M20 5c0 3-2 5-4 5M8 10h8v5a4 4 0 0 1-8 0zM10 13.5h.01M14 13.5h.01M11 17h2',
+  inseminacion: 'M18 3l3 3M19.5 4.5 13 11M11 9l4 4M14 12l-7.5 7.5a2.12 2.12 0 0 1-3-3L11 9',
+  embriones: 'M5 12a7 7 0 1 0 14 0 7 7 0 1 0-14 0M8.5 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M11.5 15a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  tratamiento: 'M4 7h16v12H4zM9 7V5h6v2M12 10v6M9 13h6',
   check: 'M5 12l5 5L20 7',
   // Pasto de los potreros (26/11): unas matas de pasto sobre el suelo.
   lluvia: 'M7 16a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a3.5 3.5 0 0 1 0 7M8 19l-1 2M12 19l-1 2M16 19l-1 2',

@@ -2,10 +2,13 @@
 // lo que se les hace a los animales sin moverlos. Los tipos y sus nombres
 // salen del catálogo (efecto REGISTRO y activos); el grupo de cada uno se
 // define acá, por su clave. Un tipo nuevo creado en Configuración va a "Otros".
-// Pesada y Recuento van arriba y grandes (lo más usado).
+// Fase 5 del diseño (02/12/2026): todos los botones iguales (ícono arriba,
+// nombre abajo). Arriba "Del potrero" (pasto y lluvia, que no son tipos del
+// catálogo) y después "De los animales": Control (pesada y recuento, lo más
+// usado), Sanidad, Reproducción, Manejo y Otros.
 
 export const GRUPO_EVENTO = {
-  PESADA: 'Peso',
+  PESADA: 'Control',
   RECUENTO: 'Control',
   VACUNA_AFTOSA: 'Sanidad',
   VACUNA_CARBUNCLO: 'Sanidad',
@@ -25,14 +28,12 @@ export const GRUPO_EVENTO = {
 
 // Los grupos de abajo, en orden, con su título.
 export const GRUPOS = [
+  { grupo: 'Control', titulo: 'Control' },
   { grupo: 'Sanidad', titulo: 'Sanidad' },
   { grupo: 'Reproducción', titulo: 'Reproducción (hembras)' },
   { grupo: 'Manejo', titulo: 'Manejo' },
   { grupo: 'Otros', titulo: 'Otros' },
 ];
-
-// Los grandes de arriba.
-export const DESTACADOS = ['Peso', 'Control'];
 
 // Nombres cortos para los botones (el del catálogo va en el título del camino).
 const CORTO = {
@@ -44,7 +45,25 @@ const CORTO = {
   FIN_SERVICIO: 'Fin del servicio',
 };
 
-export const ICONO_EVENTO = { PESADA: 'pesada', RECUENTO: 'recuento' };
+// El ícono de cada tipo (Icono.jsx). Un tipo sin ícono usa el de "eventos".
+export const ICONO_EVENTO = {
+  PESADA: 'pesada',
+  RECUENTO: 'recuento',
+  VACUNA_AFTOSA: 'vacuna',
+  VACUNA_CARBUNCLO: 'vacuna',
+  TRATAMIENTO: 'tratamiento',
+  ECOGRAFIA: 'ecografia',
+  INSEMINACION: 'inseminacion',
+  TRANSFERENCIA_EMBRIONES: 'embriones',
+  ENTORE: 'entore',
+  ABORTO: 'aborto',
+  FIN_SERVICIO: 'finServicio',
+  DESTETE: 'destete',
+  CASTRACION: 'castracion',
+  IDENTIFICACION: 'caravana',
+  ALIMENTACION: 'alimentacion',
+};
+export const iconoEvento = (clave) => ICONO_EVENTO[clave] ?? (clave?.startsWith('VACUNA') ? 'vacuna' : 'eventos');
 
 export const grupoDe = (tipo) => GRUPO_EVENTO[tipo.clave] ?? 'Otros';
 export const nombreCorto = (tipo) => CORTO[tipo.clave] ?? tipo.nombre;
@@ -62,13 +81,10 @@ export const tiposDeEvento = (tipos = []) =>
 export const potrerosParaDestete = (potreros = []) => potreros.filter((p) => (p.stock?.lotes ?? []).filter((l) => l.cabezas > 0).length >= 2);
 export const rutaDestete = (potreroId, loteId) => `/pecuaria/mover?potrero=${potreroId}&lote=${loteId}&destete=1`;
 
-// { destacados: [tipos], grupos: [{ grupo, titulo, tipos }] } (los vacíos no van).
+// [{ grupo, titulo, tipos }], en orden (los vacíos no van).
 export function agruparEventos(tipos = []) {
   const lista = tiposDeEvento(tipos).sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0) || a.nombre.localeCompare(b.nombre));
-  return {
-    destacados: lista.filter((t) => DESTACADOS.includes(grupoDe(t))),
-    grupos: GRUPOS.map((g) => ({ ...g, tipos: lista.filter((t) => grupoDe(t) === g.grupo) })).filter((g) => g.tipos.length),
-  };
+  return GRUPOS.map((g) => ({ ...g, tipos: lista.filter((t) => grupoDe(t) === g.grupo) })).filter((g) => g.tipos.length);
 }
 
 // ¿El tipo se le puede aplicar a una categoría de ese sexo? (sin sexo: sí)

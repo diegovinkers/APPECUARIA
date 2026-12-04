@@ -208,6 +208,73 @@ Ejemplo de control (ficticio): inicio 01/12/2026 → fin del entore 01/03/2027 �
 
 Seguimiento animal por animal (la caravana queda como dato opcional), genética detallada, destete temporario, notificaciones push, ovinos e IA. Los formularios de evento quedan reutilizables para un bot futuro (con confirmación humana y control de costo).
 
+## 10. Nombres de lote: zafra + número (decidido por Diego, 02/12/2026)
+
+Reemplaza a "Lote N" / "Lote N-a" (01/12). Plan: `docs/superpowers/plans/2026-12-02-lotes-por-zafra.md`.
+
+- **El nombre es "26-07":** la zafra en que se creó el lote y un número que vuelve a 1 en cada zafra. La zafra va del **1/7 al 30/6** ("26" = 1/7/2026 a 30/6/2027) y sale de la fecha del hecho, no del día de carga.
+- **Lo pone la app, nunca se repite y no cambia nunca:** ni al mover, ni al cambiar de categoría, ni entre estancias. La base no deja repetir zafra + número (tabla `zafra` con la cuenta).
+- **Sin letras ni agregados** ("· vacías", "· IATF 10/11", "· sep-2027"): el estado reproductivo se ve en el proceso.
+- **Separar y juntar:** ver §12 (desde el 02/12, una parte es un grupo del mismo lote y no gasta número; dos lotes no se juntan).
+- **Apodo:** opcional, desde la ficha del lote; no puede tener forma de "26-07". Vacío vuelve al automático.
+- **Lo ya cargado (migración `lotes_por_zafra`):** zafra 26; los lotes originales numerados por orden de creación y después las partes; los apodos no se tocan; todo en un bloque (si falla, no cambia nada).
+- **Grietas conocidas:** el "26" dice cuándo se creó el lote, no la edad de los animales (eso llega con la zafra de los animales, más adelante). Ya no pasa que cada parte que va a la Manga gaste un número (§12).
+
+## 11. Lotes, partidas y movimientos (decidido por Diego, 02/12/2026)
+
+Diagnóstico completo y el porqué de cada decisión: `docs/DIAGNOSTICO_LOTES_PARTIDAS.md` ("Decisiones de Diego"). Preguntas a los encargados: `docs/PREGUNTAS_ENCARGADOS.md`. Plan de la fase 1: `docs/superpowers/plans/2026-12-02-partidas-fase1.md`.
+
+- **Partida:** animales que entraron juntos (origen nacido / comprado / existencia inicial, zafra de los animales, fechas de nacimiento con su certeza). La **composición** dice cuántas de cada partida tiene cada lote ("30 del 26 y 10 del 27").
+- **Stock:** las fotos por potrero siguen siendo el stock; cada cambio deja su detalle (partida, categoría, cabezas, exacto o estimado, y el porqué). Reparto proporcional marcado estimado cuando no se sabe de qué partida.
+- **Lo ya cargado se conserva:** "existencia inicial", **una partida por lote**; en la carga firme se anota origen y zafra solo si se saben ("no sé" por defecto).
+- **Planilla:** una sola carga firme (después de publicar la fase 1, con el ganado contado). Después, Importar solo el superadmin y solo para una estancia nueva. **La app es el stock.**
+- **Corrección de stock:** solo el superadmin, con motivo. **Recuento** por la Manga o derecho; la diferencia es un ajuste con motivo.
+- **Fechas:** se mantiene la regla (nada antes del último dato del potrero). Corregir algo viejo = ajuste de hoy que dice qué corrige. Lo que llega tarde sin señal va a una bandeja.
+- **Categoría = qué animal es, su edad y para qué está** (cría o invernada). Preñada, parida o vacía la dice el proceso; grande o chico, el aparte. Cada categoría tiene su grupo de manejo (avisos de mezcla) y su línea de DICOSE, en Configuración. La vaquillona pasa a vaca en el cambio anual (la app propone, el encargado confirma), no sola al parir.
+- **Destete: un registro con 4 grupos:** terneros, terneras (lotes nuevos), vacas de cría (se quedan en su lote, con su número) y vacas de invernada (lote nuevo; las CUT salen propuestas).
+- **Mezclas:** una categoría por lote, varios lotes por potrero; la app avisa (nunca bloquea) con la tabla de `mezcla.js`, aprobada como base con dos agregados: toros con cualquier hembra que no sea vientre, y el grupo de cada categoría elegible. Hay que tapar el hueco de sumar y de las entradas (hoy no avisan).
+- **Compras:** sin visto bueno y sin "pactada"; nace con la primera llegada y puede quedar abierta ("¿falta algún camión?"). Obligatorios: fecha de llegada, cabezas, categoría, potrero o Manga, guía. El resto con "no sé". En la app, el número de documento de CIGAM, no el proveedor.
+- **Bastón:** no pisa el stock, suma caravanas dentro de un registro. **No gana solo:** si no coincide, "¿no están o no se leyeron?".
+- **Palabras:** cabeza / cuerpo / cola = cuándo (preñez y la tanda que nace); punta / medio / cola = tamaño. "Operación" = lo de la Manga; lo comercial, "Compra #12", "Venta #8"; "Tarea" queda para los objetivos.
+- **Pantallas:** tres tamaños como regla; por rol también los datos (capataz y peón no ven el valor en USD); lo estimado con "≈".
+- **Sin conexión:** desde la fase 1, cada registro con un código generado en el celular; la sincronización, en la fase 6.
+
+### Cómo quedó la fase 1 (02/12/2026, en desarrollo, sin publicar)
+
+- **Tablas:** `partida` (origen NACIDO / COMPRADO / TRASLADO / EXISTENCIA_INICIAL), `version_stock_composicion` (de qué partidas es cada línea de cada foto), `cambio_stock` (en qué se diferencia cada foto de la anterior del potrero, con signo) y `envio` (el código del celular). `corrige_a_id` en `movimiento` y `evento_registro`. Migraciones `partidas` y `partidas_traslado`.
+- **Una sola puerta:** `crearVersion` (`lotes.js`) arma la composición y el detalle de cada foto (`componer` en `partidas.js`; las cuentas puras en `composicion.js`). Cada línea puede decir de qué partidas es (`composicion`), volver a una foto de antes (`desdeLineaId`), sumar lo que entra (`entran`) o repartir a mano lo que sale (`salen`). Sin nada: mismas cabezas → copia; menos → reparto proporcional (estimado si hay varias partidas, lo que sale y lo que queda); más → existencia inicial en la planilla y la corrección, proporcional en un recuento; lote nuevo → existencia inicial en la planilla y la corrección. Cualquier otro caso es un error (así no se pierde un camino sin partidas).
+- **Una foto nunca va antes del último dato de su potrero** (ahora también la corrección y la planilla): el detalle es contra la anterior.
+- **Mover:** lo que sale (a mano con `partidas`, o proporcional) es lo que llega. **Entradas:** nacimiento = NACIDO (zafra y fecha real, PARICION), compra = COMPRADO (fecha de compra), traslado = TRASLADO. **Revertir y anular:** vuelven exactos a la composición de antes.
+- **Lo ya cargado:** `partidas.historia.js` (puro) rehace toda la historia como la habría guardado la app; `partidas.migracion.js` lo corre al arrancar (runSeed), en un bloque, y no hace nada si ya está. Base local: 170 fotos, 96 partidas, 0 avisos, invariantes en 0.
+- **Invariantes:** `invariantes.js` (cada línea suma sus cabezas; los cambios de cada potrero dan su foto de hoy; cada movimiento cuadra). Script `server/scripts/invariantes.mjs` (`--probar`: arma lo ya cargado en una transacción y la deshace). Los tests grandes de procesos y operaciones terminan con este control.
+- **El mismo envío dos veces:** `server/src/envio.js` en mover, entradas y salidas, eventos y etapas de procesos. El front manda `uid` en esos cuatro.
+- **Corrección:** solo el superadmin (403 para los demás), con motivo obligatorio; en el front, "Editar stock" y "Corrección de stock" solo para el superadmin.
+
+### Cómo quedó la fase 2 (02/12/2026, en desarrollo, sin commitear)
+
+- **Ver las partidas:** cada lote trae `partidas` (texto, cabezas, ≈ si es estimado, `falta`) y `partidasTexto` ("30 del 26 y ≈10 sin dato"; nada si es una sola existencia inicial sin zafra). Se ve en la ficha del potrero, la tabla de Potreros (compu), el "+" y la ficha del lote ("De dónde son"). Mover con varias partidas: "Salen ≈2 comprados y ≈8 sin dato", con "Elegir de cuáles" (a mano, tiene que sumar lo que sale). `partidas.vista.js`.
+- **Carga firme:** `PATCH /lotes/:id/partidas/:partidaId` (EDITAR; `partidas.completar.js`): origen (solo lo que ya estaba: nacidos acá o comprados), zafra, nacimiento (desde/hasta; la zafra sale sola si cae en una), fecha de compra. Pisar un dato ya cargado: solo el superadmin, con motivo. Auditoría `PARTIDA_COMPLETADA`.
+- **Categorías:** `grupo_manejo` y `linea_dicose` (migración `categorias_grupo_y_dicose`, con los valores de arranque por nombre; `dicose.js`). Se eligen en Configuración → Categorías (`GET /categorias/opciones`). [S] La lista de líneas de DICOSE falta confirmarla contra el formulario.
+- **Avisos de mezcla:** usan el grupo de la categoría (si no tiene, el del nombre). Al sumar a un lote de otra categoría, "pasan a ser …"; nacidos con comprados en el mismo lote; en entradas, contra lo que queda en el potrero.
+- **Aparte (punta / medio / cola):** tabla `aparte` (migración `apartes`). Se anota al mover (lo que sale y lo que queda; no al sumar ni en un cambio de categoría) o suelto en la ficha del lote (`POST /lotes/:id/apartes`, CREAR; anular `POST /apartes/:id/anular`, ANULAR, solo los sueltos). Una parte nueva hereda el aparte del lote del que salió; revertir el movimiento anula sus apartes. Se ve como "punta del 26". Auditoría `APARTE_ANOTADO` / `APARTE_ANULADO`. [A] Pregunta 7: el nombre del grupo del medio.
+- **Quedó para después:** el aparte al sacar de la Manga (la API ya lo acepta) y el filtro por tamaño en Potreros.
+
+## 12. Lotes con número fijo, repartidos en grupos (decidido por Diego, 02/12/2026)
+
+Reemplaza "Separar" y "Juntar" de §10 y "terneros, terneras (lotes nuevos)" del destete de §11. Plan: `docs/superpowers/plans/2026-12-02-lotes-grupos.md`.
+
+- **El lote es el origen** y su número no cambia nunca: sirve para comparar resultados por lote de madres y de padres. Un lote nace solo con una **entrada** (compra o traslado) o un **nacimiento**.
+- **Grupo = lote + lugar + estado en el proceso + categoría.** Cada renglón de `lote` es un grupo; el lote es el que no tiene `raiz_id`. Un grupo copia el nombre, la zafra y el número de su lote y no gasta número (el nombre y el número son únicos solo entre lotes).
+- **Mover nunca crea un lote:** una parte es un grupo del mismo lote. Si en el destino hay un grupo igual (mismo lote, categoría, estado y operación de la Manga), se juntan solos. "Lote nuevo" sin nombre se toma como grupo; con nombre, error.
+- **Dos lotes nunca se juntan:** sumar a otro lote es un error.
+- **Lotes mezclados:** si un lote está con otro de la **misma categoría**, separarlos va **por la Manga** (con bastón, cuando esté). Con otra categoría no se controla. El movimiento múltiple lo controla al final.
+- **Cambio de categoría:** de todo el lote o de una parte (un grupo nuevo en el mismo potrero). Dos grupos iguales no conviven en el mismo potrero. En la Manga se aparta cambiando la categoría.
+- **Nacimientos:** van al **lote de terneros del potrero de parición en esa zafra** (uno por potrero; lo crea el primer nacimiento: `lote.potrero_nacimiento_id`), al grupo de su categoría. De qué lotes de madres vienen queda en `lote_madres`: un solo lote de vacas en el potrero = exacto; varios = **origen mixto** (se vinculan todos, sin inventar un reparto).
+- **Procesos:** la parición manda los terneros al lote de terneros del potrero; el **destete** los separa en grupos de su lote (Terneros, Terneras) sin lotes nuevos; las vacas siguen con su número.
+- **Asistente:** sin "sumar" ni "lote nuevo"; lo que se mueve sigue siendo de su lote.
+- **Pantallas (fase 2, 02/12):** Mover sin "sumar a otro lote" ni "lote nuevo": dice "siguen siendo del lote 26-07", la categoría de los que van es opcional (en el mismo potrero, obligatoria), avisa si en el destino hay un grupo igual (se juntan) y lista los otros lotes (no se juntan); si hay que separar por la Manga, "Llevarlos a la Manga". Lo mismo en el movimiento múltiple y entre campos. Entradas: compra y traslado, "Forman un lote nuevo" (apodo opcional); nacimiento, "Al lote de terneros del potrero". Ficha del lote: "Repartido en N grupos" (dónde, estado, categoría, cabezas, peso, días) y "De qué madres vienen" (exacto u origen mixto). Ficha del potrero: un renglón por grupo con su estado ("Preñada"); se fue "Unirlas". Potreros: los lotes con sus cabezas al lado de las categorías. Historial: "26-07: 100 Terneros de P1 a P3", marcado "Mismo lote". API: `GET /lotes/:id` suma `familia.partes[].estados/dias/desde` y `madres`; `GET /potreros/:id` suma `stock.lineas[].estados`.
+- **Falta:** pasar lo ya cargado (fase 3: las partes con número propio vuelven a ser grupos de su lote). Entore: solo diagnóstico, sin construir.
+
 ## Anexo: potreros por campo (hoja 13.11.2026)
 
 Generado desde la planilla el 17/11/2026. Has "1" = relleno (ver trampa 3).

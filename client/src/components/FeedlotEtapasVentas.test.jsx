@@ -250,7 +250,8 @@ describe('una venta con precio en la lista de Movimientos', () => {
     expect(textoPrecio(4800, 'CABEZA')).toBe('USD 4.800/cab');
     expect(textoVenta(venta)).toBe('USD 11.520 · USD 3,2/kg');
     expect(textoVenta({ ...venta, precioVentaUsd: null })).toBeNull();
-    expect(armarFilas([venta], 9)[0].venta).toBe('USD 11.520 · USD 3,2/kg');
-    expect(armarFilas([{ ...venta, precioVentaUsd: null, valorVentaUsd: null }], 9)[0].venta).toBeNull();
+    // La fila guarda el movimiento: el detalle muestra la venta con textoVenta.
+    expect(textoVenta(armarFilas([venta], 9)[0].m)).toBe('USD 11.520 · USD 3,2/kg');
+    expect(textoVenta(armarFilas([{ ...venta, precioVentaUsd: null, valorVentaUsd: null }], 9)[0].m)).toBeNull();
   });
 });

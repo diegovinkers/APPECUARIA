@@ -9,6 +9,11 @@ const TIPO = {
   REVERSION: ['Reversión', 'bg-suelo-200 text-suelo-700'],
 };
 
+// Un movimiento dentro del mismo lote (una parte o el grupo entero que cambia
+// de lugar, lotes en grupos): los dos lados llevan el número del lote.
+export const delMismoLote = (m) =>
+  ['NUEVO', 'SUMAR', 'ENTERO'].includes(m.modo) && m.potreroOrigen && m.potreroDestino && m.loteOrigen?.nombre === m.loteDestino?.nombre;
+
 const LoteLink = ({ lote }) => (
   <Link to={`/pecuaria/lotes/${lote.id}`} className="text-campo-700 hover:underline">
     {lote.nombre}
@@ -53,7 +58,9 @@ export function MovimientoItem({ m, onRevertir }) {
         ? [m.tipo.nombre, 'bg-red-500/15 text-red-700']
         : m.tipo?.clave === 'DESTETE'
           ? [m.tipo.nombre, 'bg-sky-500/15 text-sky-800']
-          : (TIPO[m.modo] ?? [m.modo, '']);
+          : delMismoLote(m)
+            ? ['Mismo lote', 'bg-campo-100 text-campo-700']
+            : (TIPO[m.modo] ?? [m.modo, '']);
   const cambiaCategoria = m.categoriaOrigen !== m.categoriaDestino;
   let texto;
   if (m.modo === 'ENTRADA') {
@@ -93,6 +100,15 @@ export function MovimientoItem({ m, onRevertir }) {
       <>
         Se deshizo un movimiento: {formatNumero(m.cabezas)} {m.categoriaOrigen} vuelven de {m.potreroOrigen.nombre} a {m.potreroDestino.nombre} (lote{' '}
         <LoteLink lote={m.loteDestino} />)
+      </>
+    );
+  } else if (delMismoLote(m)) {
+    // Lotes en grupos (02/12): "26-07: 100 Terneros de 8.1 a 12".
+    texto = (
+      <>
+        <LoteLink lote={m.loteOrigen} />: {formatNumero(m.cabezas)} {m.categoriaOrigen}
+        {peso(m)} de {m.potreroOrigen.nombre} a {m.potreroDestino.nombre}
+        {cambiaCategoria && <span className="text-amber-800"> · pasan a {m.categoriaDestino}</span>}
       </>
     );
   } else {

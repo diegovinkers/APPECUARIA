@@ -105,8 +105,7 @@ describe('el tablero en la lista de procesos, paso a paso', () => {
     const etapa = (id, clave, body) => agent.post(`${API}/procesos/${id}/etapas/${clave}`).send(body).expect(201);
     const crear = async (body) => (await agent.post(`${API}/procesos`).send(body).expect(201)).body.proceso;
     // El lote de un proceso en ese estado.
-    const loteId = async (procesoId, rol, nombre) =>
-      (await prisma.procesoLote.findFirst({ where: { procesoId, rol, hasta: null, lote: { activo: true, ...(nombre && { nombre: { startsWith: nombre } }) } } })).loteId;
+    const loteId = async (procesoId, rol) => (await prisma.procesoLote.findFirst({ where: { procesoId, rol, hasta: null, lote: { activo: true } } })).loteId;
     // Lo que muestra el tablero: "sección tipo proceso: cabezas" (* = viene de IATF, va con otro color).
     const tablero = async () =>
       (await agent.get(`${API}/campos/${campo.id}/procesos`).expect(200)).body
@@ -133,7 +132,7 @@ describe('el tablero en la lista de procesos, paso a paso', () => {
     await etapa(entore.id, 'PARICION', { fecha: '2026-05-10', lineas: [{ loteId: await loteId(entore.id, 'PRENADAS'), madres: 40, terneros: 40 }] });
     expect(await tablero()).toEqual(['cria PARIDAS Entore: 40 +40', 'prenadas PRENADAS Entore: 125']);
 
-    await etapa(entore.id, 'DESTETE', { fecha: '2026-11-10', lineas: [{ loteId: await loteId(entore.id, 'CRIAS', 'Lote 2 · may-2026'), destinoPotreroId: p9.potrero.id }] });
+    await etapa(entore.id, 'DESTETE', { fecha: '2026-11-10', lineas: [{ loteId: await loteId(entore.id, 'CRIAS'), destinoPotreroId: p9.potrero.id }] });
     expect(await tablero()).toEqual(['prenadas PRENADAS Entore: 125']);
   });
 
@@ -149,7 +148,7 @@ describe('el tablero en la lista de procesos, paso a paso', () => {
 
     // Ecografía de las inseminadas: 100 preñadas se quedan; las 50 vacías, a
     // P9 para el entore: a Entore con el color.
-    const inseminadas = await loteId(iatf.id, 'VIENTRES', 'Lote 1-a · IATF');
+    const inseminadas = await loteId(iatf.id, 'VIENTRES');
     await etapa(iatf.id, 'DIAGNOSTICO', {
       fecha: '2025-09-01',
       lineas: [{ loteId: inseminadas, prenadas: { sin: 100 }, vacias: 50 }],

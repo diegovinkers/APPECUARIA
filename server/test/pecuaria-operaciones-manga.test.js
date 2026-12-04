@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { BOB, PECUARIA_TODO, loggedAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { auditoria } from './pecuaria-helpers.js';
+import { auditoria, sinErroresDeStock, ultimoLote } from './pecuaria-helpers.js';
 import { prepararOperaciones, stock, tipoPorClave } from './operaciones-helpers.js';
 
 useTestDatabase();
@@ -30,8 +30,9 @@ describe('entrar', () => {
     const { agent, A, P81, mangaEJ } = await prepararOperaciones();
     const { body } = await mover(agent, { loteOrigenId: A.id, cabezas: 40, porManga: true });
     expect(await stock(P81.id)).toEqual([['Terneros 8.1', 'Terneros', 80]]);
-    expect(await stock(mangaEJ.id)).toEqual([['Lote 1-a', 'Terneros', 40]]);
-    const parte = await prisma.lote.findFirst({ where: { nombre: 'Lote 1-a' } });
+    // Lotes en grupos: la parte es un grupo del mismo lote (mismo nombre).
+    expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 40]]);
+    const parte = await ultimoLote({ potreroId: mangaEJ.id });
     expect(parte).toMatchObject({ raizId: A.id, operacionId: body.operacion.id });
     expect((await prisma.lote.findUnique({ where: { id: A.id } })).operacionId).toBeNull();
   });
@@ -79,14 +80,15 @@ describe('entrar', () => {
 
   it('no se suma a un lote de la Manga de otra operación', async () => {
     const { agent, potrero, A, mangaEJ } = await prepararOperaciones();
-    const { lote } = await potrero('9', { hectareas: 20, usoNombre: 'Campo natural', lotes: [['Terneros 9', 'Terneros', 12, 170]] });
-    const { body: a } = await mover(agent, { loteOrigenId: A.id, cabezas: 120, porManga: true });
-    const { body: b } = await mover(agent, { loteOrigenId: lote['Terneros 9'].id, cabezas: 12, porManga: true });
+    // Lotes en grupos: dos grupos del mismo lote en operaciones distintas no se juntan.
+    const { body: a } = await mover(agent, { loteOrigenId: A.id, cabezas: 40, porManga: true });
+    const { body: b } = await mover(agent, { loteOrigenId: A.id, cabezas: 40, porManga: true });
     expect(b.operacion.id).not.toBe(a.operacion.id);
-    const tercero = await potrero('10', { hectareas: 20, usoNombre: 'Campo natural', lotes: [['Terneros 10', 'Terneros', 3, 170]] });
+    const enA = await prisma.lote.findFirst({ where: { operacionId: a.operacion.id } });
+    expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 40], ['Terneros 8.1', 'Terneros', 40]]);
     const { body } = await mover(
       agent,
-      { loteOrigenId: tercero.lote['Terneros 10'].id, cabezas: 3, destinoPotreroId: mangaEJ.id, modo: 'SUMAR', loteDestinoId: A.id, operacionId: b.operacion.id },
+      { loteOrigenId: A.id, cabezas: 40, destinoPotreroId: mangaEJ.id, modo: 'SUMAR', loteDestinoId: enA.id, operacionId: b.operacion.id },
       400,
     );
     expect(body.errors[0]).toBe(`Ese lote de la Manga es de otra operación (#${a.operacion.id})`);
@@ -121,13 +123,14 @@ describe('desde la Manga', () => {
       ],
     });
     expect(tres.operacion).toMatchObject({ id, estado: 'CERRADA', titulo: 'Vacuna aftosa' });
-    expect(await stock(P12.id)).toEqual([['Lote 1-a', 'Terneros', 115]]);
+    expect(await stock(P12.id)).toEqual([['Terneros 8.1', 'Terneros', 115]]);
     expect(await stock(P81.id)).toEqual([['Terneros 8.1', 'Terneros', 5]]);
     expect(await stock(mangaEJ.id)).toEqual([]);
     const pasos = await prisma.movimiento.findMany({ where: { eventoId: id }, orderBy: { id: 'asc' } });
     expect(pasos.map((m) => m.paso)).toEqual([1, 3, 3]);
     const [cerrada] = await auditoria('OPERACION_CERRADA');
     expect(cerrada.detalle).toMatchObject({ operacionId: id, sola: true });
+    await sinErroresDeStock();
   });
 
   it('dos operaciones en la Manga no se mezclan', async () => {
@@ -147,10 +150,14 @@ describe('desde la Manga', () => {
     expect(body.errors[0]).toBe(`La operación #${b.operacion.id} ya está cerrada`);
   });
 
+  // Lotes en grupos: en la Manga se aparta cambiando la categoría (con la
+  // misma categoría sería el mismo grupo).
   it('apartar en la Manga deja las dos partes en la operación', async () => {
-    const { agent, A, mangaEJ } = await prepararOperaciones();
+    const { agent, cat, A, mangaEJ } = await prepararOperaciones();
     const { body: a } = await mover(agent, { loteOrigenId: A.id, cabezas: 120, porManga: true });
-    await mover(agent, { loteOrigenId: A.id, cabezas: 1, destinoPotreroId: mangaEJ.id, modo: 'NUEVO', mismoLote: true });
+    const igual = await mover(agent, { loteOrigenId: A.id, cabezas: 1, destinoPotreroId: mangaEJ.id, modo: 'NUEVO', mismoLote: true }, 400);
+    expect(igual.body.errors[0]).toMatch(/Ya están juntos/);
+    await mover(agent, { loteOrigenId: A.id, cabezas: 1, destinoPotreroId: mangaEJ.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Novillos });
     const lotes = await prisma.lote.findMany({ where: { potreroId: mangaEJ.id, activo: true }, orderBy: { id: 'asc' } });
     expect(lotes.map((l) => l.operacionId)).toEqual([a.operacion.id, a.operacion.id]);
     expect((await stock(mangaEJ.id)).map((l) => l[2]).sort((x, y) => x - y)).toEqual([1, 119]);
@@ -257,7 +264,7 @@ describe('salidas rápidas', () => {
     expect(sin.body.errors[0]).toBe('Escribí por qué no están');
     const { body } = await rapida(agent, a.operacion.id, { loteId: parte.id, como: 'NO_ESTA', cabezas: 1, motivo: 'No apareció' });
     expect(body.operacion).toMatchObject({ id: a.operacion.id, estado: 'ABIERTA' });
-    expect(await stock(mangaEJ.id)).toEqual([['Lote 1-a', 'Terneros', 79]]);
+    expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 79]]);
     const reg = await prisma.eventoRegistro.findFirst({ where: { loteId: parte.id }, include: { tipo: true } });
     expect(reg).toMatchObject({ eventoId: a.operacion.id, datos: { contadas: 79, motivo: 'No apareció' } });
     expect(reg.tipo.clave).toBe('RECUENTO');

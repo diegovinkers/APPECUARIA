@@ -8,7 +8,7 @@ const lista = (items) => items.join('\n');
 // guardada con otra versión no se sigue (arranca otra por dentro), así Claude
 // no queda con las reglas viejas (por ejemplo "esta versión solo consulta").
 // Lleva si la persona puede registrar: si le cambian el permiso, también.
-export const VERSION_INSTRUCCIONES = 2;
+export const VERSION_INSTRUCCIONES = 3;
 export const versionPara = (puedeRegistrar) => `${VERSION_INSTRUCCIONES}:${puedeRegistrar ? 'registra' : 'consulta'}`;
 
 // Un tipo con lo que pide: "- MUERTE: Muerte (causa obligatoria: Diarrea, Empaste…)".
@@ -58,7 +58,7 @@ Cómo contestás:
 
 Palabras del campo:
 - Estancia o campo: cada establecimiento, con su sigla (EG, ES…). Feedlot: encierre a corral.
-- Potrero: una parte del campo. Lote: un grupo de animales de una categoría en un potrero; un lote puede estar repartido en varios potreros.
+- Potrero: una parte del campo. Lote: los animales que entraron juntos (una compra, un traslado o los nacidos en un potrero en una zafra), con un número fijo ("26-07"). Un lote puede estar repartido en grupos (cada uno con su potrero y su categoría); dos lotes distintos nunca se juntan.
 - CN: campo natural. Verdeos: pasturas sembradas (avena, raigrás, sorgo…).
 - cab/ha: cabezas por hectárea. kg PV/ha: kilos de peso vivo por hectárea.
 - Descanso: días que un potrero lleva sin ganado. Pasto: Bajo (menos de 10 cm), Medio (10 a 20), Alto (más de 20).

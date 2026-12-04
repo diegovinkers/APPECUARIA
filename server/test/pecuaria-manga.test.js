@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { BOB, loggedAgent, superAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { dia, prepararCampo } from './pecuaria-helpers.js';
+import { dia, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 import { asegurarMangas, crearManga, esManga, llevaManga, mangaDe } from '../src/pecuaria/manga.js';
 import { llevaPasto } from '../src/pecuaria/pasto.js';
 import { runSeed } from '../src/seed/seed.js';
@@ -26,7 +26,7 @@ const mangaDel = (campoId) => prisma.potrero.findFirst({ where: { campoId, tipo:
 
 // Pone `cabezas` de una categoría en la Manga, con una versión de stock (como la carga a mano de los tests).
 export async function animalesEnLaManga(manga, categoriaId, cabezas, { nombre = 'Terneros Manga', fecha = '2026-11-28', operacionId = null } = {}) {
-  const lote = await prisma.lote.create({ data: { campoId: manga.campoId, potreroId: manga.id, categoriaId, nombre, operacionId } });
+  const lote = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: manga.campoId, potreroId: manga.id, categoriaId, nombre, operacionId } });
   await prisma.versionStock.create({
     data: { potreroId: manga.id, fecha: dia(fecha), origen: 'MANUAL', lineas: { create: [{ loteId: lote.id, categoriaId, cabezas }] } },
   });
@@ -151,9 +151,9 @@ describe('protegida', () => {
     const { agent, manga, cat, uso } = await preparar();
     const r1 = await agent.put(`/api/pecuaria/potreros/${manga.id}/uso`).send({ usoSueloId: uso['Campo natural'] }).expect(400);
     expect(r1.body.errors[0]).toBe('La Manga no tiene uso de suelo');
-    const r2 = await agent
+    const r2 = await (await superAgent())
       .put(`/api/pecuaria/potreros/${manga.id}/stock`)
-      .send({ lineas: [{ categoriaId: cat.Terneros, cabezas: 5 }] })
+      .send({ nota: 'Conteo', lineas: [{ categoriaId: cat.Terneros, cabezas: 5 }] })
       .expect(400);
     expect(r2.body.errors[0]).toBe('El stock de la Manga no se corrige a mano');
     expect(await versiones(manga.id)).toBe(0);
@@ -239,7 +239,7 @@ describe('stock', () => {
     const manga = await mangaDel(campo.id);
     const opA = await prisma.eventoMovimiento.create({ data: { tipo: 'MANGA', campoId: campo.id, fecha: dia('2026-11-27'), estado: 'ABIERTA', titulo: 'Vacunación', porManga: true } });
     const opB = await prisma.eventoMovimiento.create({ data: { tipo: 'MANGA', campoId: campo.id, fecha: dia('2026-11-28'), estado: 'ABIERTA', titulo: 'En la Manga', porManga: true } });
-    const lote = (nombre, categoriaId, operacionId) => prisma.lote.create({ data: { campoId: campo.id, potreroId: manga.id, categoriaId, nombre, operacionId } });
+    const lote = async (nombre, categoriaId, operacionId) => prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: campo.id, potreroId: manga.id, categoriaId, nombre, operacionId } });
     const a1 = await lote('Terneros A', cat.Terneros, opA.id);
     const a2 = await lote('Vacas A', cat.Vacas, opA.id);
     const b1 = await lote('Novillos B', cat.Novillos, opB.id);

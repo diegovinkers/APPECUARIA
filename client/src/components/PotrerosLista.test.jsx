@@ -98,10 +98,11 @@ describe('la tabla de potreros', () => {
   it('una fila por potrero con cabezas de qué, y los totales abajo', () => {
     montar([potrero(1, '1', 10, 5), potrero(2, '2', 50, 10), potrero(3, '3', 0, 4)]);
     const filas = [...contenedor.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map(textoCompu));
-    // Pasto y Descanso (26/11) sin dato: —.
-    expect(filas[1]).toEqual(['2', 'Campo natural', '10', '50', '50 Vacas', '—', '—', '—', '—', '5']);
+    // Pasto (con el descanso adentro, 02/12) sin dato: —.
+    // Con los lotes que hay y sus cabezas (lotes en grupos, 02/12): acá el lote se llama "2 · Vacas".
+    expect(filas[1]).toEqual(['2', 'Campo natural', '10', '50', '50 Vacas · 2 · Vacas · 50 cab', '—', '—', '—', '5']);
     expect(filas[2][4]).toBe('vacío');
-    expect(textoCompu(contenedor.querySelector('tfoot'))).toMatch(/Total.*3 potreros.*19.*60.*cabezas.*3,16/);
+    expect(textoCompu(contenedor.querySelector('tfoot'))).toMatch(/Total.*3 de 3.*19.*60.*cabezas.*3,16/);
   });
 
   it('con área utilizable: "40 de 50" (y "40/50 ha" en el celular); el cab/ha del total la usa', () => {
@@ -118,7 +119,7 @@ describe('la tabla de potreros', () => {
     p.stock = { ...p.stock, kilos: 19000, kilosCompletos: true, kilosEstimados: true, kgPvHa: 380, ugHa: 1 };
     montar([p]);
     const [fila] = [...contenedor.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map(textoCompu));
-    expect(fila.slice(7)).toEqual(['≈190', '≈380', '2']);
+    expect(fila.slice(6)).toEqual(['≈190', '≈380', '2']);
     expect(contenedor.querySelector('thead').textContent).not.toMatch(/UG/);
   });
 
@@ -130,12 +131,12 @@ describe('la tabla de potreros', () => {
     };
     montar([conPeso(1, 100, 300, 20), conPeso(2, 50, 400, 10), conPeso(3, 40, 0, 10, false)]);
     const filas = [...contenedor.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map(textoCompu));
-    // Columnas: potrero, uso, ha, cabezas, categorías, pasto, descanso, peso, kg/ha, cab/ha.
-    expect([filas[0][7], filas[0][8]]).toEqual(['300', '1.500']);
-    expect([filas[1][7], filas[1][8]]).toEqual(['400', '2.000']);
-    expect([filas[2][7], filas[2][8]]).toEqual(['—', '—']);
+    // Columnas: potrero, uso, ha, cabezas, categorías, pasto (con el descanso), peso, kg/ha, cab/ha.
+    expect([filas[0][6], filas[0][7]]).toEqual(['300', '1.500']);
+    expect([filas[1][6], filas[1][7]]).toEqual(['400', '2.000']);
+    expect([filas[2][6], filas[2][7]]).toEqual(['—', '—']);
     // Total: (100×300 + 50×400) / 150 = 333.
-    expect([...contenedor.querySelectorAll('tfoot td')].map(textoCompu)[7]).toBe('333');
+    expect([...contenedor.querySelectorAll('tfoot td')].map(textoCompu)[6]).toBe('333');
   });
 
   it('el título ordena y queda en la dirección', () => {
@@ -168,8 +169,23 @@ describe('la tabla de potreros', () => {
     // Todas las filas del mismo alto; lo largo se corta con "…" (no baja de renglón).
     for (const tr of contenedor.querySelectorAll('tbody tr')) expect(tr.className).toContain('h-[4.5rem]');
     expect(contenedor.querySelector('[data-testid="linea-celular"] span.truncate')).not.toBeNull();
-    const escondidas = [...contenedor.querySelectorAll('thead th')].filter((th) => th.className.includes('hidden md:table-cell'));
-    expect(escondidas.map((th) => th.textContent.replace(/[▲▼↕]/g, '').trim())).toEqual(['Uso', 'Categorías', 'Pasto', 'Descanso']);
+    const titulo = (th) => th.textContent.replace(/[▲▼↕]/g, '').trim();
+    const ths = [...contenedor.querySelectorAll('thead th')];
+    // Escondidas en el celular (lista aprobada el 02/12): Uso y Pasto aparecen
+    // desde la tablet; Categorías solo con la tabla ancha (se mide la caja de
+    // la tabla: la compu con los filtros cerrados). Descanso ya no tiene
+    // columna: va adentro de Pasto.
+    expect(ths.filter((th) => th.className.includes('hidden md:table-cell')).map(titulo)).toEqual(['Uso', 'Pasto']);
+    expect(ths.filter((th) => th.className.includes('hidden @min-[62rem]:table-cell')).map(titulo)).toEqual(['Categorías']);
+    expect(ths.map(titulo)).not.toContain('Descanso');
+    // Ninguna tabla scrollea de costado: ancho fijo, la caja es un contenedor.
+    expect(contenedor.querySelector('table').className).toContain('table-fixed');
+    expect(contenedor.querySelector('table').className).not.toMatch(/min-w|table-auto/);
+    expect(contenedor.querySelector('[data-testid="tabla-potreros"]').className).toContain('overflow-x-hidden');
+    expect(contenedor.querySelector('[data-testid="caja-potreros"]').className).toContain('@container');
+    // Sin la columna Categorías, lo que hay va debajo del nombre (también en la tablet).
+    expect(contenedor.querySelector('[data-testid="linea-celular"]').className).toContain('@min-[62rem]:hidden');
+    expect(contenedor.querySelector('[data-testid="linea-celular"] div').className).toContain('md:hidden');
   });
 
   it('la barra de carga (cab/ha) se llena según el potrero más cargado; no pide peso', () => {
@@ -250,38 +266,54 @@ describe('la tabla de potreros', () => {
     potrero(4, '4', 20, 8, { pasto: { altura: 'MEDIO', fecha: '2026-11-25', momento: 'ENTRADA' }, descanso: null }),
   ];
 
-  it('pasto: en la compu, columnas Pasto y Descanso; en el celular, la letra en el renglón del uso y el descanso en Cab.', () => {
+  it('pasto: una sola columna compacta (la letra y el descanso, 02/12); en el celular, la letra en el renglón del uso y el descanso en Cab.', () => {
     montar(conPasto());
     const fila = (n) => [...contenedor.querySelectorAll('tbody tr')][n];
     const celdas = (n) => [...fila(n).querySelectorAll('td')].map(textoCompu);
-    expect(celdas(0)[5]).toMatch(/^Bajo/);
-    expect(fila(0).querySelector('[data-testid="celda-pasto"] [data-testid="marca-pasto"]').title).toMatch(/Pasto bajo, anotado el 20\/11/);
-    expect(celdas(0)[6]).toBe('en uso 4 d');
-    expect(celdas(1)[6]).toBe('12 d');
-    expect(celdas(2)[5]).toBe('—');
-    expect(celdas(2)[6]).toBe('+13 d');
+    // "B en uso 4 d", "A 12 d" (en verde), "+13 d" (sin pasto anotado), "M" (sin descanso).
+    expect(celdas(0)[5]).toBe('Ben uso 4 d');
+    expect(celdas(1)[5]).toBe('A12 d');
+    expect(celdas(2)[5]).toBe('+13 d');
+    expect(celdas(3)[5]).toBe('M');
+    expect(fila(1).querySelector('[data-testid="descanso"]').className).toContain('text-campo-700');
+    expect(fila(0).querySelector('[data-testid="descanso"]').className).not.toContain('text-campo-700');
+    // La fecha y el descanso, al pasar el mouse.
+    expect(fila(0).querySelector('[data-testid="celda-pasto"]').title).toMatch(/Pasto bajo, anotado el 20\/11 · con ganado hace 4 días/);
+    // Con la tabla angosta, los días debajo de la letra; con la ancha, al lado.
+    expect(fila(0).querySelector('[data-testid="celda-pasto"] > span').className).toMatch(/flex-col.*@min-\[62rem\]:flex-row/);
     // Celular: la letra al lado del uso; un potrero vacío dice cuánto descansa en Cab.
     expect(fila(0).querySelector('[data-testid="linea-celular"] [data-testid="marca-pasto"]').textContent).toBe('B');
     expect(fila(1).querySelector('[data-testid="descanso-celular"]').textContent).toBe('desc.12 d');
     expect(fila(0).querySelector('[data-testid="descanso-celular"]')).toBeNull();
-    expect(contenedor.querySelector('thead').textContent).toMatch(/Pasto.*Descanso/);
+    // Desde la tablet el descanso está en la columna Pasto: en Cab., solo en el celular.
+    expect(fila(1).querySelector('[data-testid="descanso-celular"]').className).toContain('md:hidden');
+    expect(contenedor.querySelector('thead').textContent).not.toMatch(/Descanso/);
   });
 
   it('pasto: un corral no muestra descanso (no lleva pasto)', () => {
     montar([potrero(1, 'Corral 1', 0, null, { tipo: 'CORRAL', llevaPasto: false, hectareasAConfirmar: true, pasto: null, descanso: { conGanado: false, dias: 13, masDe: true } })]);
     const fila = contenedor.querySelector('tbody tr');
     expect(fila.querySelector('[data-testid="descanso-celular"]')).toBeNull();
-    expect(textoCompu(fila.querySelector('[data-testid="celda-descanso"]'))).toBe('—');
+    expect(textoCompu(fila.querySelector('[data-testid="celda-pasto"]'))).toBe('—');
   });
 
-  it('pasto: ordenar por pasto (Bajo primero) y por descanso (los que descansan hace más, primero)', () => {
+  it('pasto: ordena por la altura (Bajo primero) y, a igual altura, por el descanso; ?orden=descanso sigue andando', () => {
     montar(conPasto());
     act(() => titulo('Pasto').click());
-    expect(primeraColumna()).toEqual(['1', '4', '2', '3']);
+    // 3 no tiene pasto anotado pero descansa: va antes que los Bajo.
+    expect(primeraColumna()).toEqual(['3', '1', '4', '2']);
     expect(donde()).toBe('?orden=pasto');
-    act(() => titulo('Descanso').click());
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    montar(conPasto(), '/pecuaria/potreros?orden=descanso');
     expect(primeraColumna()).toEqual(['3', '2', '1', '4']);
-    expect(donde()).toBe('?orden=descanso');
+  });
+
+  it('pasto: a igual altura, primero el que descansa hace más', () => {
+    const alto = (id, descanso) => potrero(id, String(id), 0, 5, { pasto: { altura: 'ALTO', fecha: '2026-11-24', momento: 'RECORRIDA' }, descanso });
+    montar([alto(1, { conGanado: true, dias: 3, masDe: false }), alto(2, { conGanado: false, dias: 20, masDe: false }), alto(3, { conGanado: false, dias: 5, masDe: false })]);
+    act(() => titulo('Pasto').click());
+    expect(primeraColumna()).toEqual(['2', '3', '1']);
   });
 
   it('pasto: el filtro por el último anotado, y "Sin dato"', () => {

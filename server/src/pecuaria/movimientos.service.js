@@ -12,22 +12,30 @@
 // la lista, la reversión y el historial de este archivo las incluyen.
 // `planificar` arma el resultado sin guardar: lo usan la vista previa y el
 // registro (dentro de la transacción), así lo que se ve es lo que se guarda.
+import { resumenOperaciones } from './historial.js';
 import { prisma } from '../db.js';
 import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
-import { bloquearPotreros, crearLote, crearVersion, fotoActual, nombreDeParte, nombreLibre, nombreOcupado, simular } from './lotes.js';
-import { detallePotrero, fechaUY, nombreAutomaticoDe, parametrosCarga } from './stock.service.js';
+import { automaticoDe, bloquearPotreros, controlarApodo, crearLote, crearVersion, fotoActual, nombreLibre, nombreOcupado, simular } from './lotes.js';
+import { detallePotrero, fechaUY, llegadasDeLotes, parametrosCarga } from './stock.service.js';
+import { estadosProceso } from './procesos.configuracion.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
 import { listarEventos } from './eventos.service.js';
 import { listPotrerosTodas } from './lugares.repository.js';
-import { avisosDeMezcla } from './mezcla.js';
+import { avisosDeMezcla, avisoNacidosConComprados, choque } from './mezcla.js';
 import { mezclaDeProcesoAlLlegar } from './procesos.mezcla.js';
 import { anularPastoDeMovimientos, guardarPastoMovimiento, pastoDelMovimiento, textoPastoMovimiento } from './pasto.service.js';
 import { MANGA_SIN_OPERACION, esManga, fueraDeSuOperacion, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
 import { stockManga } from './manga.service.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, lotesEnManga, revertirOperacionEn, siguientePaso } from './operaciones.service.js';
+import { errorPosterior, operacionDeVersion } from './revertir.js';
 import { EN_LA_MANGA, conDestino, nombreViaje, textoAvisoManga } from './operaciones.js';
+import { repartir } from './composicion.js';
+import { comoPedido, composicionDelLote } from './partidas.js';
+import { conAparte, lineaConPartidas, partidasDeLinea, textoSale } from './partidas.vista.js';
+import { anularApartesDeMovimientos, apartesDelMovimiento, apartesVigentes, historialApartes } from './apartes.js';
+import { controlarCorrigeA } from './corrige.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const potreroSelect = { id: true, nombre: true, campoId: true, tipo: true, hectareas: true, hectareasAConfirmar: true, areaUtilizable: true };
@@ -45,8 +53,91 @@ async function categoriaActiva(db, id) {
 // manga: { operacionId, porManga } de la operación del paso (null: ninguna).
 // aplicando: es un paso de verdad (no una vista previa): un lote de la Manga
 // solo sale con su operación.
-async function planificar(db, body, { entreCampos = false, manga = null, aplicando = false } = {}) {
-  const { loteOrigenId, cabezas: m, destinoPotreroId, modo } = body;
+// --- Lotes en grupos (plan 2026-12-02-lotes-grupos) ---
+// Un grupo es lote + lugar + estado en el proceso + categoría (en la Manga, el
+// lugar incluye la operación). Mover nunca crea un lote: lo que se va es un
+// grupo del mismo lote, que se junta solo con el grupo igual del destino. Dos
+// lotes distintos nunca se juntan.
+
+// El estado en los procesos de cada grupo: sus roles abiertos, como texto para comparar.
+export async function estadosDe(db, loteIds) {
+  const pls = await db.procesoLote.findMany({
+    where: { loteId: { in: loteIds }, hasta: null, proceso: { estado: 'ABIERTO' } },
+    select: { loteId: true, procesoId: true, rol: true, mes: true, destino: true },
+  });
+  const m = new Map(loteIds.map((id) => [id, []]));
+  for (const p of pls) m.get(p.loteId).push(`${p.procesoId}:${p.rol}:${p.mes ?? ''}:${p.destino ?? ''}`);
+  return new Map([...m].map(([id, l]) => [id, l.sort().join('|')]));
+}
+
+// El grupo de la foto que es del mismo lote, con la misma categoría, el mismo
+// estado y (en la Manga) la misma operación. null si no hay.
+export async function grupoIgual(db, { foto, raiz, categoriaId, estado, operacionId = null, excepto = null }) {
+  const candidatos = foto.lineas.filter((l) => l.loteId !== excepto && l.categoriaId === categoriaId);
+  if (!candidatos.length) return null;
+  const filas = await db.lote.findMany({ where: { id: { in: candidatos.map((c) => c.loteId) }, activo: true }, select: { id: true, raizId: true, operacionId: true } });
+  const est = await estadosDe(db, filas.map((g) => g.id));
+  return filas.find((g) => (g.raizId ?? g.id) === raiz && (g.operacionId ?? null) === (operacionId ?? null) && est.get(g.id) === estado) ?? null;
+}
+
+// Las reglas de los grupos en un movimiento del "+" (no en las cargas de los
+// procesos): devuelve el pedido como hay que hacerlo.
+async function reglasDeGrupos(db, body, { lote, origen, destino, fotoOrigen, fotoDestino, mismoPotrero, entreCampos, manga, n, controlMezcla }) {
+  const raiz = lote.raizId ?? lote.id;
+  // Dos lotes distintos nunca se juntan.
+  if (body.modo === 'SUMAR' && body.loteDestinoId) {
+    const d = await db.lote.findUnique({ where: { id: body.loteDestinoId }, select: { raizId: true, nombre: true } });
+    if (d && (d.raizId ?? body.loteDestinoId) !== raiz) {
+      throw badRequest(`Son lotes distintos (${lote.nombre} y ${d.nombre}): no se juntan. Los que van siguen siendo del lote ${lote.nombre}`);
+    }
+  }
+  // "Lote nuevo": un movimiento no crea lotes; los que van son un grupo del
+  // mismo lote, con la categoría elegida.
+  if (body.modo === 'NUEVO' && !body.mismoLote) {
+    if (body.nuevoLote?.nombre?.trim()) throw badRequest(`Un movimiento no crea lotes: los que van siguen siendo del lote ${lote.nombre}`);
+    const categoriaId = body.nuevoLote?.categoriaId ?? body.categoriaId;
+    body = { ...body, mismoLote: true, ...(categoriaId && { categoriaId }) };
+    if (body.cabezas === n) body = { ...body, modo: mismoPotrero ? 'CATEGORIA' : 'ENTERO' };
+  }
+  // Separar animales de lotes distintos que estaban juntos (con la misma
+  // categoría): solo en la Manga (P1, 02/12). El bastón se suma cuando exista.
+  const sale = !mismoPotrero && body.modo !== 'CATEGORIA';
+  if (sale && controlMezcla && !esManga(origen) && !esManga(destino)) {
+    const otro = await otroLoteJunto(db, fotoOrigen, lote);
+    if (otro) {
+      throw badRequest(
+        `El lote ${lote.nombre} está junto con el ${otro.lote} (${lote.categoria.nombre}) en ${origen.nombre}: para separarlos, pasalos por la Manga`,
+      );
+    }
+  }
+  // Juntar solo con el grupo igual del destino (no entre campos: llega a la Manga de allá).
+  if (entreCampos || !['NUEVO', 'ENTERO', 'CATEGORIA'].includes(body.modo)) return body;
+  const categoriaId = body.modo === 'CATEGORIA' ? body.categoriaId : (body.categoriaId ?? lote.categoriaId);
+  if (!categoriaId) return body;
+  const estado = (await estadosDe(db, [lote.id])).get(lote.id);
+  const operacionId = esManga(destino) ? (manga?.operacionId ?? null) : null;
+  const igual = await grupoIgual(db, { foto: fotoDestino, raiz, categoriaId, estado, operacionId, excepto: lote.id });
+  if (!igual) return body;
+  return { ...body, modo: 'SUMAR', loteDestinoId: igual.id, mismoLote: undefined };
+}
+
+// Otro lote (no un grupo del mismo) con la misma categoría en la foto.
+export async function otroLoteJunto(db, foto, lote) {
+  const raiz = lote.raizId ?? lote.id;
+  const mismos = foto.lineas.filter((l) => l.loteId !== lote.id && l.categoriaId === lote.categoriaId);
+  if (!mismos.length) return null;
+  const filas = await db.lote.findMany({ where: { id: { in: mismos.map((l) => l.loteId) } }, select: { id: true, raizId: true } });
+  const ajeno = filas.find((g) => (g.raizId ?? g.id) !== raiz);
+  return ajeno ? mismos.find((l) => l.loteId === ajeno.id) : null;
+}
+
+// interno: lo pide un proceso (sus cargas tienen sus propias reglas de juntar y
+// separar): no se aplican las reglas de grupos del "+" (plan 2026-12-02-lotes-grupos).
+// controlMezcla: false en un múltiple (lo controla al final, separanLotes).
+async function planificar(db, pedido, { entreCampos = false, manga = null, aplicando = false, interno = false, controlMezcla = true } = {}) {
+  let body = pedido;
+  const { loteOrigenId, cabezas: m, destinoPotreroId } = body;
+  let { modo } = body;
 
   const lote = await db.lote.findUnique({
     where: { id: loteOrigenId },
@@ -84,6 +175,10 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
   }
   const mismoPotrero = destino.id === origen.id;
   const fotoDestino = mismoPotrero ? fotoOrigen : await fotoActual(db, destino.id);
+  if (!interno && !body.parteFamilia) {
+    body = await reglasDeGrupos(db, body, { lote, origen, destino, fotoOrigen, fotoDestino, mismoPotrero, entreCampos, manga, n, controlMezcla });
+    modo = body.modo;
+  }
   const madres = body.destete ? await controlarDestete(db, body, { lote, origen, mismoPotrero, entreCampos }) : null;
 
   const dia = body.fecha ?? hoyISO();
@@ -113,6 +208,7 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
     const c = await categoriaActiva(db, body.categoriaId);
     const lineas = fotoOrigen.lineas.map((l) => (l.loteId === lote.id ? { ...l, categoriaId: c.id, categoria: c.nombre } : { ...l }));
     return {
+      pedido: body,
       dia,
       modo,
       cabezas: m,
@@ -161,29 +257,31 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
     // servicio de procesos (la ruta pública no la acepta).
     if (m === n) throw badRequest(`Van todas sus cabezas (${n}): el lote entero no se aparta`);
     const raizId = lote.raizId ?? lote.id;
-    const raiz = lote.raizId ? await db.lote.findUnique({ where: { id: raizId }, select: { id: true, numero: true, campoId: true } }) : lote;
     const c = body.parteFamilia.categoriaId && body.parteFamilia.categoriaId !== lote.categoriaId ? await categoriaActiva(db, body.parteFamilia.categoriaId) : lote.categoria;
     categoriaDestino = { id: c.id, nombre: c.nombre };
-    // "Lote 12-a · vacías": la letra y el agregado; nunca el potrero (01/12).
-    loteDestino = { id: null, nombre: await nombreDeParte(db, raiz, body.parteFamilia.sufijo ?? null, destino.campoId), raizId };
+    // Un grupo del mismo lote, con su número (plan 2026-12-02-lotes-grupos).
+    loteDestino = { id: null, nombre: lote.nombre, raizId };
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else if (modo === 'NUEVO' && body.mismoLote) {
     if (m === n) throw badRequest(`Van todas sus cabezas (${n}): mové el lote entero`);
-    // En la Manga se aparta: la parte queda ahí, en la misma operación.
-    if (mismoPotrero && !esManga(destino)) throw badRequest('Para que siga siendo el mismo lote, la parte tiene que ir a otro potrero');
+    // Un grupo nuevo del mismo lote (plan 2026-12-02-lotes-grupos): en otro
+    // lugar, o en el mismo con otra categoría. Lleva el número del lote.
+    const c = body.categoriaId && body.categoriaId !== lote.categoriaId ? await categoriaActiva(db, body.categoriaId) : lote.categoria;
+    if (mismoPotrero && c.id === lote.categoriaId) {
+      throw badRequest(`Ya están juntos en ${destino.nombre}: para separarlos, cambiales la categoría o llevalos a otro potrero`);
+    }
     const raizId = lote.raizId ?? lote.id;
-    const raiz = lote.raizId ? await db.lote.findUnique({ where: { id: raizId }, select: { id: true, numero: true, campoId: true } }) : lote;
-    categoriaDestino = { id: lote.categoriaId, nombre: lote.categoria.nombre };
-    loteDestino = { id: null, nombre: await nombreDeParte(db, raiz, null, destino.campoId), raizId };
-    lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: lote.categoriaId, categoria: lote.categoria.nombre, cabezas: m, pesoPromedioKg: pm });
+    categoriaDestino = { id: c.id, nombre: c.nombre };
+    loteDestino = { id: null, nombre: lote.nombre, raizId };
+    lineasDestino.push({ loteId: null, lote: lote.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else if (modo === 'NUEVO') {
     if (!body.nuevoLote?.categoriaId) throw badRequest('Elegí la categoría del lote nuevo');
     const c = await categoriaActiva(db, body.nuevoLote.categoriaId);
     categoriaDestino = { id: c.id, nombre: c.nombre };
     const nombre = body.nuevoLote.nombre?.trim();
     // El lote nuevo es de la estancia del destino (la misma, salvo entre campos).
-    if (nombre && (await nombreOcupado(db, destino.campoId, nombre))) throw badRequest(`Ya existe un lote "${nombre}" en ese campo`);
-    // Sin nombre, "Lote N": el número se asigna al registrar (la vista previa no gasta números).
+    if (nombre) await controlarApodo(db, destino.campoId, nombre);
+    // Sin nombre, "26-07": el número se asigna al registrar (la vista previa no gasta números).
     loteDestino = { id: null, nombre: nombre || 'Lote nuevo', nombreElegido: nombre };
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else {
@@ -196,6 +294,7 @@ async function planificar(db, body, { entreCampos = false, manga = null, aplican
   }
 
   return {
+    pedido: body,
     dia,
     modo,
     entreCampos,
@@ -230,7 +329,6 @@ async function controlarDestete(db, body, { lote, origen, mismoPotrero, entreCam
   if (entreCampos) throw badRequest('El destete se hace dentro de la estancia');
   if (body.modo === 'CATEGORIA') throw badRequest('En un destete los terneros se van a otro potrero');
   if (mismoPotrero) throw badRequest('En un destete los terneros se van a otro potrero, lejos de las madres');
-  if (body.mismoLote) throw badRequest('En un destete los terneros forman su propio lote (o se suman a uno)');
   if (!body.loteMadresId) throw badRequest('Elegí el lote de las madres');
   if (body.loteMadresId === lote.id) throw badRequest('El lote de las madres no puede ser el mismo de los terneros');
   const madres = await db.lote.findUnique({ where: { id: body.loteMadresId }, include: { categoria: true } });
@@ -254,7 +352,7 @@ async function avisosDeProceso(db, plan, body) {
     const destino = await db.procesoLote.findFirst({ where: { loteId: plan.loteDestino.id, procesoId: pl.procesoId, hasta: null } });
     if (!destino) return [`${sale}: si los sumás a ${plan.loteDestino.nombre}, salen del proceso`];
   }
-  if (plan.modo === 'NUEVO' && !body.mismoLote) return [`${sale}: el lote nuevo no va a ser parte del proceso (con "sigue siendo el mismo lote", sí)`];
+  if (plan.modo === 'NUEVO' && !(plan.pedido ?? body).mismoLote) return [`${sale}: el lote nuevo no va a ser parte del proceso (con "sigue siendo el mismo lote", sí)`];
   return [];
 }
 
@@ -264,17 +362,40 @@ async function avisosDeMezclaMover(db, plan) {
   if (plan.mismoPotrero) return [];
   const ids = plan.fotoDestino.lineas.filter((l) => l.cabezas > 0).map((l) => l.loteId);
   const conProcesos = { procesos: { where: { hasta: null, proceso: { estado: 'ABIERTO' } }, select: { rol: true, proceso: { select: { id: true, nombre: true } } } } };
-  const lotes = await db.lote.findMany({ where: { id: { in: ids } }, include: { categoria: { select: { nombre: true, sexo: true } }, ...conProcesos } });
+  const cat = { select: { nombre: true, sexo: true, grupoManejo: true } };
+  const lotes = await db.lote.findMany({ where: { id: { in: ids } }, include: { categoria: cat, ...conProcesos } });
   const fila = (l, categoria) => {
-    const base = { nombre: l.nombre, categoria: categoria.nombre, sexo: categoria.sexo };
+    const base = { nombre: l.nombre, categoria: categoria.nombre, sexo: categoria.sexo, grupo: categoria.grupoManejo };
     return l.procesos.length ? l.procesos.map((pl) => ({ ...base, rol: pl.rol, proceso: pl.proceso })) : [base];
   };
   const filas = lotes.flatMap((l) => fila(l, l.categoria));
+  const avisos = [];
   if (plan.modo !== 'SUMAR') {
     const propio = await db.lote.findUnique({ where: { id: plan.lote.id }, include: conProcesos });
-    filas.push(...fila(propio, plan.categoriaDestino));
+    filas.push(...fila(propio, await db.categoria.findUnique({ where: { id: plan.categoriaDestino.id }, ...cat })));
+  } else {
+    avisos.push(...(await avisosAlSumar(db, plan)));
   }
-  return avisosDeMezcla(filas, { potrero: plan.destino.nombre });
+  return [...avisos, ...avisosDeMezcla(filas, { potrero: plan.destino.nombre })];
+}
+
+// Al sumar a otro lote (fase 2): los que se suman toman la categoría del lote
+// destino (hoy pasaba sin avisar), y si se juntan nacidos acá con comprados.
+async function avisosAlSumar(db, plan) {
+  const avisos = [];
+  const origen = plan.lote.categoria;
+  if (origen.id !== plan.categoriaDestino.id) {
+    const destino = await db.categoria.findUnique({ where: { id: plan.categoriaDestino.id }, select: { nombre: true, sexo: true, grupoManejo: true } });
+    const c = choque({ nombre: origen.nombre, grupo: origen.grupoManejo, sexo: origen.sexo }, { nombre: destino.nombre, grupo: destino.grupoManejo, sexo: destino.sexo });
+    avisos.push(
+      `${plan.cabezas} ${origen.nombre} se suman a un lote de ${destino.nombre}: pasan a ser ${destino.nombre}` + (c ? ` (no se suelen mezclar: ${c})` : ''),
+    );
+  }
+  const linea = await lineaConPartidas(db, plan.fotoOrigen.version?.id, plan.lote.id);
+  const destinoLinea = await lineaConPartidas(db, plan.fotoDestino.version?.id, plan.loteDestino.id);
+  const aviso = avisoNacidosConComprados(linea?.composicion, destinoLinea?.composicion, plan.loteDestino.nombre);
+  if (aviso) avisos.push(aviso);
+  return avisos;
 }
 
 export async function vistaPrevia(body) {
@@ -304,6 +425,26 @@ export async function vistaPrevia(body) {
     avisos: [...(aviso ? [aviso] : []), ...(await avisosDeProceso(prisma, plan, body)), ...(esManga(plan.destino) ? [] : await avisosDeMezclaMover(prisma, plan))],
     // Pasto (opcional): { salida?: 'Bajo en P1', entrada?: 'Alto en P2' } o null.
     pasto: textoPastoMovimiento(await pastoDelMovimiento(prisma, plan, body)) ?? null,
+    // De qué partidas salen (fase 2); null si el lote tiene una sola.
+    partidas: await partidasDelMovimiento(plan, body),
+  };
+}
+
+// Qué partidas salen en un movimiento (para la vista previa): las del lote, lo
+// que sale (a mano con body.partidas, o proporcional) y el texto. null si el
+// lote tiene una sola partida (no hay nada que elegir) o en un cambio de
+// categoría (no sale nada del potrero).
+async function partidasDelMovimiento(plan, body) {
+  if (plan.modo === 'CATEGORIA') return null;
+  const linea = await lineaConPartidas(prisma, plan.fotoOrigen.version?.id, plan.lote.id);
+  const comp = linea?.composicion ?? [];
+  if (comp.length < 2) return null;
+  const { sale } = comoPedido(() => repartir(comp, plan.cabezas, body.partidas ?? null));
+  return {
+    delLote: partidasDeLinea(linea).partidas,
+    sale,
+    aMano: Boolean(body.partidas),
+    texto: textoSale(comp, sale),
   };
 }
 
@@ -313,9 +454,11 @@ export async function aplicar(
   tx,
   body,
   usuarioId,
-  { entreCampos = false, eventoId = null, procesoId = null, registroId = null, paso = null, porManga = false } = {},
+  { entreCampos = false, eventoId = null, procesoId = null, registroId = null, paso = null, porManga = false, controlMezcla = true } = {},
 ) {
-  const plan = await planificar(tx, body, { entreCampos, manga: eventoId ? { operacionId: eventoId, porManga } : null, aplicando: true });
+  const plan = await planificar(tx, body, { entreCampos, manga: eventoId ? { operacionId: eventoId, porManga } : null, aplicando: true, interno: procesoId != null, controlMezcla });
+  // El pedido como se hace (las reglas de grupos lo pueden cambiar).
+  body = plan.pedido ?? body;
   const { lote, origen, destino, dia } = plan;
   const fecha = aFecha(dia);
   plan.pasto = await pastoDelMovimiento(tx, plan, body);
@@ -325,8 +468,9 @@ export async function aplicar(
       campoId: destino.campoId,
       potrero: destino,
       categoria: plan.categoriaDestino,
-      nombre: plan.loteDestino.nombreElegido || (plan.loteDestino.raizId ? plan.loteDestino.nombre : undefined),
+      nombre: plan.loteDestino.nombreElegido || undefined,
       raizId: plan.loteDestino.raizId ?? null,
+      fecha,
     });
     plan.loteDestino.id = nuevo.id;
     plan.loteDestino.nombre = nuevo.nombre;
@@ -355,13 +499,28 @@ export async function aplicar(
   if (plan.modo === 'ENTERO' || plan.modo === 'CATEGORIA') {
     // Entre campos, el lote entero pasa a la otra estancia. Con un apodo que
     // allá ya usa otro lote, se le suma "(2)" (el nombre es único por estancia).
-    const cambia = destino.campoId !== lote.campoId;
+    // El nombre es único solo entre los lotes (no sus grupos): si es el lote
+    // (la raíz), se renombra con todos sus grupos (plan 2026-12-02-lotes-grupos).
+    const cambia = destino.campoId !== lote.campoId && lote.raizId == null;
     const nombre = cambia && (await nombreOcupado(tx, destino.campoId, lote.nombre, lote.id)) ? await nombreLibre(tx, destino.campoId, lote.nombre) : undefined;
+    if (nombre) await tx.lote.updateMany({ where: { raizId: lote.id }, data: { nombre } });
     await tx.lote.update({ where: { id: lote.id }, data: { potreroId: destino.id, campoId: destino.campoId, categoriaId: plan.categoriaDestino.id, ...(nombre && { nombre }) } });
     if (nombre && plan.loteDestino?.id === lote.id) plan.loteDestino.nombre = nombre;
   } else if (!plan.lineasOrigen.some((l) => l.loteId === lote.id)) {
     // Se movió todo: el lote de origen queda cerrado.
     await tx.lote.update({ where: { id: lote.id }, data: { activo: false } });
+  }
+
+  // Partidas (plan 2026-12-02-partidas-fase1): lo que sale del lote (a mano con
+  // body.partidas, o proporcional) es justo lo que llega al destino. Un cambio
+  // de categoría no cambia la composición (crearVersion la copia).
+  if (plan.modo !== 'CATEGORIA') {
+    const comp = await composicionDelLote(tx, plan.fotoOrigen.version?.id ?? null, lote.id, usuarioId);
+    const { sale, queda } = comoPedido(() => repartir(comp, plan.cabezas, body.partidas ?? null));
+    const enOrigen = plan.lineasOrigen.find((l) => l.loteId === lote.id);
+    if (enOrigen) enOrigen.composicion = queda;
+    plan.lineasDestino.find((l) => l.loteId === plan.loteDestino.id).entran = sale;
+    plan.partidas = sale;
   }
 
   const comun = { fecha, origen: 'MOVIMIENTO', usuarioId, nota: plan.nota };
@@ -395,12 +554,15 @@ export async function aplicar(
       paso,
       versionOrigenId: vOrigen.id,
       versionDestinoId: vDestino.id,
+      corrigeAId: await controlarCorrigeA(tx, 'movimiento', body.corrigeAId),
       usuarioId,
     },
   });
   plan.tipoNombre = tipo.nombre;
   await marcarOperacionDeLotes(tx, plan, eventoId);
   await guardarPastoMovimiento(tx, plan.pasto, plan.movimiento, usuarioId);
+  // El aparte (punta / medio / cola, fase 2): lo anotado, o lo que hereda una parte nueva.
+  await apartesDelMovimiento(tx, plan, body.aparte, usuarioId);
   return plan;
 }
 
@@ -798,7 +960,7 @@ async function aplicarMultiple(tx, body, usuarioId, eventoId, kg) {
           if (p) antes.set(potreroId, { potrero: p, lineas: (await fotoActual(tx, potreroId)).lineas });
         }
       }
-      const plan = await aplicar(tx, { ...paso, fecha: body.fecha, nota: body.nota }, usuarioId, { eventoId, paso: eventoId ? n : null });
+      const plan = await aplicar(tx, { ...paso, fecha: body.fecha, nota: body.nota }, usuarioId, { eventoId, paso: eventoId ? n : null, controlMezcla: false });
       recibieron.set(plan.loteDestino.id, n);
       planes.push(plan);
     } catch (error) {
@@ -806,6 +968,10 @@ async function aplicarMultiple(tx, body, usuarioId, eventoId, kg) {
       throw error;
     }
   }
+
+  // Dos lotes de la misma categoría que estaban juntos no se separan acá: solo en la Manga (P1).
+  const separados = await separanLotes(tx, antes, planes);
+  if (separados) throw badRequest(separados);
 
   // Cómo queda cada potrero que tocó la cadena, y si quedan categorías mezcladas.
   const potreros = [];
@@ -822,6 +988,39 @@ async function aplicarMultiple(tx, body, usuarioId, eventoId, kg) {
     });
   }
   return { campoId, planes, potreros };
+}
+
+// ¿La cadena separa dos lotes distintos de la misma categoría que estaban en
+// el mismo potrero? Cada grupo de antes termina en un conjunto de potreros (a
+// donde fue y, si le quedó algo, el suyo): si dos no terminan en los mismos,
+// se separaron. Devuelve el texto del error o null.
+async function separanLotes(db, antes, planes) {
+  const destinos = new Map(); // grupo de antes → potreros donde terminó
+  for (const plan of planes) {
+    if (!destinos.has(plan.lote.id)) destinos.set(plan.lote.id, new Set());
+    destinos.get(plan.lote.id).add(plan.destino.id);
+  }
+  for (const { potrero, lineas } of antes.values()) {
+    if (esManga(potrero)) continue;
+    const despues = (await fotoActual(db, potrero.id)).lineas;
+    const filas = await db.lote.findMany({ where: { id: { in: lineas.map((l) => l.loteId) } }, select: { id: true, raizId: true } });
+    const raiz = new Map(filas.map((g) => [g.id, g.raizId ?? g.id]));
+    const donde = (l) => {
+      const s = new Set(destinos.get(l.loteId) ?? []);
+      if (!destinos.has(l.loteId) || despues.some((d) => d.loteId === l.loteId)) s.add(potrero.id);
+      return [...s].sort().join(',');
+    };
+    for (const a of lineas) {
+      for (const b of lineas) {
+        if (a.loteId >= b.loteId || a.categoriaId !== b.categoriaId || raiz.get(a.loteId) === raiz.get(b.loteId)) continue;
+        if (!destinos.has(a.loteId) && !destinos.has(b.loteId)) continue;
+        if (donde(a) !== donde(b)) {
+          return `Los lotes ${a.lote} y ${b.lote} (${a.categoria}) estaban juntos en ${potrero.nombre}: para separarlos, pasalos por la Manga`;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 const resumenPaso = (plan, i) => ({
@@ -1060,9 +1259,20 @@ async function listarDonde(campos, { ver = 'movimientos', ...filtros } = {}) {
   // (operaciones, fase 4): en un entre campos cuenta solo el viaje; en lo
   // demás, no cuenta el paso que entra a la Manga (cuenta el que sale).
   const cuentaMovida = (m) => (m.operacion?.tipo === 'ENTRE_CAMPOS' ? m.tipo?.clave === 'ENTRE_CAMPOS' : m.potreroDestino?.tipo !== 'MANGA');
+  // Las operaciones de varios pasos (Manga, múltiple, entre campos, proceso):
+  // una fila cada una en Historial (fase 3 del diseño, 02/12; historial.js).
+  const opIds = [
+    ...new Set(
+      [...movimientos.map((m) => m.operacion), ...eventos.map((e) => e.operacion)]
+        .filter((o) => o && o.tipo !== 'SIMPLE' && o.tipo !== 'REVERSION')
+        .map((o) => o.id),
+    ),
+  ];
+  const operaciones = await resumenOperaciones(prisma, opIds, await estadoEventos(prisma, opIds));
   return {
     movimientos,
     eventos,
+    operaciones,
     resumen: {
       movimientos: movimientos.length,
       cabezas: suma((m) => m.modo !== 'ENTRADA' && m.modo !== 'SALIDA' && cuentaMovida(m)),
@@ -1071,6 +1281,57 @@ async function listarDonde(campos, { ver = 'movimientos', ...filtros } = {}) {
       // Los eventos sin anular (uno por lote).
       eventos: eventos.filter((e) => !e.anulado).length,
     },
+  };
+}
+
+// El detalle de una fila de Historial (fase 4 del diseño, 02/12/2026): una
+// operación (todo movimiento y toda carga de eventos es parte de una) o una
+// carga de eventos sin operación (los anclas de un proceso). Lo mismo que la
+// lista, para armar la fila igual, más quién, cuándo y por qué se revirtió, y
+// las correcciones del peso de sus movimientos.
+export async function detalleHistorial({ operacionId = null, grupoId = null }) {
+  let eventos = null;
+  let opId = operacionId;
+  if (grupoId) {
+    eventos = await listarEventos(undefined, { grupoId: String(grupoId).slice(0, 36) });
+    if (!eventos.length) throw notFound('No encontrado');
+    opId = eventos[0].operacion?.id ?? null;
+  }
+  const op = opId
+    ? await prisma.eventoMovimiento.findUnique({
+        where: { id: opId },
+        select: { id: true, tipo: true, revertidoPor: { select: { fecha: true, creadoEn: true, motivo: true, usuario: { select: { nombre: true } } } } },
+      })
+    : null;
+  if (operacionId && (!op || op.tipo === 'REVERSION')) throw notFound('Operación no encontrada');
+  const filas = op ? await prisma.movimiento.findMany({ where: { eventoId: op.id, modo: { not: 'REVERSION' } }, include: incluir, orderBy: ORDEN }) : [];
+  const movimientos = await aItems(prisma, filas);
+  if (!eventos) eventos = op ? await listarEventos(undefined, { operacionId: op.id }) : [];
+  const deVarios = op && op.tipo !== 'SIMPLE';
+  const operaciones = deVarios ? await resumenOperaciones(prisma, [op.id], await estadoEventos(prisma, [op.id])) : {};
+  // Las correcciones del peso de los movimientos (una pesada que dice cuál corrige).
+  const correcciones = {};
+  if (filas.length) {
+    const pesadas = await prisma.eventoRegistro.findMany({
+      where: { anulado: false, tipo: { clave: 'PESADA' }, OR: filas.map((m) => ({ datos: { path: ['corrigeMovimientoId'], equals: m.id } })) },
+      orderBy: { id: 'desc' },
+      select: { id: true, fecha: true, datos: true, nota: true, creadoEn: true, usuario: { select: { nombre: true } } },
+    });
+    for (const p of pesadas) {
+      const movId = p.datos?.corrigeMovimientoId;
+      if (correcciones[movId]) continue;
+      correcciones[movId] = { id: p.id, fecha: fechaISO(p.fecha), pesoPromedioKg: Number(p.datos.pesoPromedioKg), motivo: p.nota, usuario: p.usuario?.nombre ?? null, creadoEn: p.creadoEn };
+    }
+  }
+  const rev = op?.revertidoPor;
+  return {
+    operacionId: op?.id ?? null,
+    tipoOperacion: op?.tipo ?? null,
+    movimientos,
+    eventos,
+    operaciones,
+    reversion: rev ? { fecha: fechaISO(rev.fecha), creadoEn: rev.creadoEn, motivo: rev.motivo, usuario: rev.usuario?.nombre ?? null } : null,
+    correcciones,
   };
 }
 
@@ -1130,7 +1391,8 @@ export async function deshacer(tx, m, usuarioId, eventoId = null, paso = null) {
 
   const fecha = aFecha(hoyISO());
   const nota = `Reversión del movimiento del ${fechaUY(fechaISO(m.fecha))}`;
-  const copiar = (v) => (v?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg }));
+  // Cada línea vuelve con la composición que tenía (desdeLineaId).
+  const copiar = (v) => (v?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg, desdeLineaId: l.id }));
   const comun = { fecha, origen: 'MOVIMIENTO', usuarioId, nota };
   // La Manga la comparten varias operaciones: ahí vuelven solo los lotes del movimiento.
   const lotesDelMovimiento = [m.loteOrigenId, m.loteDestinoId];
@@ -1145,6 +1407,8 @@ export async function deshacer(tx, m, usuarioId, eventoId = null, paso = null) {
 
   // El pasto que se anotó con el movimiento queda anulado.
   await anularPastoDeMovimientos(tx, [m.id], usuarioId);
+  // Y los apartes (fase 2).
+  await anularApartesDeMovimientos(tx, [m.id], usuarioId);
 
   const tipo = await tipoDeModo(tx, 'REVERSION');
   return tx.movimiento.create({
@@ -1178,7 +1442,7 @@ const ladoAuditoria = (lote, potrero) => (potrero ? { lote: lote?.nombre ?? null
 
 // Revierte un movimiento suelto. Solo si después no hubo otros cambios en sus
 // potreros; un paso de un evento (múltiple, entre campos) no se revierte solo.
-export async function revertir(id, usuarioId) {
+export async function revertir(id, usuarioId, { motivo = null } = {}) {
   const movId = parseId(id);
   const resultado = await prisma.$transaction(
     async (tx) => {
@@ -1194,7 +1458,8 @@ export async function revertir(id, usuarioId) {
         [m.potreroDestino, m.versionDestinoId],
       ]) {
         if (potrero && ultimas.get(potrero.id) !== versionId) {
-          throw conflict(`Después de este movimiento hubo otros cambios en ${potrero.nombre}: no se puede revertir solo. Corregilo con un movimiento nuevo.`);
+          // Regla b (fase 4 del diseño): dice qué operación va primero.
+          throw await errorPosterior(tx, await operacionDeVersion(tx, ultimas.get(potrero.id)), potrero.nombre);
         }
       }
       // La reversión es una operación REVERSION de un paso.
@@ -1206,6 +1471,7 @@ export async function revertir(id, usuarioId) {
           usuarioId,
           revierteAId: m.eventoId,
           titulo: 'Reversión',
+          motivo,
           cerradaEn: new Date(),
           cerradaPorId: usuarioId,
         },
@@ -1245,7 +1511,7 @@ export async function campoDeEvento(id) {
 // una transacción ya abierta, como un evento REVERSION. Solo si en ninguno de
 // sus potreros hubo cambios después. Los de un proceso solo los revierte el
 // proceso (desdeProceso), al anular su carga.
-export async function revertirEventoEn(tx, evId, usuarioId, { desdeProceso = false } = {}) {
+export async function revertirEventoEn(tx, evId, usuarioId, { desdeProceso = false, motivo = null } = {}) {
   const ev =
     evId &&
     (await tx.eventoMovimiento.findUnique({
@@ -1260,7 +1526,7 @@ export async function revertirEventoEn(tx, evId, usuarioId, { desdeProceso = fal
   if (ev.tipo === 'PROCESO' && !desdeProceso) throw badRequest(`Estos movimientos son parte del proceso "${ev.proceso?.nombre ?? ''}": anulalos desde el proceso`);
   // Una operación (diseño 2026-11-30-operaciones §6.6): por lote en la Manga, con sus eventos.
   if (ev.tipo !== 'PROCESO') {
-    const r = await revertirOperacionEn(tx, ev.id, usuarioId);
+    const r = await revertirOperacionEn(tx, ev.id, usuarioId, { motivo });
     return { ev, reversion: r.reversion, pasos: r.movimientos };
   }
   if (ev.tipo === 'REVERSION') throw badRequest('No se puede revertir una reversión: hacé un movimiento nuevo');
@@ -1291,9 +1557,9 @@ export async function revertirEventoEn(tx, evId, usuarioId, { desdeProceso = fal
   return { ev, reversion, pasos };
 }
 
-export async function revertirEvento(id, usuarioId) {
+export async function revertirEvento(id, usuarioId, { motivo = null } = {}) {
   const evId = parseId(id);
-  const r = await prisma.$transaction((tx) => revertirEventoEn(tx, evId, usuarioId), { timeout: 60_000, maxWait: 10_000 });
+  const r = await prisma.$transaction((tx) => revertirEventoEn(tx, evId, usuarioId, { motivo }), { timeout: 60_000, maxWait: 10_000 });
 
   return {
     evento: { id: r.reversion.id, tipo: 'REVERSION', revierteA: r.ev.id },
@@ -1312,17 +1578,23 @@ export async function revertirEvento(id, usuarioId) {
 }
 
 // Un lote: dónde está, qué tiene hoy y por dónde pasó.
-// La familia de un lote (docs/LOGISTICA_MOVIMIENTOS.md §2): los lotes activos
-// con la misma raíz, con sus cabezas de hoy. null si no está repartido.
-// puede(campoId): las partes de estancias que el usuario no tiene solo se cuentan.
+// Los grupos de un lote (plan 2026-12-02-lotes-grupos): los renglones activos
+// con la misma raíz, con su lugar, categoría, estado en los procesos, cabezas y
+// días en el potrero. null si no está repartido (un solo grupo).
+// puede(campoId): los grupos de estancias que el usuario no tiene solo se cuentan.
 async function familiaDe(lote, puede) {
   const raizId = lote.raizId ?? lote.id;
   const miembros = await prisma.lote.findMany({
     where: { activo: true, OR: [{ id: raizId }, { raizId }] },
-    include: { categoria: { select: { nombre: true } }, potrero: { select: { id: true, nombre: true } } },
+    include: {
+      categoria: { select: { nombre: true } },
+      potrero: { select: { id: true, nombre: true, tipo: true } },
+      procesos: { where: { hasta: null, proceso: { estado: 'ABIERTO' } }, select: { rol: true, proceso: { select: { id: true, nombre: true } } } },
+    },
     orderBy: { id: 'asc' },
   });
   if (miembros.length < 2) return null;
+  const nombres = await estadosProceso();
   const partes = [];
   let otrasEstancias = 0;
   let cabezas = 0;
@@ -1334,10 +1606,31 @@ async function familiaDe(lote, puede) {
     const linea = (await fotoActual(prisma, l.potreroId)).lineas.find((x) => x.loteId === l.id);
     const n = linea?.cabezas ?? 0;
     cabezas += n;
-    partes.push({ id: l.id, nombre: l.nombre, potrero: l.potrero, categoria: l.categoria.nombre, cabezas: n, pesoPromedioKg: linea?.pesoPromedioKg ?? null });
+    const desde = (await llegadasDeLotes(l.potreroId, [l.id])).get(l.id) ?? null;
+    partes.push({
+      id: l.id,
+      nombre: l.nombre,
+      potrero: l.potrero,
+      categoria: l.categoria.nombre,
+      cabezas: n,
+      pesoPromedioKg: linea?.pesoPromedioKg ?? null,
+      // El estado en los procesos abiertos (fuera del proceso no cuenta).
+      estados: l.procesos.filter((p) => p.rol !== 'LIBRES').map((p) => ({ rol: p.rol, nombre: nombres[p.rol] ?? p.rol, proceso: p.proceso })),
+      desde,
+      dias: desde ? Math.max(0, Math.round((Date.parse(`${hoyISO()}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000)) : null,
+      operacionId: l.operacionId,
+    });
   }
   const raiz = miembros.find((l) => l.id === raizId) ?? (await prisma.lote.findUnique({ where: { id: raizId }, select: { id: true, nombre: true } }));
   return { raiz: { id: raiz.id, nombre: raiz.nombre }, partes, cabezas, otrasEstancias };
+}
+
+// Un lote de terneros: de qué lotes de madres viene (regla 8). Uno = exacto;
+// más de uno = origen mixto. null si no tiene (no es un lote de terneros).
+async function madresDe(raizId) {
+  const filas = await prisma.loteMadres.findMany({ where: { loteId: raizId }, select: { madres: { select: { id: true, nombre: true } } }, orderBy: { loteMadresId: 'asc' } });
+  if (!filas.length) return null;
+  return { mixto: filas.length > 1, lotes: filas.map((f) => f.madres) };
 }
 
 export async function historialLote(id, { puede = () => true } = {}) {
@@ -1346,9 +1639,10 @@ export async function historialLote(id, { puede = () => true } = {}) {
     loteId &&
     (await prisma.lote.findUnique({
       where: { id: loteId },
-      include: { categoria: { select: { nombre: true } }, potrero: { select: { id: true, nombre: true, tipo: true } } },
+      include: { categoria: { select: { nombre: true } }, potrero: { select: { id: true, nombre: true, tipo: true } }, zafra: { select: { nombre: true } } },
     }));
   if (!lote) throw notFound('Lote no encontrado');
+  const automatico = automaticoDe(lote);
   const foto = await fotoActual(prisma, lote.potreroId);
   const linea = foto.lineas.find((l) => l.loteId === lote.id);
   const movimientos = await aItems(
@@ -1359,10 +1653,11 @@ export async function historialLote(id, { puede = () => true } = {}) {
     lote: {
       id: lote.id,
       nombre: lote.nombre,
-      // El número fijo ("Lote 12"); con apodo se muestra al lado (01/12).
+      // La zafra y el número ("26-07"), fijos (02/12).
+      zafra: lote.zafra.nombre,
       numero: lote.numero,
-      // Con apodo: el nombre automático ("Lote 1-a" en una parte), para verlo al lado.
-      automatico: /^lote \d/i.test(lote.nombre) ? null : await nombreAutomaticoDe(lote),
+      // Con apodo: el nombre automático, para verlo al lado ("Vacas del bajo · 26-07").
+      automatico: lote.nombre === automatico ? null : automatico,
       activo: lote.activo,
       categoria: lote.categoria.nombre,
       potrero: lote.potrero,
@@ -1372,8 +1667,19 @@ export async function historialLote(id, { puede = () => true } = {}) {
       fechaEntrada: fechaISO(lote.fechaEntrada),
       pesoEntradaKg: lote.pesoEntradaKg == null ? null : Number(lote.pesoEntradaKg),
     },
-    actual: linea ? { cabezas: linea.cabezas, pesoPromedioKg: linea.pesoPromedioKg, fecha: fechaISO(foto.version.fecha) } : null,
+    actual: linea
+      ? {
+          cabezas: linea.cabezas,
+          pesoPromedioKg: linea.pesoPromedioKg,
+          fecha: fechaISO(foto.version.fecha),
+          // De qué partidas son y el aparte vigente (fase 2).
+          ...conAparte(partidasDeLinea((await lineaConPartidas(prisma, foto.version.id, lote.id)) ?? {}), (await apartesVigentes(prisma, [lote.id])).get(lote.id)),
+        }
+      : null,
+    // El historial de apartes (punta / medio / cola), del más nuevo al más viejo.
+    apartes: await historialApartes(prisma, lote.id),
     familia: await familiaDe(lote, puede),
+    madres: await madresDe(lote.raizId ?? lote.id),
     movimientos,
     // Lo que se le hizo (pesadas, vacunas...), del más nuevo al más viejo.
     eventos: await listarEventos(undefined, { loteId: lote.id }),

@@ -3,7 +3,7 @@ import request from 'supertest';
 import app from '../src/app.js';
 import { prisma } from '../src/db.js';
 import { useTestDatabase } from './helpers.js';
-import { dia, prepararCampo } from './pecuaria-helpers.js';
+import { dia, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -24,7 +24,7 @@ async function preparar() {
   // Una versión más nueva de A: el resumen usa la última.
   await prisma.lote.update({ where: { id: a.lote['A vacas viejo'].id }, data: { nombre: 'A vacas' } });
   const terneros = await prisma.lote.create({
-    data: { campoId: base.campo.id, potreroId: a.potrero.id, categoriaId: base.cat.Terneros, nombre: 'A terneros' },
+    data: { ...(await numeroDeLote()), campoId: base.campo.id, potreroId: a.potrero.id, categoriaId: base.cat.Terneros, nombre: 'A terneros' },
   });
   await prisma.versionStock.create({
     data: {

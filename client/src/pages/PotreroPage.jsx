@@ -11,11 +11,10 @@ import {
   anularPasto,
   anularLluvia,
   anularCargaLluvia,
-  registrarMovimiento,
 } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
-import { EnProceso, Hectareas, UsoBadge, aprox, familiasJuntas, formatFecha, formatNumero, formatUsd } from '../components/pecuaria';
+import { EnProceso, Hectareas, UsoBadge, aprox, formatFecha, formatNumero, formatUsd } from '../components/pecuaria';
 import usePuede from '../hooks/usePuede';
 import HistorialPotrero from '../components/HistorialPotrero';
 import { PastoMarca } from '../components/PastoSelector';
@@ -68,22 +67,9 @@ export default function PotreroPage() {
     }
   }
 
-  // Unir las partes de un mismo lote que quedaron juntas: cada una se suma a
-  // la que se queda (un "sumar a otro lote" en el mismo potrero).
-  async function unir({ queda, suman }) {
-    const nombres = suman.map((l) => l.lote).join(', ');
-    if (!window.confirm(`¿Unir ${nombres} en ${queda.lote}? Queda registrado como movimiento.`)) return;
-    await guardar(async () => {
-      for (const l of suman) {
-        await registrarMovimiento({ loteOrigenId: l.loteId, cabezas: l.cabezas, destinoPotreroId: potrero.id, modo: 'SUMAR', loteDestinoId: queda.loteId, fecha: hoy() });
-      }
-      return null;
-    }, `Unidas: ${nombres} ahora es parte de ${queda.lote}.`);
-  }
-
   if (!potrero) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-6">
+      <main className="w-full px-4 lg:px-6 py-6">
         <ErrorList errors={errors} />
         {!errors.length && <EsqueletoFicha testId="esqueleto-ficha" />}
       </main>
@@ -104,7 +90,8 @@ export default function PotreroPage() {
         puedo('pecuaria:CREAR') && potrero.llevaPasto && ['pasto', 'Anotar pasto'],
         // Lluvia (30/11): para toda la estancia, con este potrero primero.
         puedo('pecuaria:CREAR') && potrero.lluvia && ['lluvia', 'Anotar lluvia'],
-        puedo('pecuaria:CREAR') && ['stock', 'Editar stock'],
+        // Corregir el stock a mano: solo el superadmin, con motivo (02/12).
+        puedo('superadmin') && ['stock', 'Editar stock'],
         puedo('pecuaria:CREAR') && !esCorral && ['uso', 'Cambiar uso de suelo'],
         puedo('pecuaria:EDITAR') && esCorral && ['comedero', potrero.metrosComedero == null ? 'Cargar metros de comedero' : 'Corregir metros de comedero'],
         puedo('pecuaria:EDITAR') && !esCorral && ['hectareas', potrero.hectareasAConfirmar ? 'Cargar hectáreas' : 'Corregir hectáreas'],
@@ -113,7 +100,7 @@ export default function PotreroPage() {
   // kg/ha) no se repite arriba: lo dice la primera fila de "Movimientos"
   // (pedido del jefe, 24/11: la ficha muestra cómo fue cambiando el potrero).
   return (
-    <main className="mx-auto max-w-3xl px-4 py-4 sm:py-8">
+    <main className="w-full px-4 lg:px-6 py-4 sm:py-8">
       <div className="flex items-center justify-between gap-2">
         <Link to="/pecuaria/potreros" className="text-sm text-campo-600 hover:underline">
           ← Potreros
@@ -244,17 +231,6 @@ export default function PotreroPage() {
           <p className="mt-2 text-xs text-amber-800">Sin hectáreas confirmadas: no se calculan los valores por hectárea.</p>
         )}
         {stock && !stock.kilosCompletos && <p className="mt-2 text-xs text-amber-800">Hay categorías sin peso promedio: los kilos están incompletos.</p>}
-        {puedo('pecuaria:CREAR') &&
-          familiasJuntas(stock?.lineas).map((g) => (
-            <div key={g.queda.loteId} className="mt-2 rounded-md border border-campo-300 bg-campo-50 p-3 text-sm">
-              <p>
-                <strong>{[g.queda, ...g.suman].map((l) => l.lote).join(' y ')}</strong> son del mismo lote y están juntas acá.
-              </p>
-              <button type="button" onClick={() => unir(g)} className="mt-2 rounded-md bg-boton px-3 py-1.5 font-medium text-white hover:bg-boton-hover">
-                Unirlas en {g.queda.lote}
-              </button>
-            </div>
-          ))}
       </section>
 
       {historial && (
@@ -385,7 +361,7 @@ function EditarStock({ potrero, onGuardar, onCancelar }) {
       titulo="Editar stock"
       onCancelar={onCancelar}
       ocupado={ocupado}
-      puedeGuardar={completas && fecha}
+      puedeGuardar={completas && fecha && nota.trim()}
       onEnviar={() =>
         enviar({
           fecha,
@@ -475,8 +451,8 @@ function EditarStock({ potrero, onGuardar, onCancelar }) {
           <input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} className={`${inputClass} mt-1`} />
         </label>
         <label className="text-sm text-suelo-600">
-          Nota (opcional)
-          <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={255} className={`${inputClass} mt-1`} />
+          Motivo de la corrección
+          <input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={255} required placeholder="Ej.: conteo en la manga" className={`${inputClass} mt-1`} />
         </label>
       </div>
     </Formulario>
@@ -761,6 +737,13 @@ function LoteFila({ linea: l, esCorral }) {
         </Link>
         {/* En el celular, la categoría va debajo (si el nombre no la dice ya). */}
         {!l.lote.includes(l.categoria) && <p className="text-xs text-suelo-600 md:hidden">{l.categoria}</p>}
+        {/* Las etiquetas del grupo, al lado del número (lotes en grupos, 02/12):
+            el estado en el proceso ("Preñada"), el aparte y de qué partidas son. */}
+        {(l.estados?.length > 0 || l.partidasTexto || l.aparteTexto) && (
+          <p className="text-xs text-suelo-600" data-testid="partidas-lote">
+            {[...(l.estados ?? []).map((e) => e.nombre), l.aparteTexto, l.partidasTexto].filter(Boolean).join(' · ')}
+          </p>
+        )}
         {esCorral && (
           <p className="text-xs text-suelo-600" data-testid="entrada-corral">
             {l.fechaEntrada ? `Entró el ${formatFecha(l.fechaEntrada)}` : 'Sin fecha de entrada'}

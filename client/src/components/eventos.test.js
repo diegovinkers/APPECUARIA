@@ -41,9 +41,10 @@ describe('la hoja "Eventos"', () => {
       tipo(31, 'DOSIS', 'Dosificación', { activo: false }),
       { ...tipo(1, 'VENTA', 'Venta'), efecto: 'SALE' },
     ];
-    const { destacados, grupos } = agruparEventos(tipos);
-    expect(destacados.map((t) => t.clave)).toEqual(['PESADA', 'RECUENTO']);
+    // Fase 5 del diseño (02/12): Pesada y Recuento van en "Control", el primero.
+    const grupos = agruparEventos(tipos);
     expect(grupos.map((g) => [g.titulo, g.tipos.map((t) => t.clave)])).toEqual([
+      ['Control', ['PESADA', 'RECUENTO']],
       ['Sanidad', ['VACUNA_AFTOSA']],
       ['Reproducción (hembras)', ['ECOGRAFIA']],
       ['Manejo', ['ALIMENTACION']],

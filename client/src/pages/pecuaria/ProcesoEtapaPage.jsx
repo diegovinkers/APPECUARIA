@@ -669,7 +669,7 @@ export default function ProcesoEtapaPage() {
                 </fieldset>
               );
             })}
-          {etapa === 'INSEMINACION' && <p className="text-xs text-suelo-500">Las inseminadas pasan a un lote aparte ("· IATF" con la fecha); las demás siguen sin inseminar, para otro día.</p>}
+          {etapa === 'INSEMINACION' && <p className="text-xs text-suelo-500">Las inseminadas pasan a un lote aparte, con su número; las demás siguen sin inseminar, para otro día.</p>}
 
           {etapa === 'FIN_INSEMINACION' &&
             lotes.map((l) => {

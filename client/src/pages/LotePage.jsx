@@ -7,6 +7,8 @@ import { formatFecha, formatNumero, EnProceso } from '../components/pecuaria';
 import { EventoItem, MovimientoItem } from '../components/movimientos';
 import usePuede from '../hooks/usePuede';
 import { EsqueletoFicha } from '../components/Esqueleto';
+import { AparteLote, DeDondeSon } from '../components/PartidasLote';
+import { useAuth } from '../context/AuthContext';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -75,34 +77,50 @@ export function EntradaCorral({ lote, puedeEditar, onGuardar }) {
   );
 }
 
-// Un lote repartido en varios potreros (familia de lotes): sus partes, con
-// las cabezas de cada una y el total.
-function Familia({ familia, loteId }) {
-  const potreros = new Set(familia.partes.map((p) => p.potrero.id)).size;
+// Dónde está el lote (lotes en grupos, 02/12): un renglón por grupo (lugar,
+// categoría, estado en el proceso, cabezas, peso y días ahí) y el total. Cada
+// grupo lleva el número del lote; tocarlo abre su ficha.
+function Grupos({ familia, loteId }) {
+  const grupos = familia.partes.length;
   return (
-    <section className="mt-4 rounded-lg border border-campo-200 bg-campo-50/60 px-4 py-3" aria-label="Lote repartido">
+    <section className="mt-4 rounded-lg border border-campo-200 bg-campo-50/60 px-4 py-3" aria-label="Dónde está el lote">
       <p className="font-semibold">
-        Repartido en {potreros} potrero{potreros === 1 ? '' : 's'} · {formatNumero(familia.cabezas)} cab en total
+        Repartido en {grupos} grupo{grupos === 1 ? '' : 's'} · {formatNumero(familia.cabezas)} cab en total
       </p>
-      <ul className="mt-2 space-y-1 text-sm">
-        {familia.partes.map((p) => (
-          <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
-            {p.id === loteId ? (
-              <span className="font-medium">{p.nombre} (este)</span>
-            ) : (
-              <Link to={`/pecuaria/lotes/${p.id}`} className="text-campo-700 hover:underline">
-                {p.nombre}
-              </Link>
-            )}
-            <span className="text-suelo-600">
-              {p.potrero.nombre} · {formatNumero(p.cabezas)} cab{p.categoria ? ` · ${p.categoria}` : ''}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <table className="mt-2 w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-suelo-500">
+            <th className="py-1 pr-2 font-normal">Dónde</th>
+            <th className="py-1 pr-2 font-normal">Categoría</th>
+            <th className="py-1 pr-2 text-right font-normal">Cab.</th>
+            <th className="hidden py-1 pr-2 text-right font-normal md:table-cell">Peso</th>
+            <th className="py-1 text-right font-normal">Días</th>
+          </tr>
+        </thead>
+        <tbody>
+          {familia.partes.map((p) => (
+            <tr key={p.id} className="border-t border-campo-200/70 align-top" data-testid="grupo-lote">
+              <td className="py-1.5 pr-2">
+                {p.id === loteId ? (
+                  <span className="font-medium">{p.potrero.nombre} (este)</span>
+                ) : (
+                  <Link to={`/pecuaria/lotes/${p.id}`} className="text-campo-700 hover:underline">
+                    {p.potrero.nombre}
+                  </Link>
+                )}
+                {p.estados?.length > 0 && <p className="text-xs text-suelo-600">{p.estados.map((e) => e.nombre).join(' · ')}</p>}
+              </td>
+              <td className="py-1.5 pr-2 text-suelo-700">{p.categoria}</td>
+              <td className="py-1.5 pr-2 text-right font-semibold tabular-nums">{formatNumero(p.cabezas)}</td>
+              <td className="hidden py-1.5 pr-2 text-right tabular-nums text-suelo-700 md:table-cell">{p.pesoPromedioKg ? formatNumero(p.pesoPromedioKg) : '—'}</td>
+              <td className="py-1.5 text-right tabular-nums text-suelo-700">{p.dias ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {familia.otrasEstancias > 0 && (
         <p className="mt-2 text-xs text-suelo-600">
-          Y {familia.otrasEstancias} parte{familia.otrasEstancias === 1 ? '' : 's'} en otra{familia.otrasEstancias === 1 ? '' : 's'} estancia
+          Y {familia.otrasEstancias} grupo{familia.otrasEstancias === 1 ? '' : 's'} en otra{familia.otrasEstancias === 1 ? '' : 's'} estancia
           {familia.otrasEstancias === 1 ? '' : 's'}.
         </p>
       )}
@@ -110,9 +128,30 @@ function Familia({ familia, loteId }) {
   );
 }
 
+// Un lote de terneros: de qué lotes de madres viene. Uno = exacto; varios =
+// "origen mixto" (no se sabe de cuál es cada ternero).
+function Madres({ madres }) {
+  return (
+    <section className="mt-4 rounded-lg border border-suelo-200 px-4 py-3 text-sm" aria-label="Las madres" data-testid="madres-lote">
+      <p className="font-semibold">De qué madres vienen</p>
+      <p className="mt-1 text-suelo-700">
+        {madres.mixto ? 'Origen mixto: nacieron donde estaban los lotes ' : 'Hijos del lote '}
+        {madres.lotes.map((l, i) => (
+          <span key={l.id}>
+            {i > 0 && (i === madres.lotes.length - 1 ? ' y ' : ', ')}
+            <Link to={`/pecuaria/lotes/${l.id}`} className="text-campo-700 hover:underline">
+              {l.nombre}
+            </Link>
+          </span>
+        ))}
+      </p>
+    </section>
+  );
+}
+
 // Historial de un lote: dónde está, qué tiene y por dónde pasó.
 // El nombre del lote: un apodo, o vacío para volver al automático.
-function CambiarNombre({ nombre, numero, onGuardar, onCancelar }) {
+function CambiarNombre({ nombre, automatico, onGuardar, onCancelar }) {
   const [valor, setValor] = useState(nombre);
   return (
     <form
@@ -126,7 +165,7 @@ function CambiarNombre({ nombre, numero, onGuardar, onCancelar }) {
         Nombre del lote
         <input value={valor} onChange={(e) => setValor(e.target.value)} maxLength={80} aria-label="Nombre del lote" className={`${inputClass} mt-1`} />
       </label>
-      <p className="text-xs text-suelo-500">Vacío: vuelve al nombre automático{numero != null ? ` (Lote ${numero}…)` : ''}. No hace falta poner el potrero ni la categoría: se ven al lado.</p>
+      <p className="text-xs text-suelo-500">Vacío: vuelve al nombre automático{automatico ? ` (${automatico})` : ''}. No hace falta poner el potrero ni la categoría: se ven al lado.</p>
       <div className="flex gap-2">
         <button type="submit" className="rounded-md bg-boton px-3 py-1.5 text-sm font-medium text-white hover:bg-boton-hover">
           Guardar
@@ -142,6 +181,7 @@ function CambiarNombre({ nombre, numero, onGuardar, onCancelar }) {
 export default function LotePage() {
   const { id } = useParams();
   const puedo = usePuede();
+  const { user } = useAuth();
   const location = useLocation();
   const [datos, setDatos] = useState(null);
   const [errors, setErrors] = useState([]);
@@ -162,7 +202,7 @@ export default function LotePage() {
     cargar();
   }, [cargar]);
 
-  // Vacío: vuelve al nombre automático ("Lote 12", o su letra si es una parte).
+  // Vacío: vuelve al nombre automático ("26-07").
   async function guardarNombre(nombre) {
     try {
       await editarLote(id, { nombre: nombre.trim() });
@@ -193,17 +233,22 @@ export default function LotePage() {
 
   if (!datos) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-6">
+      <main className="w-full px-4 lg:px-6 py-6">
         <ErrorList errors={errors} />
         {!errors.length && <EsqueletoFicha testId="esqueleto-ficha" />}
       </main>
     );
   }
-  const { lote, actual, familia, movimientos, eventos = [], procesos = [] } = datos;
+  const { lote, actual, familia, madres = null, movimientos, eventos = [], procesos = [], apartes = [] } = datos;
+  const listo = async (texto) => {
+    setErrors([]);
+    setAviso(texto);
+    await cargar();
+  };
   // La entrada al corral se ve en un corral, o si ya tiene datos (un lote que salió del feedlot).
   const conEntrada = lote.potrero.tipo === 'CORRAL' || lote.fechaEntrada || lote.pesoEntradaKg != null;
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
+    <main className="w-full px-4 lg:px-6 py-6 sm:py-10">
       <div className="flex items-center justify-between gap-2">
         <Link to="/pecuaria/historial" className="text-sm text-campo-600 hover:underline">
           ← Historial
@@ -232,8 +277,8 @@ export default function LotePage() {
       </div>
       <h1 className="mt-2 text-3xl font-bold">
         {lote.nombre}
-        {/* Con apodo, el número se ve al lado. */}
-        {lote.numero != null && !/^Lote \d/.test(lote.nombre) && <span className="ml-2 align-middle text-base font-normal text-suelo-500">· {lote.automatico ?? `Lote ${lote.numero}`}</span>}
+        {/* Con apodo, el nombre automático ("26-07") se ve al lado. */}
+        {lote.automatico && <span className="ml-2 align-middle text-base font-normal text-suelo-500">· {lote.automatico}</span>}
         {!lote.activo && <span className="ml-2 align-middle text-sm font-medium text-suelo-600">cerrado</span>}
       </h1>
       <p className="text-suelo-600">
@@ -243,7 +288,7 @@ export default function LotePage() {
         </Link>
       </p>
       <EnProceso procesos={procesos} />
-      {cambiandoNombre && <CambiarNombre nombre={lote.nombre} numero={lote.numero} onGuardar={guardarNombre} onCancelar={() => setCambiandoNombre(false)} />}
+      {cambiandoNombre && <CambiarNombre nombre={lote.nombre} automatico={lote.automatico ?? (lote.zafra && lote.numero != null ? `${lote.zafra}-${String(lote.numero).padStart(2, '0')}` : null)} onGuardar={guardarNombre} onCancelar={() => setCambiandoNombre(false)} />}
 
       {actual ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-suelo-200 bg-superficie px-4 py-3">
@@ -252,6 +297,11 @@ export default function LotePage() {
             {actual.pesoPromedioKg ? ` · ${formatNumero(actual.pesoPromedioKg)} kg promedio` : ''}
             <span className="ml-2 text-xs text-suelo-500">al {formatFecha(actual.fecha)}</span>
           </p>
+          {(actual.partidasTexto || actual.aparteTexto) && (
+            <p className="w-full text-sm text-suelo-600" data-testid="partidas-lote">
+              {[actual.aparteTexto, actual.partidasTexto].filter(Boolean).join(' · ')}
+            </p>
+          )}
         </div>
       ) : (
         <p className="mt-4 text-suelo-600">Hoy no tiene animales.</p>
@@ -261,9 +311,12 @@ export default function LotePage() {
         <ErrorList errors={errors} />
         <Notice tone="ok">{aviso}</Notice>
       </div>
+      <DeDondeSon loteId={lote.id} partidas={actual?.partidas} puedeEditar={puedo('pecuaria:EDITAR')} esSuperadmin={Boolean(user?.esSuperadmin)} onListo={listo} />
+      <AparteLote loteId={lote.id} aparteTexto={actual?.aparteTexto} apartes={apartes} activo={lote.activo} puedeAnotar={puedo('pecuaria:CREAR')} puedeAnular={puedo('pecuaria:ANULAR')} onListo={listo} />
       {conEntrada && <EntradaCorral key={`${lote.fechaEntrada}-${lote.pesoEntradaKg}`} lote={lote} puedeEditar={puedo('pecuaria:CREAR')} onGuardar={guardarEntrada} />}
 
-      {familia && <Familia familia={familia} loteId={lote.id} />}
+      {familia && <Grupos familia={familia} loteId={lote.id} />}
+      {madres?.lotes?.length > 0 && <Madres madres={madres} />}
 
       <h2 className="mb-2 mt-8 text-lg font-semibold">Movimientos</h2>
       {movimientos.length === 0 ? (

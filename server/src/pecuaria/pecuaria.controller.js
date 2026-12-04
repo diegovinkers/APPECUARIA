@@ -15,12 +15,17 @@ import { filtrosMovimientosSchema, filtrosOperacionesSchema, filtrosProcesosSche
 import * as feedlot from './feedlot.service.js';
 import * as eventos from './eventos.service.js';
 import * as procesos from './procesos.service.js';
+import * as correcciones from './correcciones.service.js';
 import * as procesosConfig from './procesos.configuracion.js';
 import * as toros from './toros.service.js';
 import * as pasto from './pasto.service.js';
 import * as lluvia from './lluvia.service.js';
 import { libroFichaPotrero, nombreArchivo } from './excel.js';
 import { hoyISO } from './importaciones.service.js';
+import { completarPartida } from './partidas.completar.js';
+import { OPCIONES_GRUPO } from './mezcla.js';
+import { LINEAS_DICOSE } from './dicose.js';
+import { anotarAparte, anularAparte } from './apartes.js';
 
 // Las claves que vinieron en el body: son las que se comparan para auditar.
 const clavesEnviadas = (body) => Object.keys(body).filter((k) => body[k] !== undefined);
@@ -250,9 +255,18 @@ async function procesosDe(loteIds) {
   return [...new Map([...porLote.values()].flat().map((p) => [p.id, p])).values()];
 }
 
+// Cada grupo de la foto lleva su estado en los procesos abiertos (lotes en
+// grupos, fase 2): "Preñada", "Parida con ternero al pie"...
 export async function getPotrero(req, res) {
   const detalle = await stock.detallePotrero(req.params.id);
-  res.json({ ...detalle, procesos: await procesosDe((detalle.stock?.lineas ?? []).map((l) => l.loteId)) });
+  const lineas = detalle.stock?.lineas ?? [];
+  const [porLote, nombres] = await Promise.all([procesos.procesosDeLotes(lineas.map((l) => l.loteId)), procesosConfig.estadosProceso()]);
+  for (const l of lineas) {
+    l.estados = (porLote.get(l.loteId) ?? [])
+      .filter((p) => p.rol !== 'LIBRES')
+      .map((p) => ({ rol: p.rol, nombre: nombres[p.rol] ?? p.rol, proceso: { id: p.id, nombre: p.nombre } }));
+  }
+  res.json({ ...detalle, procesos: [...new Map([...porLote.values()].flat().map((p) => [p.id, p])).values()] });
 }
 
 export async function getHistorial(req, res) {
@@ -317,16 +331,17 @@ export async function getOperacion(req, res) {
 }
 
 export async function postRevertirOperacion(req, res) {
-  const { auditoria, ...resultado } = await operaciones.revertirOperacion(req.params.id, req.user.id);
-  await registrar(req, { accion: ACCION.OPERACION_REVERTIDA, entidad: 'evento_movimiento', entidadId: auditoria.operacionId, detalle: auditoria });
+  const { motivo } = req.body;
+  const { auditoria, ...resultado } = await operaciones.revertirOperacion(req.params.id, req.user.id, { motivo });
+  await registrar(req, { accion: ACCION.OPERACION_REVERTIDA, entidad: 'evento_movimiento', entidadId: auditoria.operacionId, detalle: { ...auditoria, motivo } });
   res.status(201).json(resultado);
 }
 
 export async function postAnularUltimoPaso(req, res) {
   // paso: el que la pantalla cree que es el último (un doble toque no anula dos).
-  const paso = Number.isInteger(req.body?.paso) ? req.body.paso : null;
-  const { auditoria, ...resultado } = await operaciones.anularUltimoPaso(req.params.id, req.user.id, { paso });
-  await registrar(req, { accion: ACCION.OPERACION_PASO_ANULADO, entidad: 'evento_movimiento', entidadId: auditoria.operacionId, detalle: auditoria });
+  const { paso = null, motivo } = req.body;
+  const { auditoria, ...resultado } = await operaciones.anularUltimoPaso(req.params.id, req.user.id, { paso, motivo });
+  await registrar(req, { accion: ACCION.OPERACION_PASO_ANULADO, entidad: 'evento_movimiento', entidadId: auditoria.operacionId, detalle: { ...auditoria, motivo } });
   res.status(201).json(resultado);
 }
 
@@ -363,6 +378,31 @@ export async function patchLote(req, res) {
   const detalle = cambios(antes, despues, clavesEnviadas(req.body));
   if (detalle) await registrar(req, { accion: ACCION.LOTE_EDITADO, entidad: 'lote', entidadId: lote.id, detalle });
   res.json({ id: lote.id, potreroId: lote.potreroId, categoriaId: lote.categoriaId, activo: lote.activo, ...despues });
+}
+
+// El aparte suelto de un lote (fase 2).
+export async function postAparte(req, res) {
+  const { aparte, auditoria } = await anotarAparte(req.params.id, req.body, req.user.id);
+  await registrar(req, { accion: ACCION.APARTE_ANOTADO, entidad: 'aparte', entidadId: aparte.id, detalle: auditoria });
+  res.status(201).json(aparte);
+}
+
+export async function postAnularAparte(req, res) {
+  const { auditoria } = await anularAparte(req.params.id, req.user.id);
+  await registrar(req, { accion: ACCION.APARTE_ANULADO, entidad: 'aparte', entidadId: Number(req.params.id), detalle: auditoria });
+  res.json({ ok: true });
+}
+
+// Para los selectores de Configuración → Categorías (fase 2).
+export function getOpcionesCategoria(req, res) {
+  res.json({ grupos: OPCIONES_GRUPO.map(([clave, nombre]) => ({ clave, nombre })), lineasDicose: LINEAS_DICOSE.map(([clave, nombre]) => ({ clave, nombre })) });
+}
+
+// Completar el origen, la zafra o el nacimiento de una partida (fase 2).
+export async function patchPartida(req, res) {
+  const { partida, auditoria } = await completarPartida(req.params.id, req.params.partidaId, req.body, req.user);
+  await registrar(req, { accion: ACCION.PARTIDA_COMPLETADA, entidad: 'partida', entidadId: partida.id, detalle: auditoria });
+  res.json(partida);
 }
 
 export async function postVistaPreviaMovimiento(req, res) {
@@ -418,8 +458,9 @@ export async function postMultiple(req, res) {
 }
 
 export async function postRevertirEvento(req, res) {
-  const { auditoria, ...resultado } = await movimientos.revertirEvento(req.params.id, req.user.id);
-  await registrar(req, { accion: ACCION.EVENTO_REVERTIDO, entidad: 'evento_movimiento', entidadId: auditoria.revierteA, detalle: auditoria });
+  const { motivo } = req.body;
+  const { auditoria, ...resultado } = await movimientos.revertirEvento(req.params.id, req.user.id, { motivo });
+  await registrar(req, { accion: ACCION.EVENTO_REVERTIDO, entidad: 'evento_movimiento', entidadId: auditoria.revierteA, detalle: { ...auditoria, motivo } });
   res.status(201).json(resultado);
 }
 
@@ -453,8 +494,9 @@ export async function postEntradaSalida(req, res) {
 }
 
 export async function postRevertirMovimiento(req, res) {
-  const { auditoria, ...resultado } = await movimientos.revertir(req.params.id, req.user.id);
-  await registrar(req, { accion: ACCION.MOVIMIENTO_REVERTIDO, entidad: 'movimiento', entidadId: auditoria.revierteA, detalle: auditoria });
+  const { motivo } = req.body;
+  const { auditoria, ...resultado } = await movimientos.revertir(req.params.id, req.user.id, { motivo });
+  await registrar(req, { accion: ACCION.MOVIMIENTO_REVERTIDO, entidad: 'movimiento', entidadId: auditoria.revierteA, detalle: { ...auditoria, motivo } });
   res.status(201).json(resultado);
 }
 
@@ -489,14 +531,40 @@ export async function postEvento(req, res) {
 }
 
 export async function postAnularEvento(req, res) {
-  const { auditoria, ...resultado } = await eventos.anular(req.params.id, req.user.id);
-  await registrar(req, { accion: ACCION.EVENTO_ANULADO, entidad: 'evento_registro', entidadId: auditoria.grupoId, detalle: auditoria });
+  const { motivo } = req.body;
+  const { auditoria, ...resultado } = await eventos.anular(req.params.id, req.user.id, { motivo });
+  await registrar(req, { accion: ACCION.EVENTO_ANULADO, entidad: 'evento_registro', entidadId: auditoria.grupoId, detalle: { ...auditoria, motivo } });
   res.json(resultado);
 }
 
+// --- El detalle de Historial y corregir sin revertir (fase 4 del diseño, 02/12/2026) ---
+
+export async function getHistorialOperacion(req, res) {
+  const id = parseId(req.params.id);
+  if (!id) throw notFound('Operación no encontrada');
+  res.json(await movimientos.detalleHistorial({ operacionId: id }));
+}
+
+export async function getHistorialCarga(req, res) {
+  res.json(await movimientos.detalleHistorial({ grupoId: req.params.grupoId }));
+}
+
+export async function postCorregirRegistro(req, res) {
+  const { auditoria, ...resultado } = await correcciones.corregirRegistro(req.params.id, req.body, req.user.id);
+  await registrar(req, { accion: ACCION.REGISTRO_CORREGIDO, entidad: 'evento_registro', entidadId: auditoria.registroId, detalle: auditoria });
+  res.status(201).json(resultado);
+}
+
+export async function postCorregirPesoMovimiento(req, res) {
+  const { auditoria, ...resultado } = await correcciones.corregirPesoMovimiento(req.params.id, req.body, req.user.id);
+  await registrar(req, { accion: ACCION.REGISTRO_CORREGIDO, entidad: 'evento_registro', entidadId: auditoria.registroId, detalle: auditoria });
+  res.status(201).json(resultado);
+}
+
 export async function postAnularGrupoEventos(req, res) {
-  const { auditoria, ...resultado } = await eventos.anularGrupo(req.params.grupoId, req.user.id);
-  await registrar(req, { accion: ACCION.EVENTO_ANULADO, entidad: 'evento_registro', entidadId: auditoria.grupoId, detalle: auditoria });
+  const { motivo } = req.body;
+  const { auditoria, ...resultado } = await eventos.anularGrupo(req.params.grupoId, req.user.id, { motivo });
+  await registrar(req, { accion: ACCION.EVENTO_ANULADO, entidad: 'evento_registro', entidadId: auditoria.grupoId, detalle: { ...auditoria, motivo } });
   res.json(resultado);
 }
 

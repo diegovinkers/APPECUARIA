@@ -13,10 +13,11 @@ import { EN_LA_MANGA, estanciasDe, tituloDe } from './operaciones.js';
 import { aplicarEntradaSalida } from './entradas-salidas.service.js';
 import { anularVarios, guardarEvento, incluirAnular, planificar as planificarEvento } from './eventos.service.js';
 import { tipoPorClave } from './tipos.repository.js';
+import { errorPosterior, operacionDeVersion } from './revertir.js';
 
 export async function abrirOperacion(
   tx,
-  { tipo, campoId, fecha, usuarioId, porManga = false, estado = 'CERRADA', titulo = null, nota = null, campoDestinoId = null, camposDestino = null },
+  { tipo, campoId, fecha, usuarioId, porManga = false, estado = 'CERRADA', titulo = null, nota = null, motivo = null, campoDestinoId = null, camposDestino = null },
 ) {
   return tx.eventoMovimiento.create({
     data: {
@@ -28,6 +29,7 @@ export async function abrirOperacion(
       estado,
       titulo,
       nota,
+      motivo,
       campoDestinoId,
       camposDestino: camposDestino ?? (campoDestinoId != null ? [campoDestinoId] : []),
       ...(estado === 'CERRADA' && { cerradaEn: new Date(), cerradaPorId: usuarioId }),
@@ -216,18 +218,13 @@ export async function volverA(tx, operacionId, loteId) {
   return null;
 }
 
-// "Volver a su potrero": se suma al lote de la misma familia que quedó ahí; si
-// no hay, va el lote entero o una parte que sigue siendo el mismo lote.
+// "Volver a su potrero": el lote entero o un grupo del mismo lote. Si ahí
+// quedó el grupo igual (misma categoría y estado), se junta con él solo
+// (plan 2026-12-02-lotes-grupos: reglasDeGrupos en movimientos.service.js).
 async function cuerpoVolver(tx, operacionId, lote, body) {
   const destino = await volverA(tx, operacionId, body.loteId);
   if (!destino) throw badRequest('Este lote no tiene a dónde volver: sacalo a un potrero, o usá "No está" o "Murió"');
-  const raiz = lote.raizId ?? body.loteId;
-  const familia = await tx.lote.findFirst({
-    where: { potreroId: destino.potreroId, activo: true, OR: [{ id: raiz }, { raizId: raiz }] },
-    select: { id: true },
-  });
   const base = { loteOrigenId: body.loteId, cabezas: body.cabezas, destinoPotreroId: destino.potreroId, fecha: body.fecha };
-  if (familia) return { ...base, modo: 'SUMAR', loteDestinoId: familia.id };
   return body.cabezas >= lote.cabezas ? { ...base, modo: 'ENTERO' } : { ...base, modo: 'NUEVO', mismoLote: true };
 }
 
@@ -337,21 +334,25 @@ export async function controlarDeshacer(tx, pasos, { ignorarRegistros = [] } = {
     if (esManga(r.potrero)) lotesManga.add(r.loteId);
     else if (r.versionId) marcar(r.potrero, r.versionId);
   }
+  // Regla b (fase 4 del diseño): si no se puede, el error dice qué operación
+  // vino después (la que hay que revertir primero).
+  const posterior = async (versionId, nombre) => errorPosterior(tx, await operacionDeVersion(tx, versionId), nombre);
   for (const [potreroId, { versionId, nombre }] of ultimaPorPotrero) {
     const ultima = await tx.versionStock.findFirst({ where: { potreroId }, orderBy: [{ fecha: 'desc' }, { id: 'desc' }], select: { id: true } });
-    if (ultima?.id !== versionId) throw conflict(`Después de esta operación hubo otros cambios en ${nombre}: no se puede deshacer. Corregilo con un movimiento nuevo.`);
+    if (ultima?.id !== versionId) throw await posterior(ultima?.id, nombre);
     // Una operación por la Manga dura días: entre sus pasos pudo entrar otra
     // cosa al potrero. Cada paso vuelve a la foto de antes de él, así que
     // deshacer el primero pisaría eso (revisión de la fase 6): no se deja.
     const suyas = [...propias.get(potreroId)];
     const ajena = await tx.versionStock.findFirst({ where: { potreroId, id: { gt: Math.min(...suyas), notIn: suyas } }, select: { id: true } });
-    if (ajena) throw conflict(`Después de esta operación hubo otros cambios en ${nombre}: no se puede deshacer. Corregilo con un movimiento nuevo.`);
+    if (ajena) throw await posterior(ajena.id, nombre);
   }
   lotesManga.delete(null);
   if (!lotesManga.size) return;
   const desde = new Date(Math.min(...[...movs, ...regs].map((x) => x.creadoEn.getTime())));
   const lotes = [...lotesManga];
   const otroMov = await tx.movimiento.findFirst({
+    orderBy: { id: 'desc' },
     where: {
       id: { notIn: movs.map((m) => m.id) },
       modo: { not: 'REVERSION' },
@@ -359,21 +360,23 @@ export async function controlarDeshacer(tx, pasos, { ignorarRegistros = [] } = {
       creadoEn: { gt: desde },
       OR: [{ loteOrigenId: { in: lotes } }, { loteDestinoId: { in: lotes } }],
     },
-    select: { loteOrigen: { select: { nombre: true } } },
+    select: { eventoId: true, loteOrigen: { select: { nombre: true } } },
   });
   const otroReg = otroMov
     ? null
     : await tx.eventoRegistro.findFirst({
         where: { id: { notIn: [...regs.map((r) => r.id), ...ignorarRegistros] }, anulado: false, creadoEn: { gt: desde }, loteId: { in: lotes } },
-        select: { lote: { select: { nombre: true } } },
+        orderBy: { id: 'desc' },
+        select: { eventoId: true, lote: { select: { nombre: true } } },
       });
   const lote = otroMov?.loteOrigen?.nombre ?? otroReg?.lote?.nombre;
-  if (otroMov || otroReg) throw conflict(`Después de esta operación hubo otros cambios en el lote ${lote ?? ''}: no se puede deshacer. Corregilo con un movimiento nuevo.`);
+  if (otroMov || otroReg) throw await errorPosterior(tx, (otroMov ?? otroReg).eventoId, `el lote ${lote ?? ''}`);
 }
 
 // Deshace los pasos del último al primero: los movimientos (en una
 // reversión) y los eventos (anulados). Devuelve los movimientos de la reversión.
-export async function deshacerPasos(tx, pasos, usuarioId, reversionId) {
+//   motivo: por qué (queda en los eventos anulados; el de la reversión, en la operación).
+export async function deshacerPasos(tx, pasos, usuarioId, reversionId, { motivo = null } = {}) {
   const hechos = [];
   let n = 1;
   for (const p of [...pasos].reverse()) {
@@ -381,7 +384,7 @@ export async function deshacerPasos(tx, pasos, usuarioId, reversionId) {
       for (const m of [...p.movs].reverse()) hechos.push(await deshacer(tx, m, usuarioId, reversionId, n));
       n++;
     }
-    if (p.regs.length) await anularVarios(tx, p.regs, usuarioId);
+    if (p.regs.length) await anularVarios(tx, p.regs, usuarioId, { motivo });
   }
   return hechos;
 }
@@ -415,21 +418,22 @@ async function operacionParaDeshacer(tx, id) {
 }
 
 // Revierte la operación entera dentro de una transacción ya abierta.
-export async function revertirOperacionEn(tx, id, usuarioId) {
+//   motivo: por qué (obligatorio desde la pantalla; queda en la reversión).
+export async function revertirOperacionEn(tx, id, usuarioId, { motivo = null } = {}) {
   const op = await operacionParaDeshacer(tx, id);
   const pasos = await pasosVigentes(tx, op.id);
   if (!pasos.length) throw conflict('Esta operación ya no tiene pasos para deshacer');
   exigirSinProceso(op, pasos, true);
   await controlarDeshacer(tx, pasos);
-  const reversion = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Reversión', campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino });
+  const reversion = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Reversión', motivo, campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino });
   await tx.eventoMovimiento.update({ where: { id: reversion.id }, data: { revierteAId: op.id } });
-  const movimientos = await deshacerPasos(tx, pasos, usuarioId, reversion.id);
+  const movimientos = await deshacerPasos(tx, pasos, usuarioId, reversion.id, { motivo });
   const estado = await actualizarEstado(tx, op.id, usuarioId);
   return { op, reversion, movimientos, pasos: pasos.length, estado: estado.despues };
 }
 
-export async function revertirOperacion(id, usuarioId) {
-  const r = await prisma.$transaction((tx) => revertirOperacionEn(tx, parseId(id), usuarioId), { timeout: 60_000, maxWait: 10_000 });
+export async function revertirOperacion(id, usuarioId, { motivo = null } = {}) {
+  const r = await prisma.$transaction((tx) => revertirOperacionEn(tx, parseId(id), usuarioId, { motivo }), { timeout: 60_000, maxWait: 10_000 });
   return {
     operacion: datosOperacion({ ...r.op, estado: r.estado }),
     reversion: { id: r.reversion.id },
@@ -442,7 +446,7 @@ export async function revertirOperacion(id, usuarioId) {
 // Manga (la cerró ese paso): si la Manga vuelve a tener animales, se reabre.
 //   paso: si viene, tiene que ser el último que queda; si no, alguien (o un
 //   doble toque) ya lo anuló y no se anula el anterior por error.
-export async function anularUltimoPaso(id, usuarioId, { paso = null } = {}) {
+export async function anularUltimoPaso(id, usuarioId, { paso = null, motivo = null } = {}) {
   const r = await prisma.$transaction(
     async (tx) => {
       const op = await operacionParaDeshacer(tx, parseId(id));
@@ -456,10 +460,10 @@ export async function anularUltimoPaso(id, usuarioId, { paso = null } = {}) {
       let reversionId = null;
       if (ultimo.movs.length) {
         const nota = `Anulación del paso ${ultimo.paso} de la operación #${op.id}`;
-        const rev = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Anulación de un paso', nota, campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino });
+        const rev = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Anulación de un paso', nota, motivo, campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino });
         reversionId = rev.id;
       }
-      const movimientos = await deshacerPasos(tx, [ultimo], usuarioId, reversionId);
+      const movimientos = await deshacerPasos(tx, [ultimo], usuarioId, reversionId, { motivo });
       const estado = await actualizarEstado(tx, op.id, usuarioId);
       return { op, paso: ultimo.paso, movimientos, estado };
     },

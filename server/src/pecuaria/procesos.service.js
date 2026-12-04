@@ -34,11 +34,11 @@ import {
   planDecision,
   sugerirCategoria,
   sumarDias,
-  textoMeses,
   vacasYTernerosPorPotrero,
 } from './procesos.calculos.js';
 import { sugerencias } from './procesos.sugerencias.js';
-import { avisosDeMezcla } from './mezcla.js';
+import { avisosDeMezcla, grupoDeManejo } from './mezcla.js';
+import { lineaDicosePorNombre } from './dicose.js';
 import { aplicar, revertirEventoEn } from './movimientos.service.js';
 import { esManga, mangaDe } from './manga.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, controlarDeshacer, deshacerPasos, pasosVigentes, siguientePaso } from './operaciones.service.js';
@@ -49,7 +49,7 @@ import { textoDatos } from './eventos.datos.js';
 import { estadosProceso, plazosProceso } from './procesos.configuracion.js';
 import { listaToros, textoToros } from './procesos.datos.js';
 import { MODALIDAD, lineaDiagnostico, lineaParicion, lineaRevision, lineaSimple, textoAncla } from './procesos.datos.js';
-import { elServicio, embrionesDeLaCarga, esEmbriones, etapaParicion, normalizarModalidad, porTandas, sufijoTanda, tipoDelServicio } from './procesos.modalidad.js';
+import { elServicio, embrionesDeLaCarga, esEmbriones, etapaParicion, normalizarModalidad, porTandas, tipoDelServicio } from './procesos.modalidad.js';
 
 const TX = { timeout: 60_000, maxWait: 10_000 };
 const plural = (n, uno, varios) => `${n.toLocaleString('es-UY')} ${n === 1 ? uno : varios}`;
@@ -404,10 +404,11 @@ const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 // Al empezar (ajustes del 20/11): el reparto en potreros y, en una IATF, las
 // inseminadas aparte de las que no.
-//   Cada fila del reparto es una parte del mismo lote en ese potrero (si se
-//   van todas, la última se lleva el lote entero).
+//   Cada fila del reparto es una parte (un lote nuevo, con su número, que
+//   sale del mismo) en ese potrero (si se van todas, la última se lleva el
+//   lote entero).
 //   IATF con menos inseminadas que el lote: lo inseminado que no se repartió
-//   va a "<lote> · IATF dd/mm" (al potrero elegido o en el mismo); el lote
+//   va a un lote nuevo (al potrero elegido o en el mismo); el lote
 //   queda "sin inseminar" para otro día. Con todas inseminadas, el lote
 //   entero puede ir al potrero elegido.
 //   Reglas del campo (R1/R2): las inseminadas y las sin inseminar no quedan
@@ -435,7 +436,7 @@ async function acomodarAlEmpezar(ctx, { lote, cabezas, reparto, destino, sinInse
     if (sinRepartir > 0) {
       const p = await aplicar(
         tx,
-        { loteOrigenId: lote.id, cabezas: sinRepartir, destinoPotreroId: destino?.id ?? lote.potreroId, modo: 'NUEVO', parteFamilia: { sufijo: `${sufijoTanda(modalidad)} ${ddmm(dia)}` }, fecha: dia, nota },
+        { loteOrigenId: lote.id, cabezas: sinRepartir, destinoPotreroId: destino?.id ?? lote.potreroId, modo: 'NUEVO', parteFamilia: {}, fecha: dia, nota },
         usuarioId,
         await extraDe(ctx, registro),
       );
@@ -531,14 +532,6 @@ function nombreGrupo(clave) {
   if (clave === 'sin') return 'preñadas';
   if (clave === 'sinDiagnostico') return 'sin diagnosticar';
   return MES.test(clave) ? `preñadas ${nombreMes(clave)}` : clave;
-}
-
-// El sufijo del lote que forma un bloque: "preñadas oct", "preñadas nov–dic", "vacías" o "engorde".
-function sufijoDe(bloque) {
-  if (bloque.clase === 'VACIAS') return bloque.destino === 'INVERNADA' ? 'engorde' : 'vacías';
-  const meses = [...new Set(bloque.grupos.filter((c) => MES.test(c)))].sort();
-  if (!meses.length) return 'preñadas';
-  return `preñadas ${textoMeses(meses)}`;
 }
 
 // El texto de un movimiento de un proceso (la vista previa y la ficha).
@@ -767,7 +760,7 @@ async function ejecutarDecision(ctx, lote, grupos, registro, { separar = false, 
       }
       const cuerpo =
         paso.tipo === 'PARTE'
-          ? { ...base, destinoPotreroId: paso.potreroId, modo: 'NUEVO', parteFamilia: { categoriaId: paso.categoriaId, sufijo: sufijoDe(plan.bloques.find((b) => b.grupos === paso.grupos)) } }
+          ? { ...base, destinoPotreroId: paso.potreroId, modo: 'NUEVO', parteFamilia: { categoriaId: paso.categoriaId } }
           : paso.tipo === 'CATEGORIA'
             ? { ...base, destinoPotreroId: lote.potreroId, modo: 'CATEGORIA', categoriaId: paso.categoriaId }
             : { ...base, destinoPotreroId: paso.potreroId, modo: 'ENTERO', categoriaId: paso.categoriaId };
@@ -1205,7 +1198,7 @@ async function cargaDecision(ctx, body) {
 // --- IATF por días (ajustes del 20/11) ---
 
 // Otro día de inseminación: de cada lote "sin inseminar", las inseminadas
-// van a "<lote> · IATF dd/mm" (al potrero elegido o en el mismo); si se
+// van a un lote nuevo (al potrero elegido o en el mismo); si se
 // inseminan todas, el lote mismo pasa a servido (y se mueve si se eligió).
 async function cargaInseminacion(ctx, body) {
   if (!body.lineas?.length) throw badRequest('Escribí cuántas se inseminaron de cada lote');
@@ -1221,7 +1214,7 @@ async function cargaInseminacion(ctx, body) {
     const registro = await crearAncla(ctx, tipo, lote, n, {});
     const base = { loteOrigenId: lote.id, cabezas: n, destinoPotreroId: potreroId, fecha: ctx.dia, nota: ctx.nota };
     if (n < lote.cabezas) {
-      const p = await aplicar(ctx.tx, { ...base, modo: 'NUEVO', parteFamilia: { sufijo: `IATF ${ddmm(ctx.dia)}` } }, ctx.usuarioId, await extraDe(ctx, registro));
+      const p = await aplicar(ctx.tx, { ...base, modo: 'NUEVO', parteFamilia: {} }, ctx.usuarioId, await extraDe(ctx, registro));
       ctx.pasos.push({ texto: textoDelPlan(p) });
       await guardarRol(ctx, p.loteDestino.id, { rol: 'VIENTRES' }, registro);
       if (sinInseminarA && sinInseminarA.id !== lote.potreroId) {
@@ -1288,16 +1281,14 @@ async function categoriaSinSexo(tx, nombre = CATEGORIA_SIN_SEXO, despuesDe = 'Te
   if (ya) return ya;
   const vecina = await tx.categoria.findFirst({ where: { nombre: despuesDe }, select: { orden: true } });
   const ultima = await tx.categoria.aggregate({ _max: { orden: true } });
-  return tx.categoria.create({ data: { nombre, sexo: null, orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 } });
+  return tx.categoria.create({
+    data: { nombre, sexo: null, grupoManejo: grupoDeManejo(nombre), lineaDicose: lineaDicosePorNombre(nombre), orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 },
+  });
 }
 const categoriaWagyu = async (tx) => {
   await categoriaSinSexo(tx);
   return categoriaSinSexo(tx, CATEGORIA_WAGYU, CATEGORIA_SIN_SEXO);
 };
-
-// "Terneros set-2027": el lote de las crías de un mes.
-// El mes de los terneros, como agregado del nombre: "Lote 15 · sep-2027" (01/12: sin la categoría).
-const mesCrias = (mes) => `${nombreMes(mes)}-${mes.slice(0, 4)}`;
 
 // Avisa si la parición es antes de inicio + 260 días.
 async function avisoTemprano(ctx) {
@@ -1313,7 +1304,7 @@ async function avisoTemprano(ctx) {
 // La parición de cada lote de preñadas (una carga; puede haber muchas, una
 // por recorrida o tanda). Por cada lote:
 //   1. las madres muertas al parto salen como muerte (causa Parto);
-//   2. las que parieron se suman a "<raíz> · paridas <mes>" (de la familia),
+//   2. las que parieron se suman al lote de paridas de ese mes (de la familia),
 //      que se crea si no existe; si parieron todas y no hay paridas de ese
 //      mes, el lote mismo pasa a paridas. La categoría de la madre no cambia
 //      (fase 7: el estado va en el rol), salvo que se elija otra;
@@ -1331,7 +1322,6 @@ async function cargaParicion(ctx, body) {
   const tipos = { PARICION: await tipoPorClave(tx, 'PARICION'), NACIMIENTO: await tipoPorClave(tx, 'NACIMIENTO'), MUERTE: await tipoPorClave(tx, 'MUERTE') };
   const causa = await tx.causaMovimiento.findUnique({ where: { codigo: 'PA-001' } });
   const mes = ctx.dia.slice(0, 7);
-  const sufMes = nombreMes(mes);
   const embriones = esEmbriones(ctx.proceso.datos?.modalidad);
   await avisoTemprano(ctx);
 
@@ -1386,7 +1376,7 @@ async function cargaParicion(ctx, body) {
         madresId = lote.id;
         await guardarRol(ctx, lote.id, { rol: 'PARIDAS', mes }, registro);
       } else {
-        const p = await aplicar(tx, { ...base, modo: 'NUEVO', parteFamilia: { categoriaId, sufijo: `paridas ${sufMes}` } }, ctx.usuarioId, extra);
+        const p = await aplicar(tx, { ...base, modo: 'NUEVO', parteFamilia: { categoriaId } }, ctx.usuarioId, extra);
         ctx.pasos.push({ texto: textoDelPlan(p) });
         madresId = p.loteDestino.id;
         await guardarRol(ctx, madresId, { rol: 'PARIDAS', mes }, registro);
@@ -1402,14 +1392,14 @@ async function cargaParicion(ctx, body) {
         const categoria = await categoriaWagyu(tx);
         const ya = await loteDelMes(ctx, { rol: 'CRIAS', mes, potreroId: destinoId, categoriaId: categoria.id });
         if (ya) crias.push({ cabezas: n, loteId: ya.loteId });
-        else crias.push({ cabezas: n, nuevoLote: { agregado: mesCrias(mes), categoriaId: categoria.id } });
+        else crias.push({ cabezas: n, nuevoLote: { categoriaId: categoria.id } });
       }
     }
     // Sin el sexo (24/11): todos al lote "Terneros/as <mes>" (categoría Terneros/as).
     if (terneros && !embriones) {
       const ya = await loteDelMes(ctx, { rol: 'CRIAS', mes, potreroId: destinoId, sexo: 'SIN' });
       if (ya) crias.push({ cabezas: terneros, loteId: ya.loteId });
-      else crias.push({ cabezas: terneros, nuevoLote: { agregado: mesCrias(mes), categoriaId: (await categoriaSinSexo(tx)).id } });
+      else crias.push({ cabezas: terneros, nuevoLote: { categoriaId: (await categoriaSinSexo(tx)).id } });
     }
     // Las de antes, con el sexo: un lote de terneros y otro de terneras.
     for (const [sexo, n, paso] of [
@@ -1419,7 +1409,7 @@ async function cargaParicion(ctx, body) {
       if (!n || embriones) continue;
       const ya = await loteDelMes(ctx, { rol: 'CRIAS', mes, potreroId: destinoId, sexo });
       if (ya) crias.push({ cabezas: n, loteId: ya.loteId });
-      else crias.push({ cabezas: n, nuevoLote: { agregado: mesCrias(mes), categoriaId: sugerida(paso).id } });
+      else crias.push({ cabezas: n, nuevoLote: { categoriaId: sugerida(paso).id } });
     }
     if (crias.length) {
       const { plan } = await aplicarEntradaSalida(
@@ -1476,7 +1466,7 @@ async function abortoAVacias(ctx, lote, cabezas, registro, { potreroId, categori
   const base = { loteOrigenId: lote.id, cabezas, destinoPotreroId: potreroId, fecha: ctx.dia, nota: ctx.nota };
   let loteId = lote.id;
   if (cabezas < lote.cabezas) {
-    const p = await aplicar(ctx.tx, { ...base, modo: 'NUEVO', parteFamilia: { categoriaId: categoria, sufijo: 'engorde' } }, ctx.usuarioId, extra);
+    const p = await aplicar(ctx.tx, { ...base, modo: 'NUEVO', parteFamilia: { categoriaId: categoria } }, ctx.usuarioId, extra);
     ctx.pasos.push({ texto: textoDelPlan(p) });
     loteId = p.loteDestino.id;
   } else if (potreroId !== lote.potreroId) {
@@ -1994,7 +1984,7 @@ export async function avisosDePotreros(db, potreroIds) {
     where: { activo: true, potreroId: { in: potreroIds } },
     include: {
       potrero: { select: { nombre: true } },
-      categoria: { select: { nombre: true, sexo: true } },
+      categoria: { select: { nombre: true, sexo: true, grupoManejo: true } },
       procesos: { where: { hasta: null, proceso: { estado: 'ABIERTO' } }, select: { rol: true, proceso: { select: { id: true, nombre: true } } } },
     },
   });
@@ -2004,7 +1994,7 @@ export async function avisosDePotreros(db, potreroIds) {
     const aca = lotes.filter((l) => l.potreroId === potreroId && cabezas.get(l.id) > 0);
     if (aca.length < 2) continue;
     const filas = aca.flatMap((l) => {
-      const base = { nombre: l.nombre, categoria: l.categoria.nombre, sexo: l.categoria.sexo };
+      const base = { nombre: l.nombre, categoria: l.categoria.nombre, sexo: l.categoria.sexo, grupo: l.categoria.grupoManejo };
       return l.procesos.length ? l.procesos.map((pl) => ({ ...base, rol: pl.rol, proceso: pl.proceso })) : [base];
     });
     avisos.push(...avisosDeMezcla(filas, { potrero: aca[0].potrero.nombre }));

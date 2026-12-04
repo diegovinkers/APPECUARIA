@@ -25,6 +25,7 @@
 // con diferencia, solo si después no hubo otro cambio en ese potrero (como
 // revertir un movimiento): se anulan juntos los del mismo potrero de esa
 // carga y otra versión deja el stock como estaba.
+import { nombreEtapa } from './historial.js';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../db.js';
 import { badRequest, conflict, notFound, parseId } from '../errors.js';
@@ -37,6 +38,8 @@ import { abrirOperacion, actualizarEstado, bloquearOperacion, enOperacion, sigui
 import { esManga, llevaManga, mangaDe, restaurarEnManga } from './manga.js';
 import { aplicar, avisoManga, cabezasDeLaOperacion } from './movimientos.service.js';
 import { EN_LA_MANGA } from './operaciones.js';
+import { controlarCorrigeA } from './corrige.js';
+import { errorPosterior, operacionDeVersion } from './revertir.js';
 
 const NOMBRE_NIVEL = {
   CAMPO: 'a la estancia entera',
@@ -200,7 +203,8 @@ export async function planificar(db, body) {
   registros.forEach((r, i) => {
     r.proceso = deProceso[i];
   });
-  return { tipo, dia, nivel, campoId, referencia, omitidos, registros, cambios, nota: body.nota ?? null };
+  const corrigeAId = await controlarCorrigeA(db, 'registro', body.corrigeAId);
+  return { tipo, dia, nivel, campoId, referencia, omitidos, registros, cambios, nota: body.nota ?? null, corrigeAId };
 }
 
 const plural = (n, uno, varios) => `${n.toLocaleString('es-UY')} ${n === 1 ? uno : varios}`;
@@ -291,6 +295,7 @@ export async function guardarEvento(tx, plan, usuarioId, operacionDe = () => nul
       etapa: r.proceso?.etapa ?? null,
       eventoId: operaciones[i]?.id ?? null,
       paso: operaciones[i]?.paso ?? null,
+      corrigeAId: plan.corrigeAId ?? null,
       usuarioId,
     })),
   });
@@ -467,6 +472,14 @@ const incluir = {
   anuladoPor: { select: { nombre: true } },
   proceso: { select: { id: true, nombre: true } },
   evento: { select: { id: true, tipo: true, titulo: true, estado: true, porManga: true } },
+  // Corregir sin revertir (fase 4 del diseño): lo que corrige y quién lo corrigió.
+  corrigeA: { select: { id: true, fecha: true, datos: true, tipo: { select: { clave: true } } } },
+  correcciones: {
+    where: { anulado: false },
+    orderBy: { id: 'desc' },
+    take: 1,
+    select: { id: true, fecha: true, datos: true, nota: true, creadoEn: true, tipo: { select: { clave: true } }, usuario: { select: { nombre: true } } },
+  },
 };
 
 // La última versión de cada potrero (para saber qué se puede anular).
@@ -505,11 +518,28 @@ async function aItems(db, rows) {
     anulado: r.anulado,
     anuladoEn: r.anuladoEn,
     anuladoPor: r.anuladoPor?.nombre ?? null,
+    motivoAnulacion: r.motivoAnulacion ?? null,
+    // Corregir sin revertir: lo que corrige (un registro o el peso de un
+    // movimiento) y, si a este lo corrigieron, la corrección.
+    corrigeA: r.corrigeA ? { id: r.corrigeA.id, fecha: fechaISO(r.corrigeA.fecha), texto: textoDatos(r.corrigeA.tipo.clave, r.corrigeA.datos) } : null,
+    corrigeMovimientoId: r.datos?.corrigeMovimientoId ?? null,
+    corregidoPor: r.correcciones?.[0]
+      ? {
+          id: r.correcciones[0].id,
+          fecha: fechaISO(r.correcciones[0].fecha),
+          texto: textoDatos(r.correcciones[0].tipo.clave, r.correcciones[0].datos),
+          motivo: r.correcciones[0].nota,
+          usuario: r.correcciones[0].usuario?.nombre ?? null,
+          creadoEn: r.correcciones[0].creadoEn,
+        }
+      : null,
     // Procesos: si es una etapa de un proceso.
     proceso: r.proceso ?? null,
     // La operación de la que es un paso (null: un ancla de un proceso).
     operacion: r.evento ?? null,
     etapa: r.etapa ?? null,
+    // Cómo se llama la etapa en Historial ("Ecografía", "Parición").
+    etapaNombre: nombreEtapa(r.etapa),
     // Lo que cambió el stock solo si después no hubo otros cambios en el potrero.
     puedeAnular: !r.anulado && (r.versionId == null || ultimas.get(r.potreroId) === r.versionId),
   }));
@@ -520,9 +550,11 @@ async function aItems(db, rows) {
 // loteId, categoriaId, tipoId y grupoId. soloCabezas: solo los que cambiaron
 // las cabezas (ver cambiaCabezas).
 //   ids: solo esos eventos (los de la Manga que van en la ficha de un potrero).
-export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, tipoId, grupoId, soloCabezas = false, ids } = {}) {
+//   operacionId: los de esa operación (el detalle de Historial).
+export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, tipoId, grupoId, soloCabezas = false, ids, operacionId } = {}) {
   const y = [];
   if (ids) y.push({ id: { in: ids } });
+  if (operacionId) y.push({ eventoId: operacionId });
   if (soloCabezas) y.push({ versionId: { not: null } }, { tipo: { clave: { not: 'PESADA' } } });
   // La decisión de un proceso (qué se hizo con las vacías) no es un evento:
   // se ve en el proceso y en sus movimientos.
@@ -600,7 +632,8 @@ export const incluirAnular = { ...incluir, version: true };
 
 // Anula estos registros dentro de una transacción. Los que cambiaron el stock
 // arrastran a los demás de la misma versión (el mismo potrero, la misma carga).
-export async function anularVarios(tx, registros, usuarioId) {
+//   motivo: por qué se anula (obligatorio desde la pantalla, fase 4 del diseño).
+export async function anularVarios(tx, registros, usuarioId, { motivo = null } = {}) {
   const porVersion = new Map();
   for (const r of registros) if (r.versionId) porVersion.set(r.versionId, r);
   // Antes de tocar nada: que nada haya cambiado después en esos potreros. En
@@ -609,9 +642,8 @@ export async function anularVarios(tx, registros, usuarioId) {
   const ultimas = await ultimasVersiones(tx, comunes.map((r) => r.potreroId));
   for (const r of comunes) {
     if (ultimas.get(r.potreroId) !== r.versionId) {
-      throw conflict(
-        `Después de esta ${r.tipo.nombre.toLowerCase()} hubo otros cambios en ${r.potrero.nombre}: no se puede anular. Corregilo con un recuento o una pesada nueva.`,
-      );
+      // Regla b (fase 4 del diseño): dice qué operación va primero.
+      throw await errorPosterior(tx, await operacionDeVersion(tx, ultimas.get(r.potreroId)), r.potrero.nombre, { verbo: 'anular' });
     }
   }
   const ahora = new Date();
@@ -628,7 +660,7 @@ export async function anularVarios(tx, registros, usuarioId) {
       v = await restaurarEnManga(tx, { ...comun, mangaId: r.potreroId, loteIds: hermanos.map((h) => h.loteId), versionDelPaso: r.version });
     } else {
       const anterior = await versionAnterior(tx, r.version);
-      const lineasAntes = (anterior?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg }));
+      const lineasAntes = (anterior?.lineas ?? []).map((l) => ({ loteId: l.loteId, categoriaId: l.categoriaId, cabezas: l.cabezas, pesoPromedioKg: l.pesoPromedioKg, desdeLineaId: l.id }));
       v = await crearVersion(tx, { ...comun, potreroId: r.potreroId, lineas: lineasAntes });
     }
     const lineas = (await tx.versionStock.findUnique({ where: { id: v.id }, include: { lineas: true } })).lineas;
@@ -639,11 +671,11 @@ export async function anularVarios(tx, registros, usuarioId) {
     }
     await tx.eventoRegistro.updateMany({ where: donde, data: { versionAnulacionId: v.id } });
   }
-  await tx.eventoRegistro.updateMany({ where: { id: { in: [...anulados] }, anulado: false }, data: { anulado: true, anuladoEn: ahora, anuladoPorId: usuarioId } });
+  await tx.eventoRegistro.updateMany({ where: { id: { in: [...anulados] }, anulado: false }, data: { anulado: true, anuladoEn: ahora, anuladoPorId: usuarioId, motivoAnulacion: motivo } });
   return [...anulados];
 }
 
-async function anularDonde(where, usuarioId, siVacio) {
+async function anularDonde(where, usuarioId, siVacio, motivo = null) {
   const ids = await prisma.$transaction(
     async (tx) => {
       const registros = await tx.eventoRegistro.findMany({ where, include: incluirAnular, orderBy: { id: 'asc' } });
@@ -656,7 +688,7 @@ async function anularDonde(where, usuarioId, siVacio) {
       if (deOperacion) throw badRequest(`Es parte de la operación #${deOperacion.evento.id}: anulá el último paso desde la operación`);
       const vigentes = registros.filter((r) => !r.anulado);
       if (!vigentes.length) throw conflict(registros.length === 1 ? 'Este evento ya está anulado' : 'Estos eventos ya están anulados');
-      return anularVarios(tx, vigentes, usuarioId);
+      return anularVarios(tx, vigentes, usuarioId, { motivo });
     },
     { timeout: 60_000, maxWait: 10_000 },
   );
@@ -676,15 +708,15 @@ async function anularDonde(where, usuarioId, siVacio) {
 }
 
 // Un evento (y, si cambió el stock, los de su mismo potrero en esa carga).
-export function anular(id, usuarioId) {
+export function anular(id, usuarioId, { motivo = null } = {}) {
   const rid = parseId(id);
   if (!rid) throw notFound('Evento no encontrado');
-  return anularDonde({ id: rid }, usuarioId, () => notFound('Evento no encontrado'));
+  return anularDonde({ id: rid }, usuarioId, () => notFound('Evento no encontrado'), motivo);
 }
 
 // Todo lo que se cargó junto (una campaña entera).
-export function anularGrupo(grupoId, usuarioId) {
-  return anularDonde({ grupoId: String(grupoId).slice(0, 36) }, usuarioId, () => notFound('Evento no encontrado'));
+export function anularGrupo(grupoId, usuarioId, { motivo = null } = {}) {
+  return anularDonde({ grupoId: String(grupoId).slice(0, 36) }, usuarioId, () => notFound('Evento no encontrado'), motivo);
 }
 
 // --- Para el feedlot ---

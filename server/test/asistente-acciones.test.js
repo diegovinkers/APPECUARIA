@@ -115,15 +115,15 @@ describe('proponer: arma la vista previa y NO registra', () => {
     expect(await contar()).toEqual(antes);
   });
 
-  it('mover todas: el lote entero; con otra parte del mismo lote en el destino, se suma a ella', async () => {
+  it('mover todas: el lote entero; con otro grupo del mismo lote en el destino, el servidor los junta', async () => {
     const { ctx, agent, terneros, p12 } = await preparar();
     const entero = await proponer(ctx, accion('proponer_movimiento'), { loteId: terneros.id, cabezas: 100, destinoPotreroId: p12.id }, { hoy: HOY });
     expect(entero.cuerpo.modo).toBe('ENTERO');
     // Una parte ya en el 12 (con la pantalla de siempre): la segunda se suma.
     await agent.post('/api/pecuaria/movimientos').send({ loteOrigenId: terneros.id, cabezas: 20, destinoPotreroId: p12.id, modo: 'NUEVO', mismoLote: true }).expect(201);
-    const parte = await prisma.lote.findFirst({ where: { raizId: terneros.id } });
     const suma = await proponer(ctx, accion('proponer_movimiento'), { loteId: terneros.id, cabezas: 10, destinoPotreroId: p12.id }, { hoy: HOY });
-    expect(suma.cuerpo).toMatchObject({ modo: 'SUMAR', loteDestinoId: parte.id });
+    expect(suma.cuerpo).toMatchObject({ modo: 'NUEVO', mismoLote: true, categoriaId: terneros.categoriaId });
+    expect(suma.tarjeta.renglones).toEqual(expect.arrayContaining(['12: 20 → 30 cab.', `Siguen siendo del lote ${terneros.nombre}`]));
   });
 
   it('cambio de categoría: se queda en su potrero', async () => {
@@ -136,7 +136,7 @@ describe('proponer: arma la vista previa y NO registra', () => {
   it('el error de la vista previa vuelve tal cual (por ejemplo, más cabezas de las que hay)', async () => {
     const { ctx, terneros, p12 } = await preparar();
     await expect(
-      proponer(ctx, accion('proponer_movimiento'), { loteId: terneros.id, cabezas: 150, destinoPotreroId: p12.id, como: 'lote_nuevo' }, { hoy: HOY }),
+      proponer(ctx, accion('proponer_movimiento'), { loteId: terneros.id, cabezas: 150, destinoPotreroId: p12.id }, { hoy: HOY }),
     ).rejects.toThrow(/100/);
   });
 
@@ -184,11 +184,11 @@ describe('proponer: arma la vista previa y NO registra', () => {
     expect(o1.id).toBeGreaterThan(0);
   });
 
-  it('entre estancias: una parte forma un lote nuevo en el destino', async () => {
+  it('entre estancias: una parte sigue siendo del mismo lote en el destino', async () => {
     const { ctx, terneros, o1 } = await preparar();
     const p = await proponer(ctx, accion('proponer_entre_campos'), { loteId: terneros.id, cabezas: 20, destinoPotreroId: o1.id, guia: 'G-7' }, { hoy: HOY });
     expect(p.ruta).toBe('/movimientos/entre-campos');
-    expect(p.cuerpo).toMatchObject({ modo: 'NUEVO', guia: 'G-7', nuevoLote: { categoriaId: terneros.categoriaId } });
+    expect(p.cuerpo).toMatchObject({ modo: 'NUEVO', guia: 'G-7', mismoLote: true, categoriaId: terneros.categoriaId });
     expect(p.tarjeta.titulo).toBe('Llevar 20 Terneros de EJ 8.1 a OT O1');
   });
 
@@ -275,7 +275,7 @@ describe('el chat: la propuesta, Confirmar y Cancelar', () => {
   it('si algo cambió en el medio, el error de la ruta de siempre y la propuesta queda ERROR', async () => {
     const { agent, terneros, p12, p82 } = await preparar();
     dependencias.crearCliente = () =>
-      clienteFalso((params, n) => (n === 1 ? usar(['proponer_movimiento', { loteId: terneros.id, cabezas: 90, destinoPotreroId: p12.id, como: 'lote_nuevo' }]) : texto('Ok.')));
+      clienteFalso((params, n) => (n === 1 ? usar(['proponer_movimiento', { loteId: terneros.id, cabezas: 90, destinoPotreroId: p12.id }]) : texto('Ok.')));
     const { eventos } = await preguntar(agent, { pregunta: 'Mové 90 terneros al 12' });
     const { id } = eventos.find((e) => e.tipo === 'propuesta').propuesta;
     // Mientras tanto, alguien se lleva 50 desde la pantalla.
@@ -365,7 +365,7 @@ describe('el chat: la propuesta, Confirmar y Cancelar', () => {
   it('el error de una propuesta llega a Claude como error y no queda nada guardado', async () => {
     const { agent, terneros, p12 } = await preparar();
     const cliente = clienteFalso((params, n) =>
-      n === 1 ? usar(['proponer_movimiento', { loteId: terneros.id, cabezas: 500, destinoPotreroId: p12.id, como: 'lote_nuevo' }]) : texto('En el 8.1 hay 100.'),
+      n === 1 ? usar(['proponer_movimiento', { loteId: terneros.id, cabezas: 500, destinoPotreroId: p12.id }]) : texto('En el 8.1 hay 100.'),
     );
     dependencias.crearCliente = () => cliente;
     const { eventos } = await preguntar(agent, { pregunta: 'Mové 500 terneros al 12' });

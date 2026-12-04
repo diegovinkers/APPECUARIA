@@ -14,26 +14,17 @@ import { DestinoBotonFiltros } from '../../components/PanelFiltros';
 // Operaciones (fase 4): es la pestaña Procesos de la página Operaciones
 // (`pie`: las pestañas Operaciones / Procesos, debajo de todo). "+ Nuevo" se
 // fue: los procesos se empiezan desde el "+" → Procesos.
+// Fase 5 del diseño (02/12, Trello #55): sin el selector Tablero / Todos; se
+// ve el tablero. ?ver=todos (un enlace viejo) todavía muestra la lista.
 export default function ProcesosPage({ pie = null }) {
   const location = useLocation();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const { campoId, todas, grupo } = useEstancia();
   const hayEstancia = Boolean(campoId || todas);
   // ?seccion=todos es de la primera versión (con pestañas).
   const verTodos = params.get('ver') === 'todos' || params.get('seccion') === 'todos';
   const { tablero, errors } = useTablero({ campoId: hayEstancia ? campoId : null, todas, grupo });
 
-  const ver = (todos) =>
-    setParams(
-      (actual) => {
-        const nuevo = new URLSearchParams(actual);
-        nuevo.delete('seccion');
-        todos ? nuevo.set('ver', 'todos') : nuevo.delete('ver');
-        return nuevo;
-      },
-      { replace: true },
-    );
-  const opcion = (activa) => `flex-1 rounded-md px-3 py-1.5 text-sm font-semibold ${activa ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'}`;
 
   return (
     <PantallaTabla>
@@ -48,17 +39,9 @@ export default function ProcesosPage({ pie = null }) {
         ) : (
           <TableroProcesos tablero={tablero} errors={errors} todas={todas} />
         ))}
-      {hayEstancia && (
+      {/* En la lista (enlace viejo), el botón de los filtros (la lista los manda acá). */}
+      {hayEstancia && verTodos && (
         <BarraAbajo data-testid="barra-procesos">
-          <nav aria-label="Vista" className="flex min-w-0 flex-1 gap-1 rounded-lg bg-suelo-200/70 p-1">
-            <button type="button" onClick={() => ver(false)} aria-pressed={!verTodos} className={opcion(!verTodos)}>
-              Tablero
-            </button>
-            <button type="button" onClick={() => ver(true)} aria-pressed={verTodos} className={opcion(verTodos)}>
-              Todos
-            </button>
-          </nav>
-          {/* En "Todos", el botón de los filtros (la lista los manda acá). */}
           <DestinoBotonFiltros />
         </BarraAbajo>
       )}

@@ -78,7 +78,7 @@ export default function UsersPage() {
   const rolBloqueado = (rol) => !me.esSuperadmin && esRolDeAdministracion(rol);
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-5 sm:py-8">
+    <main className="w-full px-4 lg:px-6 py-5 sm:py-8">
       <h1 className="mb-4 text-2xl font-bold sm:text-3xl">Usuarios</h1>
       <ErrorList errors={errors} />
       <Notice tone="ok">{aviso}</Notice>
@@ -87,7 +87,8 @@ export default function UsersPage() {
         <CrearUsuario roles={roles} estancias={estancias} rolBloqueado={rolBloqueado} run={run} />
       )}
 
-      <ul className="space-y-3">
+      {/* En la compu, varias tarjetas por renglón (todo el ancho, 02/12). */}
+      <ul className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         {users.map((user) => {
           const isMe = user.id === me.id;
           const editable = !isMe && !user.esSuperadmin;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { prisma } from '../src/db.js';
-import { useTestDatabase } from './helpers.js';
+import { superAgent, useTestDatabase } from './helpers.js';
 import { auditoria, hoy, prepararCampo } from './pecuaria-helpers.js';
 
 useTestDatabase();
@@ -17,7 +17,8 @@ async function preparar() {
   });
   // Otro potrero con su lote, para probar que no se mezclan.
   const otro = await base.potrero('20', { hectareas: 10, lotes: [['Lote X', 'Vacas', 5, 450]] });
-  return { ...base, potrero, A: lote['Lote A'], X: otro.lote['Lote X'] };
+  // Corregir el stock a mano lo hace solo el superadmin (02/12).
+  return { ...base, sa: await superAgent(), potrero, A: lote['Lote A'], X: otro.lote['Lote X'] };
 }
 
 describe('detalle del potrero', () => {
@@ -54,7 +55,21 @@ describe('detalle del potrero', () => {
     // Los lotes de cada potrero, para mostrarlos y filtrar por categoría.
     expect(lista.find((p) => p.nombre === '10.3').stock.lotes).toEqual([
       // operacionId: la operación si el lote está en la Manga (operaciones, fase 3).
-      { loteId: expect.any(Number), lote: 'Lote A', categoriaId: expect.any(Number), categoria: 'Terneros', sexo: 'MACHO', cabezas: 350, pesoPromedioKg: 250, operacionId: null },
+      // partidas / aparte: de dónde son y el aparte vigente (partidas, fase 2).
+      {
+        loteId: expect.any(Number),
+        lote: 'Lote A',
+        categoriaId: expect.any(Number),
+        categoria: 'Terneros',
+        sexo: 'MACHO',
+        cabezas: 350,
+        pesoPromedioKg: 250,
+        operacionId: null,
+        partidas: expect.any(Array),
+        partidasTexto: null,
+        aparte: null,
+        aparteTexto: null,
+      },
     ]);
   });
 
@@ -67,8 +82,8 @@ describe('detalle del potrero', () => {
 
 describe('editar el stock (por lote)', () => {
   it('cambiar cabezas y peso de un lote y agregar otro crea una versión nueva, sin tocar la anterior, y lo audita', async () => {
-    const { agent, potrero, cat, A } = await preparar();
-    const { body } = await agent
+    const { agent, sa, potrero, cat, A } = await preparar();
+    const { body } = await sa
       .put(`/api/pecuaria/potreros/${potrero.id}/stock`)
       .send({
         lineas: [
@@ -101,26 +116,27 @@ describe('editar el stock (por lote)', () => {
   });
 
   it('cambiar la categoría de un lote lo recategoriza', async () => {
-    const { agent, potrero, cat, A } = await preparar();
-    await agent
+    const { agent, sa, potrero, cat, A } = await preparar();
+    await sa
       .put(`/api/pecuaria/potreros/${potrero.id}/stock`)
-      .send({ lineas: [{ loteId: A.id, categoriaId: cat['Terneros chicos'], cabezas: 350, pesoPromedioKg: 250 }] })
+      .send({ nota: 'Conteo', lineas: [{ loteId: A.id, categoriaId: cat['Terneros chicos'], cabezas: 350, pesoPromedioKg: 250 }] })
       .expect(200);
     expect((await prisma.lote.findUnique({ where: { id: A.id } })).categoriaId).toBe(cat['Terneros chicos']);
   });
 
   it('un lote sin cabezas (o que no se manda) queda cerrado; sin lotes, el potrero queda vacío', async () => {
-    const { agent, potrero, A } = await preparar();
-    const { body } = await agent.put(`/api/pecuaria/potreros/${potrero.id}/stock`).send({ lineas: [] }).expect(200);
+    const { agent, sa, potrero, A } = await preparar();
+    const { body } = await sa.put(`/api/pecuaria/potreros/${potrero.id}/stock`).send({ nota: 'Conteo', lineas: [] }).expect(200);
     expect(body.potrero.stock).toMatchObject({ cabezas: 0, lineas: [] });
     expect((await prisma.lote.findUnique({ where: { id: A.id } })).activo).toBe(false);
   });
 
   it('dos lotes de la misma categoría pueden convivir en un potrero', async () => {
-    const { agent, potrero, cat, A } = await preparar();
-    const { body } = await agent
+    const { agent, sa, potrero, cat, A } = await preparar();
+    const { body } = await sa
       .put(`/api/pecuaria/potreros/${potrero.id}/stock`)
       .send({
+        nota: 'Conteo',
         lineas: [
           { loteId: A.id, categoriaId: cat.Terneros, cabezas: 300, pesoPromedioKg: 240 },
           { nombreLote: 'Terneros pesados', categoriaId: cat.Terneros, cabezas: 50, pesoPromedioKg: 300 },
@@ -130,35 +146,43 @@ describe('editar el stock (por lote)', () => {
     expect(body.potrero.stock.lineas.map((l) => l.lote)).toEqual(['Lote A', 'Terneros pesados']);
   });
 
-  it('con una fecha anterior al último dato, guarda pero avisa que el stock actual sigue siendo el otro', async () => {
-    const { agent, potrero, cat, A } = await preparar();
-    const { body } = await agent
+  it('con una fecha anterior al último dato no se guarda (la foto no se mete en el medio de la historia)', async () => {
+    const { sa, potrero, cat, A } = await preparar();
+    const { body } = await sa
       .put(`/api/pecuaria/potreros/${potrero.id}/stock`)
-      .send({ fecha: '2026-11-01', lineas: [{ loteId: A.id, categoriaId: cat.Terneros, cabezas: 10, pesoPromedioKg: 250 }] })
-      .expect(200);
-    expect(body.aviso).toMatch(/dato más nuevo.*13\/11\/2026/);
-    expect(body.potrero.stock).toMatchObject({ fecha: '2026-11-13', cabezas: 350 });
+      .send({ nota: 'Conteo', fecha: '2026-11-01', lineas: [{ loteId: A.id, categoriaId: cat.Terneros, cabezas: 10, pesoPromedioKg: 250 }] })
+      .expect(400);
+    expect(body.errors[0]).toBe('La fecha no puede ser anterior al último dato de 10.3 (13/11/2026)');
+  });
+
+  it('solo el superadmin, y con motivo', async () => {
+    const { agent, sa, potrero, cat, A } = await preparar();
+    const url = `/api/pecuaria/potreros/${potrero.id}/stock`;
+    const lineas = [{ loteId: A.id, categoriaId: cat.Terneros, cabezas: 340 }];
+    expect((await agent.put(url).send({ nota: 'Conteo', lineas }).expect(403)).body.errors[0]).toMatch(/solo el superadministrador/);
+    expect((await sa.put(url).send({ lineas }).expect(400)).body.errors[0]).toBe('Escribí el motivo de la corrección');
+    expect((await sa.put(url).send({ nota: '  ', lineas }).expect(400)).body.errors[0]).toBe('Escribí el motivo de la corrección');
   });
 
   it('valida fecha, categorías, lotes repetidos o de otro potrero, y cantidades', async () => {
-    const { agent, potrero, cat, A, X } = await preparar();
+    const { agent, sa, potrero, cat, A, X } = await preparar();
     const url = `/api/pecuaria/potreros/${potrero.id}/stock`;
-    await agent.put(url).send({ fecha: '2999-01-01', lineas: [] }).expect(400);
-    await agent.put(url).send({ lineas: [{ loteId: A.id, categoriaId: cat.Vacas, cabezas: 2.5 }] }).expect(400);
-    await agent.put(url).send({ lineas: [{ loteId: A.id, categoriaId: cat.Vacas, cabezas: 5, pesoPromedioKg: -1 }] }).expect(400);
+    await sa.put(url).send({ nota: 'Conteo', fecha: '2999-01-01', lineas: [] }).expect(400);
+    await sa.put(url).send({ nota: 'Conteo', lineas: [{ loteId: A.id, categoriaId: cat.Vacas, cabezas: 2.5 }] }).expect(400);
+    await sa.put(url).send({ nota: 'Conteo', lineas: [{ loteId: A.id, categoriaId: cat.Vacas, cabezas: 5, pesoPromedioKg: -1 }] }).expect(400);
 
-    const noExiste = await agent.put(url).send({ lineas: [{ nombreLote: 'Z', categoriaId: 9999, cabezas: 5 }] }).expect(400);
+    const noExiste = await sa.put(url).send({ nota: 'Conteo', lineas: [{ nombreLote: 'Z', categoriaId: 9999, cabezas: 5 }] }).expect(400);
     expect(noExiste.body.errors[0]).toMatch(/categoría.*no existe/);
-    const repetido = await agent
+    const repetido = await sa
       .put(url)
-      .send({ lineas: [{ loteId: A.id, categoriaId: cat.Vacas, cabezas: 5 }, { loteId: A.id, categoriaId: cat.Vacas, cabezas: 3 }] })
+      .send({ nota: 'Conteo', lineas: [{ loteId: A.id, categoriaId: cat.Vacas, cabezas: 5 }, { loteId: A.id, categoriaId: cat.Vacas, cabezas: 3 }] })
       .expect(400);
     expect(repetido.body.errors[0]).toMatch(/Lote A.*dos veces/);
-    const ajeno = await agent.put(url).send({ lineas: [{ loteId: X.id, categoriaId: cat.Vacas, cabezas: 5 }] }).expect(400);
+    const ajeno = await sa.put(url).send({ nota: 'Conteo', lineas: [{ loteId: X.id, categoriaId: cat.Vacas, cabezas: 5 }] }).expect(400);
     expect(ajeno.body.errors[0]).toMatch(/Lote X.*no está en este potrero/);
 
     await prisma.categoria.update({ where: { id: cat['Vacas CUT'] }, data: { activo: false } });
-    const inactiva = await agent.put(url).send({ lineas: [{ nombreLote: 'Z', categoriaId: cat['Vacas CUT'], cabezas: 5 }] }).expect(400);
+    const inactiva = await sa.put(url).send({ nota: 'Conteo', lineas: [{ nombreLote: 'Z', categoriaId: cat['Vacas CUT'], cabezas: 5 }] }).expect(400);
     expect(inactiva.body.errors[0]).toMatch(/Vacas CUT.*desactivada/);
   });
 });
@@ -197,16 +221,16 @@ describe('cambiar el uso de suelo', () => {
 
 describe('historial del potrero', () => {
   it('lista las versiones de stock y los usos, del más nuevo al más viejo', async () => {
-    const { agent, potrero, cat, uso, A } = await preparar();
-    await agent
+    const { agent, sa, potrero, cat, uso, A } = await preparar();
+    await sa
       .put(`/api/pecuaria/potreros/${potrero.id}/stock`)
-      .send({ lineas: [{ loteId: A.id, categoriaId: cat.Terneros, cabezas: 340, pesoPromedioKg: 255 }] })
+      .send({ nota: 'Conteo', lineas: [{ loteId: A.id, categoriaId: cat.Terneros, cabezas: 340, pesoPromedioKg: 255 }] })
       .expect(200);
     await agent.put(`/api/pecuaria/potreros/${potrero.id}/uso`).send({ usoSueloId: uso.Sorgo }).expect(200);
 
     const { body } = await agent.get(`/api/pecuaria/potreros/${potrero.id}/historial`).expect(200);
     expect(body.versiones.map((v) => [v.fecha, v.origen, v.cabezas, v.usuario])).toEqual([
-      [hoy(), 'MANUAL', 340, 'Alice Test'],
+      [hoy(), 'MANUAL', 340, 'Super Test'],
       ['2026-11-13', 'PLANILLA', 350, null],
     ]);
     expect(body.usos.map((u) => [u.uso.nombre, u.desde, u.hasta])).toEqual([

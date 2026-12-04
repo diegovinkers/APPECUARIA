@@ -8,15 +8,20 @@
 //
 // Ocultar algo acá es comodidad visual: quien protege los datos es la API.
 
+// 'superadmin': lo que hace solo el superadministrador (la corrección del
+// stock a mano, Diego 02/12), no un permiso de un rol.
+export const SOLO_SUPERADMIN = 'superadmin';
+
 // Trabajo diario: barra de abajo en el celular, navbar en la compu.
 export const PRINCIPAL = [
   { clave: 'resumen', texto: 'Resumen', ruta: '/pecuaria/resumen', icono: 'resumen', requiere: 'pecuaria:VER' },
   { clave: 'potreros', texto: 'Potreros', ruta: '/pecuaria/potreros', icono: 'potreros', requiere: 'pecuaria:VER' },
-  // Registro (20/11): pestañas Movimientos y Eventos (pages/pecuaria/RegistroPage.jsx).
-  { clave: 'registro', texto: 'Historial', ruta: '/pecuaria/historial', icono: 'registro', requiere: 'pecuaria:VER' },
   // Operaciones (01/12, operaciones fase 4): en el lugar de Procesos, que pasó
-  // a ser su pestaña (/pecuaria/procesos redirige).
+  // a ser su pestaña (/pecuaria/procesos redirige). Desde la fase 5 del diseño
+  // (02/12) va al lado del "+", y Historial a la derecha de todo.
   { clave: 'operaciones', texto: 'Operaciones', ruta: '/pecuaria/operaciones', icono: 'procesos', requiere: 'pecuaria:VER' },
+  // Historial (20/11 "Registro"): pestañas Movimientos y Eventos (pages/pecuaria/RegistroPage.jsx).
+  { clave: 'registro', texto: 'Historial', ruta: '/pecuaria/historial', icono: 'registro', requiere: 'pecuaria:VER' },
 ];
 
 // Panel izquierdo, por grupos. Un grupo sin ítems visibles no se muestra.
@@ -148,7 +153,8 @@ export const REGISTRAR = [
     pide: 'potrero',
     pregunta: '¿Qué potrero corregís?',
     destino: (potreroId) => `/pecuaria/potreros/${potreroId}`,
-    requiere: 'pecuaria:CREAR',
+    // Solo el superadmin, con motivo (Diego, 02/12): lo de todos los días es un Recuento.
+    requiere: SOLO_SUPERADMIN,
   },
 ];
 
@@ -185,6 +191,7 @@ export function rutaEvento(tipoId, { potrero, lote } = {}) {
 export function puede(user, requiere) {
   if (!requiere) return true;
   if (!user || user.debeCambiarPassword) return false;
+  if (requiere === SOLO_SUPERADMIN) return Boolean(user.esSuperadmin);
   if (user.esSuperadmin) return true;
   return (user.permisos ?? []).includes(requiere);
 }

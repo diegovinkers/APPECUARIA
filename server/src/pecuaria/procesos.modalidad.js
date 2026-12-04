@@ -22,9 +22,6 @@ export const normalizarModalidad = (modalidad) => (modalidad === 'TE' ? 'TE' : p
 // El tipo de evento del día de servicio (el ancla del inicio y de cada tanda).
 export const tipoDelServicio = (modalidad) => ({ TOROS: 'ENTORE', IATF: 'INSEMINACION', TE: 'TRANSFERENCIA_EMBRIONES' })[normalizarModalidad(modalidad)];
 
-// El sufijo de la parte que se servió ese día: "<lote> · IATF 10/11", "<lote> · TE 10/11".
-export const sufijoTanda = (modalidad) => (esEmbriones(modalidad) ? 'TE' : 'IATF');
-
 // "la IATF", "la transferencia", "el entore" (para los textos).
 export const elServicio = (modalidad) => (esEmbriones(modalidad) ? 'la transferencia' : porTandas(modalidad) ? 'la IATF' : 'el entore');
 

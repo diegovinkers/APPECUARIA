@@ -59,7 +59,7 @@ describe('derecho', () => {
   it('revertir un movimiento suelto crea una operación REVERSION', async () => {
     const { agent, A, P81, P12 } = await prepararOperaciones();
     const { body } = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 120, destinoPotreroId: P12.id, modo: 'ENTERO' }).expect(201);
-    await agent.post(`${API}/movimientos/${body.movimiento.id}/revertir`).expect(201);
+    await agent.post(`${API}/movimientos/${body.movimiento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect(await stock(P81.id)).toEqual([['Terneros 8.1', 'Terneros', 120]]);
     expect(await stock(P12.id)).toEqual([]);
     const rev = await prisma.eventoMovimiento.findFirst({ where: { tipo: 'REVERSION', revierteAId: body.operacion.id } });
@@ -80,7 +80,7 @@ describe('derecho', () => {
       })
       .expect(201);
     const m = await prisma.movimiento.findFirst({ where: { eventoId: body.evento.id } });
-    const { body: err } = await agent.post(`${API}/movimientos/${m.id}/revertir`).expect(400);
+    const { body: err } = await agent.post(`${API}/movimientos/${m.id}/revertir`).send({ motivo: 'Prueba' }).expect(400);
     expect(err.errors[0]).toBe(`Este movimiento es parte de la operación #${body.evento.id}: revertí la operación entera`);
   });
 

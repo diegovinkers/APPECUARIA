@@ -98,17 +98,17 @@ export const ACCIONES = [
     descripcion:
       'Propone mover animales de un potrero a otro de la MISMA estancia, o cambiar la categoría de un lote. No registra nada: arma la propuesta para que la persona toque Confirmar. ' +
       'Necesita el id del lote de origen y el del potrero de destino (salen de buscar_potreros o ficha_potrero). ' +
-      'Cómo quedan los animales en el destino ("como"): "automatico" (por defecto: si van todas las cabezas, el lote entero; si va una parte y en el destino hay otra parte del mismo lote, se suma a ella; si no, sigue siendo el mismo lote repartido), ' +
-      '"sumar" a un lote que ya está en el destino (loteDestinoId), "lote_nuevo" (un lote aparte, con su categoría y nombre) o "cambio_categoria" (todo el lote cambia de categoría y se queda en su potrero: no hace falta destino). ' +
+      'Un movimiento nunca crea un lote ni junta dos lotes: los animales siguen siendo de su lote (con su número). ' +
+      'Cómo quedan en el destino ("como"): "automatico" (por defecto: si van todas las cabezas, va el lote entero; si va una parte, es un grupo del mismo lote en el destino, y si ahí ya hay un grupo de ese lote con la misma categoría, se juntan solos), ' +
+      'o "cambio_categoria" (todo el lote cambia de categoría y se queda en su potrero: no hace falta destino). Con "automatico", "categoria" cambia la categoría de los que se mueven. ' +
+      'Si en el potrero de origen hay otro lote de la misma categoría, separarlos se hace por la Manga (desde la app). ' +
       'Para mover a otra estancia usá proponer_entre_campos.',
     entrada: z.object({
       loteId: id('El lote de donde salen los animales.'),
       cabezas: z.int().min(1).max(1_000_000).describe('Cuántas cabezas se mueven.'),
       destinoPotreroId: id('El potrero adonde van (no hace falta en un cambio de categoría).').optional(),
-      como: z.enum(['automatico', 'sumar', 'lote_nuevo', 'cambio_categoria']).optional(),
-      loteDestinoId: id('Con "sumar": el lote del destino al que se suman.').optional(),
-      categoria: z.string().trim().min(1).max(60).describe('Con "cambio_categoria": la categoría nueva. Con "lote_nuevo": la del lote nuevo (por defecto, la misma).').optional(),
-      nombreLoteNuevo: z.string().trim().min(1).max(80).describe('Con "lote_nuevo": el nombre, si la persona lo dijo.').optional(),
+      como: z.enum(['automatico', 'cambio_categoria']).optional(),
+      categoria: z.string().trim().min(1).max(60).describe('La categoría nueva: obligatoria con "cambio_categoria"; con "automatico", si cambia (por defecto, la misma).').optional(),
       pesoPromedioKg: peso('El peso promedio de los que se mueven, si lo dijo.').optional(),
       pastoOrigen: ALTURA.describe('Cómo quedó el pasto del potrero que dejan, si lo dijo.').optional(),
       pastoDestino: ALTURA.describe('Cómo está el pasto del potrero al que llegan, si lo dijo.').optional(),
@@ -118,7 +118,7 @@ export const ACCIONES = [
     rutaVistaPrevia: '/movimientos/vista-previa',
     rutaConfirmar: '/movimientos',
     async armar(ctx, e) {
-      const { lote, linea, potrero } = await loteHoy(ctx, e.loteId);
+      const { linea, potrero } = await loteHoy(ctx, e.loteId);
       const como = e.como ?? 'automatico';
       const base = {
         loteOrigenId: e.loteId,
@@ -139,20 +139,11 @@ export const ACCIONES = [
         ...(e.pastoOrigen && { pastoOrigen: e.pastoOrigen }),
         ...(e.pastoDestino && { pastoDestino: e.pastoDestino }),
       };
-      if (como === 'sumar') {
-        if (!e.loteDestinoId) throw new Error('Falta el lote del destino al que se suman (loteDestinoId).');
-        return { ...cuerpo, modo: 'SUMAR', loteDestinoId: e.loteDestinoId };
-      }
-      if (como === 'lote_nuevo') {
-        const c = e.categoria ? categoriaOError(ctx.catalogo, e.categoria) : { id: linea.categoriaId };
-        return { ...cuerpo, modo: 'NUEVO', nuevoLote: { categoriaId: c.id, ...(e.nombreLoteNuevo && { nombre: e.nombreLoteNuevo }) } };
-      }
-      // Automático: como lo propone la pantalla de mover.
-      if (e.cabezas >= linea.cabezas) return { ...cuerpo, modo: 'ENTERO' };
-      const destino = await pedir(ctx, { ruta: `/potreros/${e.destinoPotreroId}` });
-      const pariente = destino.stock?.lineas?.find((l) => l.familiaId === linea.familiaId && l.loteId !== lote.id);
-      if (pariente) return { ...cuerpo, modo: 'SUMAR', loteDestinoId: pariente.loteId };
-      return { ...cuerpo, modo: 'NUEVO', mismoLote: true };
+      // Automático (lotes en grupos): el lote entero o un grupo del mismo lote;
+      // el servidor lo junta con el grupo igual que ya esté en el destino.
+      const c = e.categoria ? categoriaOError(ctx.catalogo, e.categoria) : null;
+      if (e.cabezas >= linea.cabezas) return { ...cuerpo, modo: 'ENTERO', ...(c && { categoriaId: c.id }) };
+      return { ...cuerpo, modo: 'NUEVO', mismoLote: true, categoriaId: c?.id ?? linea.categoriaId };
     },
     tarjeta(v, cuerpo, { hoy }) {
       if (cuerpo.modo === 'CATEGORIA') {
@@ -163,7 +154,7 @@ export const ACCIONES = [
           link: linkPotrero(v.origen.potreroId),
         };
       }
-      const como = { SUMAR: `Se suman al lote ${v.loteDestino}`, ENTERO: `Va el lote entero (${v.loteDestino})`, NUEVO: `Quedan en el lote ${v.loteDestino}` }[cuerpo.modo];
+      const como = { ENTERO: `Va el lote entero (${v.loteDestino})`, NUEVO: `Siguen siendo del lote ${v.loteDestino}` }[cuerpo.modo];
       return {
         titulo: `Mover ${n(cuerpo.cabezas)} ${v.categoriaDestino} de ${v.origen.potrero} a ${v.destino.potrero}`,
         renglones: [
@@ -184,14 +175,13 @@ export const ACCIONES = [
     nombre: 'proponer_entre_campos',
     descripcion:
       'Propone llevar animales de una estancia a OTRA (por ejemplo de EG a La Seda, o de una estancia a un feedlot). No registra nada: arma la propuesta para que la persona toque Confirmar. ' +
-      'Necesita el id del lote de origen y el del potrero de destino en la otra estancia. Si van todas las cabezas, va el lote entero; si va una parte, forma un lote nuevo en el destino. ' +
+      'Necesita el id del lote de origen y el del potrero de destino en la otra estancia. Si van todas las cabezas, va el lote entero; si va una parte, sigue siendo del mismo lote (un grupo en el destino). ' +
       'La guía de tránsito va si la persona la dijo.',
     entrada: z.object({
       loteId: id('El lote de donde salen los animales.'),
       cabezas: z.int().min(1).max(1_000_000).describe('Cuántas cabezas se llevan.'),
       destinoPotreroId: id('El potrero de la otra estancia adonde van.'),
       categoria: z.string().trim().min(1).max(60).describe('La categoría con la que llegan, si cambia (por defecto, la misma).').optional(),
-      nombreLoteNuevo: z.string().trim().min(1).max(80).describe('El nombre del lote nuevo en el destino, si lo dijo.').optional(),
       pesoPromedioKg: peso('El peso promedio de los que se llevan, si lo dijo.').optional(),
       guia: z.string().trim().min(1).max(30).describe('El número de guía, si lo dijo.').optional(),
       ...comunes,
@@ -212,7 +202,7 @@ export const ACCIONES = [
         ...(e.nota && { nota: e.nota }),
       };
       if (e.cabezas >= linea.cabezas) return { ...cuerpo, modo: 'ENTERO', ...(c && { categoriaId: c.id }) };
-      return { ...cuerpo, modo: 'NUEVO', nuevoLote: { categoriaId: c?.id ?? linea.categoriaId, ...(e.nombreLoteNuevo && { nombre: e.nombreLoteNuevo }) } };
+      return { ...cuerpo, modo: 'NUEVO', mismoLote: true, categoriaId: c?.id ?? linea.categoriaId };
     },
     tarjeta(v, cuerpo, { hoy }) {
       const de = `${v.origen.campo?.sigla ?? ''} ${v.origen.potrero}`.trim();
@@ -221,7 +211,7 @@ export const ACCIONES = [
         titulo: `Llevar ${n(cuerpo.cabezas)} ${v.destino.categoria} de ${de} a ${a}`,
         renglones: [
           cambioCabezas(de, v.origen.antes, v.origen.despues),
-          v.destino.loteEntero ? `Va el lote entero (${v.destino.lote})` : `Llegan al lote nuevo ${v.destino.lote}`,
+          v.destino.loteEntero ? `Va el lote entero (${v.destino.lote})` : `Siguen siendo del lote ${v.destino.lote}`,
           ...(cuerpo.guia ? [`Guía: ${cuerpo.guia}`] : []),
           ...(cuerpo.pesoPromedioKg ? [`Peso: ${n(cuerpo.pesoPromedioKg)} kg`] : []),
           ...renglonFecha(v.fecha, hoy),
@@ -238,7 +228,8 @@ export const ACCIONES = [
       'Propone una entrada o una salida de animales: compra, nacimiento, traslado de entrada (entran a un potrero) o venta, muerte, consumo, pérdida, traslado de salida (salen de un lote). ' +
       'No registra nada: arma la propuesta para que la persona toque Confirmar. ' +
       'Salida: tipo, loteId y cabezas (y la causa si el tipo la pide; en una venta, el precio por kilo o por cabeza si lo dijo; por kilo hace falta el peso). ' +
-      'Entrada: tipo, potreroId y una línea por grupo que entra (cabezas y la categoría de un lote nuevo, o el loteId de un lote que ya está en ese potrero). ' +
+      'Entrada: tipo, potreroId y una línea por grupo que entra (cabezas y categoría). Una compra o un traslado forman siempre un lote nuevo, con su número; ' +
+      'los que nacen van solos al lote de terneros de ese potrero en la zafra (no hace falta loteId). ' +
       'Las causas de cada tipo y si la causa o la guía son obligatorias están en el catálogo de las instrucciones: si falta una obligatoria, preguntala antes.',
     entrada: z.object({
       tipo: z.string().trim().min(1).max(60).describe('Clave o nombre del tipo (VENTA, MUERTE, COMPRA, NACIMIENTO…).'),
@@ -249,8 +240,8 @@ export const ACCIONES = [
         .array(
           z.object({
             cabezas: z.int().min(1).max(1_000_000),
-            categoria: z.string().trim().min(1).max(60).describe('La categoría del lote nuevo que forman.').optional(),
-            loteId: id('O el lote del potrero al que se suman.').optional(),
+            categoria: z.string().trim().min(1).max(60).describe('La categoría de los que entran.').optional(),
+            loteId: id('Solo un nacimiento: el lote de terneros del potrero, si ya se sabe (si no, va solo).').optional(),
             nombreLote: z.string().trim().min(1).max(80).describe('El nombre del lote nuevo, si lo dijo.').optional(),
             pesoPromedioKg: peso('El peso promedio, si lo dijo.').optional(),
           }),
@@ -304,7 +295,7 @@ export const ACCIONES = [
         potreroId: e.potreroId,
         ...(e.loteMadresId && { loteMadresId: e.loteMadresId }),
         lineas: e.lineas.map((l) => {
-          if (!l.loteId && !l.categoria) throw new Error('Cada línea necesita la categoría del lote nuevo o el lote al que se suman.');
+          if (!l.loteId && !l.categoria) throw new Error('Cada línea necesita la categoría de los que entran.');
           return {
             cabezas: l.cabezas,
             ...(l.pesoPromedioKg && { pesoPromedioKg: l.pesoPromedioKg }),

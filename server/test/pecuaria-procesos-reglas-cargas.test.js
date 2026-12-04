@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { fotoActual } from '../src/pecuaria/lotes.js';
 import { useTestDatabase } from './helpers.js';
-import { prepararCampo } from './pecuaria-helpers.js';
+import { loteDelProceso, prepararCampo, ultimoLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -43,8 +43,10 @@ async function enPotreros(campoId) {
   return r;
 }
 
-async function lote(nombre) {
-  const l = await prisma.lote.findFirst({ where: { nombre, activo: true } });
+// Un lote (el registro, o la promesa de buscarlo) con sus cabezas de hoy.
+async function lote(x) {
+  x = await x;
+  const l = x && (await prisma.lote.findFirst({ where: { id: x.id, activo: true } }));
   if (!l) return null;
   const linea = (await fotoActual(prisma, l.potreroId))?.lineas.find((x) => x.loteId === l.id);
   return { id: l.id, cabezas: linea?.cabezas ?? 0, potreroId: l.potreroId };
@@ -81,7 +83,7 @@ describe('R2/R3: arranque de la IATF y las sin inseminar', () => {
     // Se van las 23 sin inseminar: las 80 inseminadas quedan en P1.
     const p = await crear(agent, iatf({ cabezas: 80, sinInseminarA: P9.id }));
     expect(await enPotreros(campo.id)).toMatchObject({ 'P1 Vacas de cría': 80, 'P9 Vacas de cría': 23 });
-    expect(await lote('Lote 1-a · IATF 01/08')).toMatchObject({ cabezas: 80, potreroId: P1.id });
+    expect(await lote(ultimoLote({ potreroId: P1.id }))).toMatchObject({ cabezas: 80, potreroId: P1.id });
     expect(await rol(p.id, Vacas.id)).toMatchObject({ rol: 'SIN_SERVIR' });
 
     // Terminar la inseminación: ya no hay repaso con toro.
@@ -124,7 +126,7 @@ describe('R4/R5: ecografía', () => {
     // Engorde: salen del proceso, con la categoría de invernar.
     await etapa(agent, p.id, 'DIAGNOSTICO', diag(Vacas.id, [vacias({ invernada: true, potreroId: P9.id })]));
     expect(await enPotreros(campo.id)).toMatchObject({ 'P1 Vacas de cría': 80, 'P9 Vacas invernar': 23 });
-    const engorde = await lote('Lote 1-a · engorde');
+    const engorde = await lote(ultimoLote({ potreroId: P9.id }));
     expect(await rol(p.id, engorde.id)).toMatchObject({ rol: 'LIBRES', destino: 'INVERNADA' });
     expect(await rol(p.id, Vacas.id)).toMatchObject({ rol: 'PRENADAS' });
 
@@ -155,7 +157,7 @@ describe('R4/R5: ecografía', () => {
   it('vacías de una IATF: a un entore (una vez) en curso, con los avisos en los dos procesos; no a otra IATF', async () => {
     const { agent, p, Vacas, Rodeo, P9 } = await conIatf();
     await etapa(agent, p.id, 'DIAGNOSTICO', diag(Vacas.id, [{ clave: 'vacias', destino: { reentore: true, potreroId: P9.id } }]));
-    const vacias = await lote('Lote 1-a · vacías');
+    const vacias = await lote(ultimoLote({ potreroId: P9.id }));
     expect(await rol(p.id, vacias.id)).toMatchObject({ rol: 'VACIAS', destino: 'REENTORE' });
 
     expect((await crear(agent, { fecha: '2025-09-20', modalidad: 'IATF', lineas: [{ loteId: vacias.id }] }, 400)).errors[0]).toMatch(/se vuelven a servir una sola vez, en un entore con toros/);
@@ -208,7 +210,7 @@ describe('R7/R8/R9: aborto, falladas y destete', () => {
     expect((await etapa(agent, p.id, 'ABORTO', { fecha: '2026-02-01', aVacias: true, lineas: [{ loteId: Vacas.id, cabezas: 2 }] }, 400)).errors[0]).toMatch(/van a engorde: elegí otro potrero/);
     await etapa(agent, p.id, 'ABORTO', { fecha: '2026-02-01', aVacias: true, potreroId: P9.id, lineas: [{ loteId: Vacas.id, cabezas: 2 }] });
     expect(await enPotreros(campo.id)).toMatchObject({ 'P1 Vacas de cría': 98, 'P9 Vacas invernar': 5 });
-    const abortaron = await lote('Lote 1-a · engorde');
+    const abortaron = await lote(ultimoLote({ potreroId: P9.id, activo: true }));
     expect(await rol(p.id, abortaron.id)).toMatchObject({ rol: 'LIBRES', destino: 'INVERNADA' });
 
     // Parición: 60 paridas con 60 terneros en P1. R8.
@@ -221,12 +223,12 @@ describe('R7/R8/R9: aborto, falladas y destete', () => {
     expect(await enPotreros(campo.id)).toMatchObject({ 'P1 Vacas de cría': 60, 'P9 Vacas invernar': 43 });
     // Se sumaron a una parte de engorde que ya estaba en P9: el lote se cierra.
     expect((await rol(p.id, Vacas.id)).hasta).not.toBeNull();
-    const engorde = await lote('Lote 1-a · engorde');
-    expect(engorde).toMatchObject({ potreroId: P9.id });
+    const engorde = await lote(ultimoLote({ potreroId: P9.id, activo: true }));
+    expect(engorde).toMatchObject({ id: abortaron.id, potreroId: P9.id });
     expect(await rol(p.id, engorde.id)).toMatchObject({ rol: 'LIBRES', destino: 'INVERNADA' });
 
     // Destete: terneros y vacas no van al mismo potrero; las vacas se pueden mover.
-    const terneros = await lote('Lote 4 · may-2026');
+    const terneros = await lote(loteDelProceso(p.id, 'CRIAS', { mes: '2026-05' }));
     expect((await etapa(agent, p.id, 'DESTETE', { fecha: '2026-11-10', lineas: [{ loteId: terneros.id, destinoPotreroId: P8.id, madresPotreroId: P8.id }] }, 400)).errors[0]).toMatch(
       /Los terneros y las vacas .* no pueden quedar en el mismo potrero/,
     );

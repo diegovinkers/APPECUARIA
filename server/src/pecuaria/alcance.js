@@ -49,6 +49,7 @@ const campoDe = {
   potrero: async (id) => (await prisma.potrero.findUnique({ where: { id }, select: { campoId: true } }))?.campoId,
   lote: async (id) => (await prisma.lote.findUnique({ where: { id }, select: { campoId: true } }))?.campoId,
   movimiento: async (id) => (await prisma.movimiento.findUnique({ where: { id }, select: { campoId: true } }))?.campoId,
+  aparte: async (id) => (await prisma.aparte.findUnique({ where: { id }, select: { lote: { select: { campoId: true } } } }))?.lote.campoId,
   proceso: (id) => campoDeProceso(id),
   toro: (id) => campoDeToro(id),
   lecturaPasto: async (id) => (await campoDeLectura(id)) ?? undefined,

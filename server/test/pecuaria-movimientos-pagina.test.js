@@ -7,20 +7,21 @@ import { auditoria, prepararCampo } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
-// Campo ficticio:
+// Campo ficticio (lotes en grupos: B es un grupo del lote A, otra categoría):
 //   P1  CN, 100 ha: lote A = 350 Terneros de 250 kg
-//   P2  Raygras, 50 ha: lote B = 100 Vacas de 300 kg
+//   P2  Raygras, 50 ha: grupo B del lote A = 100 Vacas de 300 kg
 //   P3  Raygras, 40 ha: vacío
 async function preparar() {
   const base = await prepararCampo();
   const p1 = await base.potrero('P1', { hectareas: 100, usoNombre: 'Campo natural', lotes: [['Lote A', 'Terneros', 350, 250]] });
-  const p2 = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras', lotes: [['Lote B', 'Vacas', 100, 300]] });
+  const A = p1.lote['Lote A'];
+  const p2 = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras', lotes: [['B', 'Vacas', 100, 300, { de: A }]] });
   const p3 = await base.potrero('P3', { hectareas: 40, usoNombre: 'Raygras' });
-  return { ...base, P1: p1.potrero, P2: p2.potrero, P3: p3.potrero, A: p1.lote['Lote A'], B: p2.lote['Lote B'] };
+  return { ...base, P1: p1.potrero, P2: p2.potrero, P3: p3.potrero, A, B: p2.lote.B };
 }
 
 const mover = async (agent, body, esperado = 201) => (await agent.post('/api/pecuaria/movimientos').send(body).expect(esperado)).body;
-const revertir = (agent, id, esperado = 201) => agent.post(`/api/pecuaria/movimientos/${id}/revertir`).expect(esperado);
+const revertir = (agent, id, esperado = 201) => agent.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(esperado);
 const lista = async (agent, campo, query = '') => (await agent.get(`/api/pecuaria/campos/${campo.id}/movimientos${query}`).expect(200)).body;
 const lineas = async (agent, potrero) =>
   (await agent.get(`/api/pecuaria/potreros/${potrero.id}`).expect(200)).body.stock?.lineas.map((l) => [l.lote, l.categoria, l.cabezas, l.pesoPromedioKg]) ?? [];
@@ -64,7 +65,8 @@ describe('lista de movimientos del campo', () => {
         cabezas: 20,
         destinoPotreroId: P3.id,
         modo: 'NUEVO',
-        nuevoLote: { nombre: 'Nuevos', categoriaId: cat.Terneros },
+        mismoLote: true,
+        categoriaId: cat.Terneros,
       })
     ).movimiento;
     return { ...ctx, m1, m2, m3 };
@@ -79,7 +81,7 @@ describe('lista de movimientos del campo', () => {
       modo: 'SUMAR',
       cabezas: 50,
       loteOrigen: { nombre: 'Lote A' },
-      loteDestino: { nombre: 'Lote B' },
+      loteDestino: { nombre: 'Lote A' },
       potreroOrigen: { nombre: 'P1' },
       potreroDestino: { nombre: 'P2' },
       categoriaOrigen: 'Terneros',
@@ -120,7 +122,7 @@ describe('revertir un movimiento', () => {
     const { body } = await revertir(agent, movimiento.id);
     expect(body.movimiento).toMatchObject({ modo: 'REVERSION', revierteA: movimiento.id, cabezas: 50 });
     expect(await lineas(agent, P1)).toEqual([['Lote A', 'Terneros', 350, 250]]);
-    expect(await lineas(agent, P2)).toEqual([['Lote B', 'Vacas', 100, 300]]);
+    expect(await lineas(agent, P2)).toEqual([['Lote A', 'Vacas', 100, 300]]);
 
     const { movimientos } = await lista(agent, campo);
     expect(movimientos.map((m) => [m.modo, m.revertido])).toEqual([
@@ -131,22 +133,23 @@ describe('revertir un movimiento', () => {
     expect(fila).toMatchObject({ entidad: 'movimiento', entidadId: String(movimiento.id) });
   });
 
-  it('un lote nuevo se cierra y el de origen vuelve', async () => {
+  it('un grupo nuevo se cierra y el lote de origen vuelve a tener todo', async () => {
     const { agent, cat, P1, P3, A } = await preparar();
     const { movimiento } = await mover(agent, {
       loteOrigenId: A.id,
-      cabezas: 350,
+      cabezas: 300,
       destinoPotreroId: P3.id,
       modo: 'NUEVO',
-      nuevoLote: { nombre: 'N', categoriaId: cat.Terneros },
+      mismoLote: true,
+      categoriaId: cat.Terneros,
     });
-    expect((await prisma.lote.findUnique({ where: { id: A.id } })).activo).toBe(false);
+    const grupo = movimiento.loteDestinoId ?? (await prisma.lote.findFirst({ where: { raizId: A.id, potreroId: P3.id } })).id;
 
     await revertir(agent, movimiento.id);
     expect(await lineas(agent, P1)).toEqual([['Lote A', 'Terneros', 350, 250]]);
     expect(await lineas(agent, P3)).toEqual([]);
     expect((await prisma.lote.findUnique({ where: { id: A.id } })).activo).toBe(true);
-    expect((await prisma.lote.findFirst({ where: { nombre: 'N' } })).activo).toBe(false);
+    expect((await prisma.lote.findUnique({ where: { id: grupo } })).activo).toBe(false);
   });
 
   it('un lote entero vuelve a su potrero y a su categoría', async () => {
@@ -163,7 +166,7 @@ describe('revertir un movimiento', () => {
     const m2 = (await mover(agent, { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } })).movimiento;
 
     const despues = await revertir(agent, m1.id, 409);
-    expect(despues.body.errors[0]).toMatch(/hubo otros cambios en P1/);
+    expect(despues.body.errors[0]).toMatch(/Primero hay que revertir la operación #[0-9]+ del/);
 
     const { body } = await revertir(agent, m2.id);
     expect((await revertir(agent, m2.id, 409)).body.errors[0]).toMatch(/ya fue revertido/);

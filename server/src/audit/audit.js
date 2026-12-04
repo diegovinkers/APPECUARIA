@@ -63,6 +63,16 @@ export const ACCION = {
   MOVIMIENTO_REVERTIDO: 'MOVIMIENTO_REVERTIDO',
   // detalle: lo que cambió de { nombre, fechaEntrada, pesoEntradaKg }, antes y después
   LOTE_EDITADO: 'LOTE_EDITADO',
+  // Lotes en grupos, fase 3 (grupos.migracion.js): lo ya cargado pasa a la regla nueva.
+  // detalle: { antes, despues, lotes: [{ loteId, antes, ahora, raiz }], juntados: [...] }
+  LOTES_A_GRUPOS: 'LOTES_A_GRUPOS',
+  // Partidas, fase 2: lo que se completó (o corrigió) de una partida. entidad = la partida.
+  // detalle: { loteId, partidaId, antes, despues, corrige?, motivo? }
+  PARTIDA_COMPLETADA: 'PARTIDA_COMPLETADA',
+  // El aparte suelto de un lote (fase 2). entidad = el aparte.
+  // detalle: { loteId, lote, tamano, fecha }
+  APARTE_ANOTADO: 'APARTE_ANOTADO',
+  APARTE_ANULADO: 'APARTE_ANULADO',
   // Paso 5 del rediseño. entidad = el evento.
   // detalle: { evento, campoDestino, guia?, fecha, cabezas, modo, origen, destino, categoriaOrigen, categoriaDestino, nota? }
   MOVIMIENTO_ENTRE_CAMPOS: 'MOVIMIENTO_ENTRE_CAMPOS',
@@ -75,6 +85,11 @@ export const ACCION = {
   EVENTO_REGISTRADO: 'EVENTO_REGISTRADO',
   // detalle: { tipo, fecha, grupoId, registros: [ids], lotes: [{ lote, potrero, cabezas }], cambiaStock }
   EVENTO_ANULADO: 'EVENTO_ANULADO',
+  // Corregir sin revertir (fase 4 del diseño, 02/12/2026): un registro nuevo que corrige
+  // el peso de una pesada o de un movimiento, o el conteo de un recuento.
+  // entidad = evento_registro, entidad_id = el registro nuevo.
+  // detalle: { corrige: { que: 'registro' | 'movimiento', id, fecha }, tipo, lote, antes, despues, motivo }
+  REGISTRO_CORREGIDO: 'REGISTRO_CORREGIDO',
   // Procesos. entidad = proceso, entidad_id = el proceso.
   // detalle: { nombre, campania, modalidad, fecha, lotes, cabezas | enCurso }
   PROCESO_CREADO: 'PROCESO_CREADO',

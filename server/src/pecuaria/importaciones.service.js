@@ -262,6 +262,7 @@ export async function confirmar(id, { fecha, nombreCampo }, usuarioId) {
               campoId: campo.id,
               potrero,
               categoria: { id: l.categoriaId, nombre: l.categoria },
+              fecha: f,
             });
           }
           usados.add(lote.id);

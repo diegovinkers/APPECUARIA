@@ -10,7 +10,7 @@ import usersRoutes from '../src/users/users.routes.js';
 import rolesRoutes from '../src/roles/roles.routes.js';
 import asistenteRoutes from '../src/asistente/asistente.routes.js';
 import { BOB, PECUARIA_TODO, loggedAgent, rolConPermisos, superAgent, useTestDatabase, usuarioCon } from './helpers.js';
-import { dia, prepararCampo } from './pecuaria-helpers.js';
+import { dia, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
@@ -28,7 +28,7 @@ async function dosEstancias() {
   const { potrero: P2, lote: l2 } = await base.potrero('2', { hectareas: 40, lotes: [['B', 'Terneros', 50, 200]] });
   const otra = await prisma.campo.create({ data: { sigla: 'OT', nombre: 'Otra Estancia' } });
   const PO = await prisma.potrero.create({ data: { campoId: otra.id, nombre: 'O1', hectareas: 30 } });
-  const LO = await prisma.lote.create({ data: { campoId: otra.id, potreroId: PO.id, categoriaId: base.cat.Terneros, nombre: 'O1 · Terneros' } });
+  const LO = await prisma.lote.create({ data: { ...(await numeroDeLote()), campoId: otra.id, potreroId: PO.id, categoriaId: base.cat.Terneros, nombre: 'O1 · Terneros' } });
   await prisma.versionStock.create({
     data: {
       potreroId: PO.id,
@@ -107,13 +107,13 @@ describe('permisos de Pecuaria por rol', () => {
     const capataz = await loggedAgent(CAPATAZ);
     const { body } = await capataz
       .post('/api/pecuaria/movimientos')
-      .send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'SUMAR', loteDestinoId: B.id })
+      .send({ loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true, categoriaId: A.categoriaId })
       .expect(201);
     const id = body.movimiento?.id ?? body.id ?? (await prisma.movimiento.findFirst({ select: { id: true } })).id;
-    await capataz.post(`/api/pecuaria/movimientos/${id}/revertir`).expect(403);
+    await capataz.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(403);
     await capataz.post('/api/pecuaria/categorias').send({ nombre: 'Nueva' }).expect(403);
     // El que tiene ANULAR sí.
-    await jefe.post(`/api/pecuaria/movimientos/${id}/revertir`).expect(201);
+    await jefe.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
   });
 });
 
@@ -171,7 +171,7 @@ describe('alcance por estancia', () => {
       .send({ loteOrigenId: LO.id, cabezas: 5, destinoPotreroId: P2.id, modo: 'NUEVO', nuevoLote: { categoriaId: LO.categoriaId } })
       .expect(201);
     const id = body.movimiento?.id ?? body.id ?? (await prisma.movimiento.findFirst({ select: { id: true } })).id;
-    await encargado.post(`/api/pecuaria/movimientos/${id}/revertir`).expect(404);
+    await encargado.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(404);
   });
 
   it('importa solo la planilla de su estancia; una estancia nueva pide "todas"', async () => {

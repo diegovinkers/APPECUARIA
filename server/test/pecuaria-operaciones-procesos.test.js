@@ -168,16 +168,16 @@ describe('anular la carga', () => {
     const vacias = await prisma.lote.findFirst({ where: { potreroId: manga.id, activo: true, id: { not: Vacas.id } } });
 
     // Desde la operación, la carga no se deshace.
-    const { body: r1 } = await agent.post(`${API}/operaciones/${id}/anular-ultimo`).expect(409);
+    const { body: r1 } = await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba' }).expect(409);
     expect(r1.errors[0]).toMatch(/El paso 2 es la carga del proceso "IATF EJ": anulala desde el proceso/);
-    await agent.post(`${API}/operaciones/${id}/revertir`).expect(409);
+    await agent.post(`${API}/operaciones/${id}/revertir`).send({ motivo: 'Prueba' }).expect(409);
 
     // Salen las preñadas: anular la carga pide primero anular esa salida.
     await sacar(agent, id, [{ loteId: Vacas.id, cabezas: 80, destinoPotreroId: P8.id }]);
     const carga = await cargaDe(agent, p.id);
     const { body: r2 } = await agent.post(`${API}/procesos/${p.id}/cargas/${carga.grupoId}/anular`).expect(409);
     expect(r2.errors[0]).toMatch(/Después de esta carga hubo otros pasos en la operación/);
-    await agent.post(`${API}/operaciones/${id}/anular-ultimo`).expect(201);
+    await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba' }).expect(201);
 
     // Ahora sí: todo vuelve a P1, como antes de la ecografía.
     await pedido(agent.post(`${API}/procesos/${p.id}/cargas/${carga.grupoId}/anular`), 200);
@@ -210,7 +210,7 @@ describe('una ecografía en la Manga que no movió nada (revisión de la fase 6)
     expect(await stock(P8.id)).toEqual([['Vacas', 'Vacas de cría', 103]]);
 
     // Anulada la salida, la carga sí: vuelven a P1.
-    await agent.post(`${API}/operaciones/${id}/anular-ultimo`).expect(201);
+    await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba' }).expect(201);
     await pedido(agent.post(`${API}/procesos/${p.id}/cargas/${carga.grupoId}/anular`), 200);
     expect(await stock(P1.id)).toEqual([['Vacas', 'Vacas de cría', 103]]);
     expect(await rol(p.id, Vacas.id)).toMatchObject({ rol: 'VIENTRES' });

@@ -222,8 +222,8 @@ describe('R8: vacas y terneros por potrero', () => {
 describe('R10: avisos por mezcla', () => {
   it('grupos de manejo por nombre, con su Wagyu', () => {
     expect(grupoDeManejo('Vacas de cría Wagyu')).toBe('VIENTRES');
-    expect(grupoDeManejo('Vaquillonas +2 preñadas')).toBe('VIENTRES');
-    expect(grupoDeManejo('VACAS PARIDAS')).toBe('CRIA');
+    expect(grupoDeManejo('Vaquillonas +2 preñadas')).toBeNull(); // dice un estado: sin grupo (fase 2)
+    expect(grupoDeManejo('VACAS PARIDAS')).toBeNull();
     expect(grupoDeManejo('Vacas invernar Wagyu')).toBe('ENGORDE_HEMBRAS');
     expect(grupoDeManejo('Novillos 2-3')).toBe('ENGORDE_MACHOS');
     expect(grupoDeManejo('Novillos Wagyu 1-2')).toBe('ENGORDE_MACHOS');
@@ -255,17 +255,17 @@ describe('R10: avisos por mezcla', () => {
     // Sin aviso.
     expect(juntos('Vacas paridas', 'Terneros chicos', 'Terneras chicas', 'Vaquillonas +2 preñadas')).toEqual([]);
     expect(juntos('Vacas de cría', 'Vacas de cría Wagyu', 'Vaquillonas 1-2')).toEqual([]);
-    expect(juntos('Vacas invernar', 'Vacas CUT')).toEqual([]);
+    expect(juntos('Vacas invernar', 'Vaquillonas 1-2 invernar')).toEqual([]);
     expect(juntos('Novillos 1-2', 'Novillos 2-3', 'Terneros')).toEqual([]);
     expect(juntos('Terneras', 'Terneras Wagyu')).toEqual([]);
     expect(juntos('Vaquillonas', 'Vaquillonas')).toEqual([]);
     expect(juntos('Caballos', 'Novillos')).toEqual([]);
     // Con aviso.
-    expect(juntos('Novillos 1-2', 'Vacas de cría')).toEqual(['Quedan juntos Novillos 1-2 y Vacas de cría: no se suelen mezclar (engorde de machos con vientres)']);
+    expect(juntos('Novillos 1-2', 'Vacas de cría')).toEqual(['Quedan juntos Novillos 1-2 y Vacas de cría: no se suelen mezclar (novillos con vientres)']);
     expect(juntos('Terneros', 'Terneras')).toHaveLength(1);
     expect(juntos('Novillos', 'Terneras')).toHaveLength(1);
     expect(juntos('Vaquillonas', 'Toros')).toHaveLength(1);
-    expect(juntos('Vacas paridas', 'Vacas invernar')).toHaveLength(1);
+    expect(juntos('Vacas CUT', 'Vacas invernar')).toHaveLength(1);
     expect(juntos('Vacas de cría', 'Terneros')).toHaveLength(1);
     expect(juntos('Vacas invernar', 'Terneras')).toHaveLength(1);
   });

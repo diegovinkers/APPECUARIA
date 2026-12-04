@@ -341,7 +341,8 @@ describe('los movimientos quedan vinculados a su tipo', () => {
   async function preparar() {
     const base = await agente();
     const p1 = await base.potrero('P1', { hectareas: 100, lotes: [['Lote A', 'Terneros', 300, 250]] });
-    const p2 = await base.potrero('P2', { hectareas: 50, lotes: [['Lote B', 'Terneros', 100, 300]] });
+    // Lotes en grupos: B es un grupo del lote A (solo se suma al mismo lote).
+    const p2 = await base.potrero('P2', { hectareas: 50, lotes: [['Lote B', 'Terneros', 100, 300, { de: p1.lote['Lote A'] }]] });
     const p3 = await base.potrero('P3', { hectareas: 40 });
     return { ...base, P1: p1.potrero, P2: p2.potrero, P3: p3.potrero, A: p1.lote['Lote A'], B: p2.lote['Lote B'] };
   }
@@ -351,10 +352,11 @@ describe('los movimientos quedan vinculados a su tipo', () => {
   it('SUMAR, NUEVO, ENTERO, CATEGORIA y REVERSION tienen su tipo del catálogo', async () => {
     const { agent, cat, P1, P2, P3, A, B } = await preparar();
     const sumar = await mover(agent, { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P2.id, modo: 'SUMAR', loteDestinoId: B.id });
-    const nuevo = await mover(agent, { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { nombre: 'Lote C', categoriaId: cat.Terneros } });
-    const entero = await mover(agent, { loteOrigenId: B.id, cabezas: 110, destinoPotreroId: P1.id, modo: 'ENTERO' });
-    const categoria = await mover(agent, { loteOrigenId: B.id, cabezas: 110, destinoPotreroId: P1.id, modo: 'CATEGORIA', categoriaId: cat.Terneras });
-    const reversion = (await agent.post(`${API}/movimientos/${categoria.id}/revertir`).expect(201)).body;
+    const nuevo = await mover(agent, { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Novillos });
+    // (a P3: en P1 se juntaría con A, que es el mismo grupo)
+    const entero = await mover(agent, { loteOrigenId: B.id, cabezas: 110, destinoPotreroId: P3.id, modo: 'ENTERO' });
+    const categoria = await mover(agent, { loteOrigenId: B.id, cabezas: 110, destinoPotreroId: P3.id, modo: 'CATEGORIA', categoriaId: cat.Terneras });
+    const reversion = (await agent.post(`${API}/movimientos/${categoria.id}/revertir`).send({ motivo: 'Prueba' }).expect(201)).body;
     const reversionId = reversion.movimiento?.id ?? reversion.id;
 
     expect(await claveDe(sumar.id)).toBe('SUMAR_LOTE');

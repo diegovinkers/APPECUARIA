@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { VALORES_ALTURA } from './pasto.js';
 import { MM_MAXIMO } from './lluvia.js';
+import { CLAVES_DICOSE } from './dicose.js';
 
 // Texto opcional: "", "   ", null o ausente se guardan como null.
 const textoOpcional = (max, mensaje) =>
@@ -108,6 +109,10 @@ const pesoCategoria = numeroOpcional('El peso promedio tiene que ser un número 
 const precioCategoria = numeroOpcional('El precio tiene que ser un número de dólares mayor que cero', 10_000_000);
 const precioPor = z.enum(['KG', 'CABEZA'], { error: 'El precio es por KG o por CABEZA' });
 
+// Grupo de manejo (avisos de mezcla) y línea de DICOSE (fase 2). null = ninguno.
+const grupoManejo = z.enum(['VIENTRES', 'ENGORDE_HEMBRAS', 'RECRIA', 'DESTETADOS', 'ENGORDE_MACHOS', 'TOROS'], { error: 'Ese grupo de manejo no existe' }).nullable();
+const lineaDicose = z.enum(CLAVES_DICOSE, { error: 'Esa línea de DICOSE no existe' }).nullable();
+
 export const crearCategoriaSchema = z.object({
   nombre: nombre(60, 'de la categoría'),
   especie: especie.default('VACUNO'),
@@ -119,6 +124,9 @@ export const crearCategoriaSchema = z.object({
   pesoPromedioKg: pesoCategoria.optional(),
   precioUsd: precioCategoria.optional(),
   precioPor: precioPor.optional(),
+  // Si no vienen, salen del nombre.
+  grupoManejo: grupoManejo.optional(),
+  lineaDicose: lineaDicose.optional(),
 });
 
 export const editarCategoriaSchema = z.object({
@@ -132,6 +140,8 @@ export const editarCategoriaSchema = z.object({
   pesoPromedioKg: pesoCategoria.optional(),
   precioUsd: precioCategoria.optional(),
   precioPor: precioPor.optional(),
+  grupoManejo: grupoManejo.optional(),
+  lineaDicose: lineaDicose.optional(),
 });
 
 // --- Tipos de movimiento y causas ("libro del rodeo") ---
@@ -311,7 +321,12 @@ export const stockSchema = z.object({
       { error: 'Las líneas tienen que ser una lista' },
     )
     .max(50, 'Demasiadas categorías'),
-  nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
+  // El motivo de la corrección es obligatorio (Diego, 02/12): queda en la foto.
+  nota: z
+    .string({ error: 'Escribí el motivo de la corrección' })
+    .trim()
+    .min(1, 'Escribí el motivo de la corrección')
+    .max(255, 'El motivo no puede superar los 255 caracteres'),
 });
 
 export const usoSchema = z.object({
@@ -324,6 +339,23 @@ export const usoSchema = z.object({
 // --- Lotes y movimientos ---
 
 const idPositivo = (mensaje) => z.int({ error: mensaje }).positive(mensaje);
+
+// Partidas (plan 2026-12-02-partidas-fase1): de qué partidas son los que
+// salen, si se sabe. Opcional: si no viene, se reparte proporcional.
+const repartoPartidas = z
+  .array(
+    z.object({
+      partidaId: idPositivo('La partida no es válida'),
+      cabezas: z.int({ error: 'Las cabezas tienen que ser un número entero' }).min(1, 'Cada partida tiene que llevar al menos una cabeza'),
+    }),
+    { error: 'Las partidas tienen que ser una lista' },
+  )
+  .min(1, 'Elegí de qué partidas salen')
+  .max(50, 'Demasiadas partidas')
+  .optional();
+
+// G3: el ajuste de hoy que corrige algo viejo (el movimiento o el registro que corrige).
+const corrigeA = idPositivo('Lo que se corrige no es válido').optional();
 
 // Editar un lote: el nombre y, en el feedlot, la entrada al corral (fecha y
 // peso promedio). Vacío (null) borra el dato. Tiene que venir algo.
@@ -349,8 +381,39 @@ export const loteSchema = z
   })
   .refine((d) => Object.values(d).some((v) => v !== undefined), 'No hay nada para cambiar');
 
+// Completar lo que es "no sé" de una partida (fase 2, la carga firme). Cada
+// campo es opcional; los que ya tienen dato solo los corrige el superadmin,
+// con motivo (lo controla el servicio).
+export const partidaSchema = z
+  .object({
+    origen: z.enum(['NACIDO', 'COMPRADO'], { error: 'El origen tiene que ser "nacidos acá" o "comprados"' }).optional(),
+    zafra: z
+      .string({ error: 'La zafra tiene que ser un texto' })
+      .trim()
+      .regex(/^\d{2}$/, 'La zafra son dos números (por ejemplo, 26 para la de julio 2026 a junio 2027)')
+      .optional(),
+    nacimientoDesde: fechaDato.optional(),
+    nacimientoHasta: fechaDato.optional(),
+    fechaCompra: fechaDato.optional(),
+    motivo: textoOpcional(255, 'El motivo no puede superar los 255 caracteres').optional(),
+  })
+  .refine((d) => ['origen', 'zafra', 'nacimientoDesde', 'nacimientoHasta', 'fechaCompra'].some((k) => d[k] !== undefined), 'No hay nada para cambiar')
+  .refine((d) => !d.nacimientoHasta || d.nacimientoDesde, { message: 'Falta desde cuándo nacieron', path: ['nacimientoDesde'] })
+  .refine((d) => !d.nacimientoDesde || !d.nacimientoHasta || d.nacimientoDesde <= d.nacimientoHasta, {
+    message: 'La fecha "desde" no puede ser posterior a "hasta"',
+    path: ['nacimientoHasta'],
+  });
+
 // Una sola escala para todos los potreros (pasto.js).
 const alturaPasto = z.enum(VALORES_ALTURA, { error: 'El pasto tiene que ser Bajo, Medio o Alto' });
+
+// El aparte (fase 2): punta / medio / cola.
+export const tamanoAparte = z.enum(['PUNTA', 'MEDIO', 'COLA'], { error: 'El aparte tiene que ser punta, medio o cola' });
+const aparteMovimiento = z
+  .object({ sale: tamanoAparte.optional(), queda: tamanoAparte.optional() }, { error: 'El aparte tiene que decir qué sale y qué queda' })
+  .optional();
+
+export const aparteSchema = z.object({ tamano: tamanoAparte, fecha: fechaDato.default(() => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Montevideo' })) });
 
 const movimientoBase = z.object({
   fecha: fechaDato.optional(),
@@ -385,6 +448,9 @@ const movimientoBase = z.object({
   // Pasto (opcional): cómo quedó el potrero que dejan y cómo está al que llegan.
   pastoOrigen: alturaPasto.nullish(),
   pastoDestino: alturaPasto.nullish(),
+  partidas: repartoPartidas,
+  aparte: aparteMovimiento,
+  corrigeAId: corrigeA,
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
 });
 
@@ -412,7 +478,7 @@ export const sacarSchema = z.object({
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
   partes: z
     .array(
-      movimientoBase.pick({ cabezas: true, pesoPromedioKg: true, loteDestinoId: true, nuevoLote: true, categoriaId: true, pastoDestino: true }).extend({
+      movimientoBase.pick({ cabezas: true, pesoPromedioKg: true, loteDestinoId: true, nuevoLote: true, categoriaId: true, pastoDestino: true, aparte: true }).extend({
         loteId: idPositivo('Elegí el lote de la Manga'),
         destinoPotreroId: idPositivo('Elegí el potrero de destino'),
         modo: movimientoBase.shape.modo.optional(),
@@ -514,6 +580,9 @@ export const entradaSalidaSchema = z.object({
   campoId: idPositivo('La estancia no es válida').optional(),
   operacionId: idPositivo('La operación no es válida').optional(),
   loteMadresId: idPositivo('El lote de las madres no es válido').optional(),
+  // Salidas: de qué partidas salen (opcional).
+  partidas: repartoPartidas,
+  corrigeAId: corrigeA,
   lineas: z
     .array(
       z.object({
@@ -561,6 +630,8 @@ export const eventoSchema = z.object({
   // evento se anota ahí; operacionId suma esos pasos a una operación abierta.
   porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
   operacionId: idPositivo('La operación no es válida').optional(),
+  // G3: el registro viejo que esta carga corrige (sin pantalla todavía).
+  corrigeAId: corrigeA,
   // Procesos: un entore o una inseminación que empieza un servicio.
   empezarServicio: z
     .object({ nombre: textoOpcional(120, 'El nombre del proceso no puede superar los 120 caracteres').optional() }, { error: 'empezarServicio tiene que ser un objeto' })
@@ -813,3 +884,28 @@ export const lluviaSchema = z.object({
     .max(300, 'Son demasiados potreros de una vez'),
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
 });
+
+// Revertir y anular (fase 4 de las mejoras de diseño, 02/12/2026): el motivo
+// es obligatorio y queda guardado (quién, cuándo y por qué).
+const motivoObligatorio = z
+  .string({ error: 'Escribí por qué' })
+  .trim()
+  .min(3, 'Escribí por qué (al menos 3 letras)')
+  .max(255, 'El motivo no puede superar los 255 caracteres');
+// paso: "Anular el último paso" manda el que la pantalla cree que es el último.
+export const revertirSchema = z.object({ motivo: motivoObligatorio, paso: z.number().int().positive().optional() });
+
+// Corregir sin revertir (regla d): el peso de una pesada o de un movimiento,
+// el conteo de un recuento. Queda un registro nuevo que dice qué corrige.
+const pesoCorregido = z
+  .number({ error: 'Escribí el peso' })
+  .positive('El peso tiene que ser mayor que cero')
+  .max(2000, 'El peso es demasiado alto');
+export const corregirSchema = z
+  .object({
+    motivo: motivoObligatorio,
+    pesoPromedioKg: pesoCorregido.optional(),
+    contadas: z.number({ error: 'Escribí cuántas se contaron' }).int('Las cabezas tienen que ser un número entero').min(0, 'No pueden ser menos de 0').optional(),
+  })
+  .refine((b) => (b.pesoPromedioKg != null) !== (b.contadas != null), 'Escribí el peso o el conteo nuevo');
+export const corregirPesoSchema = z.object({ motivo: motivoObligatorio, pesoPromedioKg: pesoCorregido });

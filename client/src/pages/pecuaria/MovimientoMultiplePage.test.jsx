@@ -22,7 +22,7 @@ vi.mock('../../hooks/usePotreros', () => ({
   }),
 }));
 
-const { default: MovimientoMultiplePage } = await import('./MovimientoMultiplePage.jsx');
+const { default: MovimientoMultiplePage, pasoParaApi } = await import('./MovimientoMultiplePage.jsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let contenedor;
@@ -123,21 +123,32 @@ describe('Movimiento múltiple', () => {
     expect(contenedor.querySelector('[data-testid="en-cadena"]')).toBeNull();
   });
 
-  it('en cadena: si el anterior suma al único lote del destino, explica qué elegir; al cambiarlo, el lote aparece solo', async () => {
+  it('lotes en grupos: sin "sumar" ni "lote nuevo"; una parte sigue siendo del mismo lote', async () => {
     await montar();
     elegir('Potrero de origen del movimiento 1', 1);
     elegir('Lote del movimiento 1', 11);
-    elegir('Potrero de destino del movimiento 1', 2);
-    const radio = (texto) => [...contenedor.querySelectorAll('label')].find((l) => l.textContent.includes(texto)).querySelector('input');
-    act(() => radio('Sumar al lote B').click());
-    act(() => boton('Agregar otro movimiento').click());
-    expect(contenedor.querySelector('select[aria-label="Potrero de origen del movimiento 2"]').value).toBe('2');
-    expect(contenedor.querySelector('select[aria-label="Lote del movimiento 2"]').value).toBe('');
-    expect(contenedor.querySelector('[data-testid="en-cadena"]').textContent).toContain('Formar un lote nuevo');
+    elegir('Potrero de destino del movimiento 1', 3);
+    expect(contenedor.textContent).not.toMatch(/Sumar al lote|Formar un lote nuevo/);
+    expect(contenedor.querySelector('[data-testid="mismo-lote-1"]').textContent).toBe('Va el grupo entero: sigue siendo el lote A.');
+    const cabezas = contenedor.querySelector('input[aria-label="Cabezas del movimiento 1"]');
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    act(() => {
+      set.call(cabezas, '40');
+      cabezas.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(contenedor.querySelector('[data-testid="mismo-lote-1"]').textContent).toBe('Siguen siendo del lote A.');
+    elegir('Categoría de los que van del movimiento 1', 2);
+    await act(async () => boton('Ver cómo queda').click());
+    expect(api.vistaPreviaMultiple.mock.calls[0][0].pasos).toEqual([{ loteOrigenId: 11, cabezas: 40, destinoPotreroId: 3, modo: 'NUEVO', mismoLote: true, categoriaId: 2 }]);
+  });
 
-    act(() => radio('Formar un lote nuevo').click());
-    expect(contenedor.querySelector('select[aria-label="Lote del movimiento 2"]').value).toBe('22');
-    expect(contenedor.querySelector('[data-testid="en-cadena"]').textContent).toContain('Lo podés cambiar');
+  it('las cuentas de un paso: el grupo entero o una parte; la categoría solo si cambia', () => {
+    const lote = { loteId: 11, categoriaId: 1, cabezas: 100 };
+    const paso = { cabezas: '100', destinoPotreroId: '3', categoriaId: '', peso: '' };
+    expect(pasoParaApi(paso, lote)).toEqual({ loteOrigenId: 11, cabezas: 100, destinoPotreroId: 3, modo: 'ENTERO' });
+    expect(pasoParaApi({ ...paso, cabezas: '30', categoriaId: '1', peso: '180' }, lote)).toEqual({ loteOrigenId: 11, cabezas: 30, destinoPotreroId: 3, modo: 'NUEVO', mismoLote: true, pesoPromedioKg: 180 });
+    expect(pasoParaApi({ ...paso, cabezas: '120' }, lote)).toBeNull();
+    expect(pasoParaApi({ ...paso, destinoPotreroId: '' }, lote)).toBeNull();
   });
 
   it('en cadena: si en el destino no había nada antes de empezar, el paso nuevo arranca vacío', async () => {

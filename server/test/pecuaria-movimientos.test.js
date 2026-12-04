@@ -7,24 +7,27 @@ import { auditoria, hoy, prepararCampo } from './pecuaria-helpers.js';
 
 useTestDatabase();
 
-// Campo ficticio:
+// Campo ficticio (lotes en grupos: B es un grupo del lote A, otra categoría):
 //   P1  CN, 100 ha: lote A = 350 Terneros de 250 kg
-//   P2  Raygras, 50 ha: lote B = 100 Vacas de 300 kg
+//   P2  Raygras, 50 ha: grupo B del lote A = 100 Vacas de 300 kg
 //   P3  Raygras, 40 ha: vacío
+//   P4  sin uso: lote C = 5 Vacas (otro lote, para los nombres)
 async function preparar() {
   const base = await prepararCampo();
   const p1 = await base.potrero('P1', { hectareas: 100, usoNombre: 'Campo natural', lotes: [['Lote A', 'Terneros', 350, 250]] });
-  const p2 = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras', lotes: [['Lote B', 'Vacas', 100, 300]] });
+  const A = p1.lote['Lote A'];
+  const p2 = await base.potrero('P2', { hectareas: 50, usoNombre: 'Raygras', lotes: [['B', 'Vacas', 100, 300, { de: A }]] });
   const p3 = await base.potrero('P3', { hectareas: 40, usoNombre: 'Raygras' });
-  return { ...base, P1: p1.potrero, P2: p2.potrero, P3: p3.potrero, A: p1.lote['Lote A'], B: p2.lote['Lote B'] };
+  const p4 = await base.potrero('P4', { lotes: [['Lote C', 'Vacas', 5, 300]] });
+  return { ...base, P1: p1.potrero, P2: p2.potrero, P3: p3.potrero, A, B: p2.lote.B, C: p4.lote['Lote C'] };
 }
 
 const mover = (agent, body, esperado = 201) => agent.post('/api/pecuaria/movimientos').send(body).expect(esperado);
 const lineas = async (agent, potrero) =>
   (await agent.get(`/api/pecuaria/potreros/${potrero.id}`).expect(200)).body.stock?.lineas.map((l) => [l.lote, l.categoria, l.cabezas, l.pesoPromedioKg]) ?? [];
 
-describe('mover parte de un lote a otro lote', () => {
-  it('50 terneros pesados del lote A se suman al lote B: toman su categoría y se recalculan los promedios', async () => {
+describe('mover parte de un lote a otro grupo del mismo lote', () => {
+  it('50 terneros pesados del lote A se suman a su grupo B: toman su categoría y se recalculan los promedios', async () => {
     const { agent, P1, P2, A, B } = await preparar();
     const { body } = await mover(agent, {
       loteOrigenId: A.id,
@@ -39,7 +42,7 @@ describe('mover parte de un lote a otro lote', () => {
     expect(body.movimiento).toMatchObject({ fecha: hoy(), cabezas: 50, modo: 'SUMAR', categoriaOrigen: 'Terneros', categoriaDestino: 'Vacas' });
     // A: (350 × 250 − 50 × 280) / 300 = 245 ; B: (100 × 300 + 50 × 280) / 150 = 293,33
     expect(await lineas(agent, P1)).toEqual([['Lote A', 'Terneros', 300, 245]]);
-    expect(await lineas(agent, P2)).toEqual([['Lote B', 'Vacas', 150, 293.33]]);
+    expect(await lineas(agent, P2)).toEqual([['Lote A', 'Vacas', 150, 293.33]]);
 
     const versiones = await prisma.versionStock.findMany({ where: { origen: 'MOVIMIENTO' } });
     expect(versiones).toHaveLength(2);
@@ -48,7 +51,7 @@ describe('mover parte de un lote a otro lote', () => {
       cabezas: 50,
       modo: 'SUMAR',
       origen: { lote: 'Lote A', potrero: 'P1' },
-      destino: { lote: 'Lote B', potrero: 'P2' },
+      destino: { lote: 'Lote A', potrero: 'P2' },
       categoriaDestino: 'Vacas',
     });
   });
@@ -58,12 +61,20 @@ describe('mover parte de un lote a otro lote', () => {
     await mover(agent, { loteOrigenId: A.id, cabezas: 50, destinoPotreroId: P2.id, modo: 'SUMAR', loteDestinoId: B.id });
     expect(await lineas(agent, P1)).toEqual([['Lote A', 'Terneros', 300, 250]]);
     // (100 × 300 + 50 × 250) / 150 = 283,33
-    expect(await lineas(agent, P2)).toEqual([['Lote B', 'Vacas', 150, 283.33]]);
+    expect(await lineas(agent, P2)).toEqual([['Lote A', 'Vacas', 150, 283.33]]);
+  });
+
+  it('a un lote distinto no se suma (dos lotes nunca se juntan)', async () => {
+    const { agent, P1, A, C } = await preparar();
+    const p4 = (await prisma.lote.findUnique({ where: { id: C.id } })).potreroId;
+    const res = await mover(agent, { loteOrigenId: A.id, cabezas: 5, destinoPotreroId: p4, modo: 'SUMAR', loteDestinoId: C.id }, 400);
+    expect(res.body.errors[0]).toMatch(/Son lotes distintos \(Lote A y Lote C\)/);
+    expect(await lineas(agent, P1)).toEqual([['Lote A', 'Terneros', 350, 250]]);
   });
 });
 
-describe('formar un lote nuevo', () => {
-  it('en un potrero vacío, con nombre y categoría', async () => {
+describe('separar un grupo (sin lotes nuevos)', () => {
+  it('en un potrero vacío: un grupo del mismo lote', async () => {
     const { agent, cat, P1, P3, A } = await preparar();
     const { body } = await mover(agent, {
       loteOrigenId: A.id,
@@ -71,42 +82,46 @@ describe('formar un lote nuevo', () => {
       pesoPromedioKg: 270,
       destinoPotreroId: P3.id,
       modo: 'NUEVO',
-      nuevoLote: { nombre: 'Terneros pesados', categoriaId: cat['Terneros'] },
+      mismoLote: true,
+      categoriaId: cat['Terneros'],
     });
-    expect(body.movimiento).toMatchObject({ modo: 'NUEVO', loteDestino: 'Terneros pesados' });
-    expect(await lineas(agent, P3)).toEqual([['Terneros pesados', 'Terneros', 100, 270]]);
+    expect(body.movimiento).toMatchObject({ modo: 'NUEVO', loteDestino: 'Lote A' });
+    expect(await lineas(agent, P3)).toEqual([['Lote A', 'Terneros', 100, 270]]);
     // (350 × 250 − 100 × 270) / 250 = 242
     expect(await lineas(agent, P1)).toEqual([['Lote A', 'Terneros', 250, 242]]);
   });
 
-  it('en el mismo potrero (separar un grupo): una sola versión con los dos lotes', async () => {
+  it('en el mismo potrero, con otra categoría: una sola versión con los dos grupos', async () => {
     const { agent, cat, P1, A } = await preparar();
+    const igual = await mover(agent, { loteOrigenId: A.id, cabezas: 50, destinoPotreroId: P1.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat['Terneros'] }, 400);
+    expect(igual.body.errors[0]).toMatch(/Ya están juntos en P1/);
     await mover(agent, {
       loteOrigenId: A.id,
       cabezas: 50,
       pesoPromedioKg: 300,
       destinoPotreroId: P1.id,
       modo: 'NUEVO',
-      nuevoLote: { nombre: 'A pesados', categoriaId: cat['Terneros'] },
+      mismoLote: true,
+      categoriaId: cat['Novillos'],
     });
-    expect(await lineas(agent, P1)).toEqual([
-      ['A pesados', 'Terneros', 50, 300],
+    expect((await lineas(agent, P1)).sort((a, b) => a[1].localeCompare(b[1]))).toEqual([
+      ['Lote A', 'Novillos', 50, 300],
       ['Lote A', 'Terneros', 300, 241.67],
     ]);
     expect(await prisma.versionStock.count({ where: { potreroId: P1.id, origen: 'MOVIMIENTO' } })).toBe(1);
   });
 
-  it('sin nombre, le pone uno automático; un nombre repetido en el campo es un error', async () => {
+  it('"lote nuevo" sin nombre es un grupo del mismo lote; con nombre, un error', async () => {
     const { agent, cat, P3, A } = await preparar();
     await mover(agent, { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat['Terneros'] } });
-    expect(await lineas(agent, P3)).toEqual([['Lote 3', 'Terneros', 10, 250]]);
+    expect(await lineas(agent, P3)).toEqual([['Lote A', 'Terneros', 10, 250]]);
 
     const res = await mover(
       agent,
-      { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { nombre: 'Lote B', categoriaId: cat['Terneros'] } },
+      { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { nombre: 'Otro', categoriaId: cat['Terneros'] } },
       400,
     );
-    expect(res.body.errors[0]).toMatch(/Ya existe un lote "Lote B"/);
+    expect(res.body.errors[0]).toMatch(/Un movimiento no crea lotes/);
   });
 });
 
@@ -201,17 +216,19 @@ describe('historial y nombres de lotes', () => {
 
     const h1 = (await agent.get(`/api/pecuaria/potreros/${P1.id}/historial`).expect(200)).body;
     const h2 = (await agent.get(`/api/pecuaria/potreros/${P2.id}/historial`).expect(200)).body;
-    expect(h1.versiones[0]).toMatchObject({ origen: 'MOVIMIENTO', movimiento: expect.stringMatching(/Salieron 50 Terneros del lote Lote A hacia P2 \(lote Lote B\)/) });
-    expect(h2.versiones[0]).toMatchObject({ origen: 'MOVIMIENTO', movimiento: expect.stringMatching(/Llegaron 50 Terneros desde P1 \(lote Lote A\) al lote Lote B, como Vacas/) });
+    expect(h1.versiones[0]).toMatchObject({ origen: 'MOVIMIENTO', movimiento: expect.stringMatching(/Salieron 50 Terneros del lote Lote A hacia P2 \(lote Lote A\)/) });
+    expect(h2.versiones[0]).toMatchObject({ origen: 'MOVIMIENTO', movimiento: expect.stringMatching(/Llegaron 50 Terneros desde P1 \(lote Lote A\) al lote Lote A, como Vacas/) });
   });
 
   it('se puede renombrar un lote (auditado); el nombre no se repite en el campo', async () => {
-    const { agent, A, B } = await preparar();
+    const { agent, A, B, C } = await preparar();
     const { body } = await agent.patch(`/api/pecuaria/lotes/${A.id}`).send({ nombre: 'Terneros 10.3' }).expect(200);
     expect(body.nombre).toBe('Terneros 10.3');
     const [fila] = await auditoria('LOTE_EDITADO');
     expect(fila.detalle).toEqual({ antes: { nombre: 'Lote A' }, despues: { nombre: 'Terneros 10.3' } });
 
-    await agent.patch(`/api/pecuaria/lotes/${B.id}`).send({ nombre: 'terneros 10.3' }).expect(409);
+    await agent.patch(`/api/pecuaria/lotes/${C.id}`).send({ nombre: 'terneros 10.3' }).expect(409);
+    // Sus grupos llevan el nombre nuevo.
+    expect((await prisma.lote.findUnique({ where: { id: B.id } })).nombre).toBe('Terneros 10.3');
   });
 });

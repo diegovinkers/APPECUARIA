@@ -60,6 +60,24 @@ describe('PanelFiltros', () => {
     expect(contenedor.querySelector('section').contains(botonFiltros())).toBe(true);
   });
 
+  it('el botón Filtros se ve también en la compu, dice si está abierto y abre y cierra (02/12)', () => {
+    act(() =>
+      root.render(
+        <PanelFiltrosProvider>
+          <PanelFiltros activos={1}>
+            <p>Filtro</p>
+          </PanelFiltros>
+        </PanelFiltrosProvider>,
+      ),
+    );
+    expect(contenedor.querySelector('[data-testid="boton-filtros"]').className).not.toContain('lg:hidden');
+    expect(botonFiltros().getAttribute('aria-expanded')).toBe('false');
+    act(() => botonFiltros().click());
+    expect(botonFiltros().getAttribute('aria-expanded')).toBe('true');
+    act(() => botonFiltros().click());
+    expect(botonFiltros().getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('con el celular acostado, el botón no se muestra (queda la flechita del borde, 25/11)', () => {
     act(() =>
       root.render(

@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { textoCambio } from '../components/HistorialPotrero.jsx';
+import { RazaProvider } from '../context/RazaContext.jsx';
 
 const api = vi.hoisted(() => ({
   getPotrero: vi.fn(),
@@ -97,11 +98,13 @@ describe('la ficha del potrero', () => {
   const montar = async () => {
     act(() =>
       root.render(
-        <MemoryRouter initialEntries={['/pecuaria/potreros/1']}>
-          <Routes>
-            <Route path="/pecuaria/potreros/:id" element={<PotreroPage />} />
-          </Routes>
-        </MemoryRouter>,
+        <RazaProvider>
+          <MemoryRouter initialEntries={['/pecuaria/potreros/1']}>
+            <Routes>
+              <Route path="/pecuaria/potreros/:id" element={<PotreroPage />} />
+            </Routes>
+          </MemoryRouter>
+        </RazaProvider>,
       ),
     );
     await act(async () => {});
@@ -114,6 +117,25 @@ describe('la ficha del potrero', () => {
     await montar();
     const marcas = [...contenedor.querySelectorAll('[data-testid="raza-lote"]')].map((e) => e.textContent);
     expect(marcas).toEqual(['Wagyu']);
+  });
+  it('raza (04/12): con R (filtro de toda la app), los lotes y los números de arriba son solo de raza, y avisa que hay más', async () => {
+    const wagyu = { ...linea, loteId: 8, familiaId: 8, lote: '26-08', categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 30 };
+    const porRaza = { GENERAL: { cabezas: linea.cabezas, cabHa: 9 }, WAGYU: { cabezas: 30, kilos: 12000, kilosCompletos: true, cabHa: 0.3, valorUsd: 0 } };
+    api.getPotrero.mockResolvedValue({ data: { ...potrero, stock: { ...potrero.stock, lineas: [{ ...linea, raza: 'GENERAL' }, wagyu], porRaza } } });
+    localStorage.setItem('sapsa.raza', 'WAGYU');
+    try {
+      await montar();
+      const lotes = contenedor.querySelector('[data-testid="lotes-hoy"]');
+      expect([...lotes.querySelectorAll('tbody tr')]).toHaveLength(1);
+      expect(lotes.querySelector('a[href="/pecuaria/lotes/8"]')).not.toBeNull();
+      expect(contenedor.querySelector('[data-testid="lotes-ocultos"]').textContent).toBe(
+        'Mostrando solo Raza: hay 1 lote más que no se ve (se cambia con el botón de arriba).',
+      );
+      const numeros = contenedor.querySelector('[data-testid="numeros-hoy"]').textContent;
+      expect(numeros).toBe('30 cab400 kg0,3 cab/ha');
+    } finally {
+      localStorage.removeItem('sapsa.raza');
+    }
   });
   it('no repite las tarjetas de la tabla de Potreros ni los botones grandes', async () => {
     await montar();

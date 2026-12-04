@@ -3,6 +3,7 @@ import { prisma } from '../db.js';
 import { Prisma } from '../generated/prisma/client.ts';
 import { badRequest, conflict, parseId } from '../errors.js';
 import { calcularPotrero, problemaArea } from './calculos.js';
+import { cuentasPorRaza } from './razas.js';
 import { parametrosCarga } from './stock.service.js';
 import { pastoYDescanso } from './pasto.service.js';
 import { llevaPasto } from './pasto.js';
@@ -221,9 +222,7 @@ async function listarPotreros(where, { conManga = false } = {}) {
             lotes,
             // Lo mismo, de cada raza que hay (04/12): con el filtro Raza de
             // Potreros, la fila cuenta solo esa raza (cabezas, peso y carga).
-            porRaza: Object.fromEntries(
-              [...new Set(lineas.filter((l) => l.cabezas > 0).map((l) => l.raza))].map((r) => [r, calcularPotrero({ ...potrero, lineas: lineas.filter((l) => l.raza === r) }, kgPorUg)]),
-            ),
+            porRaza: cuentasPorRaza(potrero, lineas, kgPorUg),
             // De qué partidas son los animales del potrero, todos los lotes juntos (fase 2).
             partidasTexto: partidasDeLinea({ composicion: version.lineas.flatMap((l) => l.composicion ?? []) }).partidasTexto,
           }

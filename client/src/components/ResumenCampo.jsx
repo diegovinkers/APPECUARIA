@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { BotonOjo, Plata } from './Plata';
 import { formatNumero, formatUsd, formatUsdCorto } from './pecuaria';
-import { hayDeRaza, nombreRaza } from './razas';
+import { hayDeRaza, nombreFiltro } from './razas';
 import Icono from './Icono';
 
 const NOMBRE_GRUPO = { CN: 'CN', VERDEO: 'Verdeos', CORRAL: 'Corral', OTRO: 'Otro' };
@@ -30,12 +30,11 @@ export const valorColumna = (fila, c) => (c.suma ? c.suma.reduce((s, k) => s + (
 const claseColumna = (c) => (c.compu ? 'hidden md:table-cell' : c.celular ? 'md:hidden' : '');
 
 // Tocar una categoría, un número o un grupo lleva a Potreros con ese filtro
-// (y con la raza, si el Resumen está enfocado en una).
-const aPotreros = ({ categoriaId, grupo, raza } = {}) => {
+// (la raza no va en la dirección: es el filtro de toda la app, 04/12).
+const aPotreros = ({ categoriaId, grupo } = {}) => {
   const q = new URLSearchParams();
   if (categoriaId) q.set('categoria', String(categoriaId));
   if (grupo) q.set('grupo', grupo);
-  if (raza) q.set('raza', raza);
   return `/pecuaria/potreros${q.size ? `?${q}` : ''}`;
 };
 const linkCelda = 'block rounded px-1 -mx-1 hover:bg-campo-50 hover:text-campo-700 hover:underline';
@@ -75,17 +74,18 @@ export function Cabecera({ cabezas, detalle, valor, children }) {
   );
 }
 
-// La tarjeta partida por raza (04/12, pedido del jefe): una mitad por raza,
-// con sus cabezas y su valor, siempre a la vista. Tocar una enfoca todo el
-// Resumen en esa raza; tocarla de nuevo vuelve a todo. La elegida queda
-// marcada y la otra, apagada. Sin animales de raza (solo General), no se
-// parte, salvo que haya una raza elegida (para poder volver).
+// La tarjeta partida por raza (04/12, pedido del jefe): General a la
+// izquierda y Raza a la derecha (cambio de Diego), con sus cabezas y su valor,
+// siempre a la vista. Tocar una mitad cambia el filtro de raza de toda la app
+// (el mismo del botón T / G / R de arriba); tocarla de nuevo vuelve a todo.
+// La elegida queda marcada y la otra, apagada. Sin animales de raza (solo
+// General), no se parte, salvo que haya una raza elegida (para poder volver).
 //   razas: [{ raza, nombre, cabezas, valorUsd, valorCompleto }] (del servidor)
 //   raza: la elegida o null; onElegir(raza | null)
 export function DivisionRaza({ razas, raza, onElegir }) {
   if (!hayDeRaza(razas) && !raza) return null;
-  // Primero las de raza (Wagyu) y después General, como lo dijo el jefe.
-  const orden = [...(razas ?? [])].sort((a, b) => (a.raza === 'GENERAL') - (b.raza === 'GENERAL'));
+  // General primero (izquierda) y después la de raza (derecha).
+  const orden = [...(razas ?? [])].sort((a, b) => (b.raza === 'GENERAL') - (a.raza === 'GENERAL'));
   return (
     <div className="grid grid-cols-2 border-t border-suelo-200" role="group" aria-label="Por raza" data-testid="division-raza">
       {orden.map((r, i) => {
@@ -97,12 +97,12 @@ export function DivisionRaza({ razas, raza, onElegir }) {
             type="button"
             onClick={() => onElegir(elegida ? null : r.raza)}
             aria-pressed={elegida}
-            title={elegida ? 'Ver todo' : `Ver solo ${r.nombre}`}
+            title={elegida ? 'Ver todo' : `Ver solo ${nombreFiltro(r.raza)}`}
             className={`min-w-0 px-4 py-3 text-left transition-colors sm:px-5 ${i > 0 ? 'border-l border-suelo-200' : ''} ${
               elegida ? 'bg-campo-50 ring-2 ring-inset ring-campo-500' : apagada ? 'opacity-50 hover:opacity-80' : 'hover:bg-campo-50'
             }`}
           >
-            <span className={`block text-xs font-semibold uppercase tracking-wider ${r.raza === 'GENERAL' ? 'text-suelo-600' : 'text-trigo-600'}`}>{r.nombre}</span>
+            <span className={`block text-xs font-semibold uppercase tracking-wider ${r.raza === 'GENERAL' ? 'text-suelo-600' : 'text-trigo-600'}`}>{nombreFiltro(r.raza)}</span>
             <span className="mt-0.5 block text-2xl font-bold leading-tight tabular-nums">{formatNumero(r.cabezas)}</span>
             <span className="block text-xs text-suelo-600">
               cabezas
@@ -128,7 +128,7 @@ export function SoloRaza({ raza, onVerTodo }) {
   if (!raza) return null;
   return (
     <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-trigo-300 bg-trigo-100 px-3 py-2 text-sm" role="status" data-testid="solo-raza">
-      <span className="font-semibold text-suelo-900">Solo {nombreRaza(raza)}</span>
+      <span className="font-semibold text-suelo-900">Solo {nombreFiltro(raza)}</span>
       <button type="button" onClick={onVerTodo} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-campo-700 hover:bg-campo-50">
         <Icono nombre="cerrar" className="h-3.5 w-3.5" />
         Ver todo
@@ -204,10 +204,9 @@ export function TablaResumen({ resumen }) {
   const columnas = columnasDe(resumen);
   // La columna Valor (entre los grupos y el Total), solo si hay precios cargados.
   const conValor = resumen.valor?.usd > 0;
-  const raza = resumen.raza ?? null;
   const celda = (n, filtro) =>
     n ? (
-      <Link to={aPotreros({ ...filtro, raza })} className={linkCelda}>
+      <Link to={aPotreros(filtro)} className={linkCelda}>
         {formatNumero(n)}
       </Link>
     ) : (
@@ -243,7 +242,7 @@ export function TablaResumen({ resumen }) {
           {resumen.filas.map((f) => (
             <tr key={f.categoriaId}>
               <td className={`${td} text-left font-medium`}>
-                <Link to={aPotreros({ categoriaId: f.categoriaId, raza })} className={`${linkCelda} text-campo-700`}>
+                <Link to={aPotreros({ categoriaId: f.categoriaId })} className={`${linkCelda} text-campo-700`}>
                   {f.categoria}
                 </Link>
               </td>
@@ -284,7 +283,7 @@ export function TablaResumen({ resumen }) {
 
 // La carga de cada grupo de uso (CN, Verdeos…): una lista en un solo cuadro;
 // cada renglón lleva a Potreros con ese grupo.
-export function CargaPorGrupo({ porGrupo, raza = null }) {
+export function CargaPorGrupo({ porGrupo }) {
   // Sin animales (por ejemplo, "Otro" con potreros vacíos), no se lista.
   const grupos = (porGrupo ?? []).filter((g) => g.potreros > 0 && g.cabezas > 0);
   if (!grupos.length) return null;
@@ -292,7 +291,7 @@ export function CargaPorGrupo({ porGrupo, raza = null }) {
     <ul className="divide-y divide-suelo-200 overflow-hidden rounded-xl border border-suelo-200 bg-superficie lg:grid lg:grid-cols-2 lg:gap-px lg:divide-y-0 lg:bg-suelo-200 2xl:grid-cols-4 [&>li]:bg-superficie" data-testid="carga-por-grupo">
       {grupos.map((g) => (
         <li key={g.grupo}>
-          <Link to={aPotreros({ grupo: g.grupo, raza })} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-campo-50">
+          <Link to={aPotreros({ grupo: g.grupo })} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-campo-50">
             <span className="min-w-0">
               <span className="block font-semibold">{NOMBRE_GRUPO[g.grupo]}</span>
               <span className="block text-sm text-suelo-600">

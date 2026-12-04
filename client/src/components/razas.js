@@ -3,23 +3,30 @@
 // por ahora solo Wagyu se separa y todo lo demás es General. Mismo orden y
 // nombres que el servidor (server/src/pecuaria/razas.js).
 //
-// Nada de tildes que escondan datos: la raza elegida va en la dirección
-// (?raza=WAGYU) y se ve siempre (cartel "Solo Wagyu · Ver todo" en el
-// Resumen, filtro en el panel de Potreros e Historial). Al volver a entrar,
-// todo.
+// Filtro de toda la app (04/12, pedido de Diego): como el selector de
+// estancia, se elige en el botón cuadrado de la barra de arriba (T / G / R) o
+// tocando una mitad de la tarjeta del Resumen, y vale en Resumen, Potreros, la
+// ficha del potrero e Historial. Se recuerda en este celular (RazaContext).
+// La letra del botón siempre dice qué se está viendo: nadie queda filtrado
+// sin darse cuenta.
 
 export const RAZAS = [
   { clave: 'GENERAL', nombre: 'General' },
   { clave: 'WAGYU', nombre: 'Wagyu' },
 ];
 export const nombreRaza = (clave) => RAZAS.find((r) => r.clave === clave)?.nombre ?? clave;
-// Lo que se lee de la dirección: una raza que existe, o null (todo).
-export const razaDeParams = (params) => {
-  const r = params.get('raza');
-  return RAZAS.some((x) => x.clave === r) ? r : null;
-};
-// Para el selector de los filtros: [valor, texto].
-export const OPCIONES_RAZA = [['', 'Todas'], ...RAZAS.map((r) => [r.clave, r.nombre])];
+// Las tres opciones del filtro: Todo (sin filtro), General y Raza (lo que no
+// es General; hoy, solo Wagyu). valor: lo que va a la API (?raza=).
+export const FILTROS_RAZA = [
+  { valor: null, letra: 'T', texto: 'Todo', ayuda: 'General y de raza, juntos' },
+  { valor: 'GENERAL', letra: 'G', texto: 'General', ayuda: 'Sin los animales de raza' },
+  { valor: 'WAGYU', letra: 'R', texto: 'Raza', ayuda: 'Solo los animales de raza (Wagyu)' },
+];
+export const filtroDeRaza = (raza) => FILTROS_RAZA.find((f) => f.valor === (raza || null)) ?? FILTROS_RAZA[0];
+// Cómo se llama cada mitad (y el filtro) en pantalla: "General" o "Raza".
+export const nombreFiltro = (raza) => filtroDeRaza(raza).texto;
+// Lo guardado: una raza que existe, o null (todo).
+export const razaValida = (valor) => (RAZAS.some((r) => r.clave === valor) ? valor : null);
 
 // ¿Se parte la tarjeta del Resumen? Solo si hay alguna cabeza de una raza que
 // no sea General (decisión de Diego: en una estancia sin Wagyu, como hoy).
@@ -52,13 +59,24 @@ export function textoRaza(lotes) {
   return `Mixto · ${wagyu.toLocaleString('es-UY')} Wagyu`;
 }
 
-// Un potrero visto con una raza elegida: solo sus lotes, y las cabezas, el
-// peso y la carga de esa raza (stock.porRaza, del servidor). Un potrero sin
-// esa raza queda vacío. Sin raza, el mismo potrero.
+// Lo de un potrero sin animales de esa raza.
+const VACIO = { cabezas: 0, kilos: 0, kilosCompletos: true, kilosEstimados: false, cabHa: null, kgPvHa: null, ugHa: null, valorUsd: 0, valorCompleto: true };
+
+// El stock de un potrero visto con una raza elegida: solo sus lotes (en
+// `campo`: lotes en la lista, lineas en la ficha) y las cabezas, el peso, la
+// carga y el valor de esa raza (stock.porRaza, del servidor). Sin raza, el
+// mismo stock. ocultos: los lotes con animales que no se muestran.
+export function stockDeRaza(stock, raza, campo = 'lotes') {
+  if (!raza || !stock) return stock;
+  const todos = stock[campo] ?? [];
+  const suyos = todos.filter((l) => l.raza === raza);
+  const ocultos = todos.filter((l) => l.raza !== raza && l.cabezas > 0).length;
+  return { ...stock, ...(stock.porRaza?.[raza] ?? VACIO), [campo]: suyos, ocultos };
+}
+
+// Un potrero de la lista visto con una raza elegida. Un potrero sin esa raza
+// queda vacío. Sin raza, el mismo potrero.
 export function conRaza(p, raza) {
   if (!raza || !p.stock) return p;
-  const lotes = (p.stock.lotes ?? []).filter((l) => l.raza === raza);
-  const cuentas = p.stock.porRaza?.[raza];
-  const vacio = { cabezas: 0, kilos: 0, kilosCompletos: true, kilosEstimados: false, cabHa: null, kgPvHa: null, ugHa: null };
-  return { ...p, stock: { ...p.stock, ...(cuentas ?? vacio), lotes } };
+  return { ...p, stock: stockDeRaza(p.stock, raza) };
 }

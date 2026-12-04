@@ -5,6 +5,7 @@
 // salgan de la categoría, la raza pasa al lote.
 import { prisma } from '../db.js';
 import { normalizarTexto } from './normalizar.js';
+import { calcularPotrero } from './calculos.js';
 
 export const RAZAS = [
   { clave: 'GENERAL', nombre: 'General' },
@@ -45,4 +46,12 @@ export function porRaza(items) {
       valorCompleto: suyos.every((i) => i.valorCompleto !== false),
     };
   });
+}
+
+// Las cuentas del potrero (cabezas, peso, carga, valor) de cada raza que hay,
+// para ver el potrero con el filtro de raza (lista de potreros y ficha).
+//   potrero: hectáreas y área (lo que pide calcularPotrero); lineas: con raza.
+export function cuentasPorRaza(potrero, lineas, kg) {
+  const presentes = [...new Set(lineas.filter((l) => l.cabezas > 0).map((l) => l.raza))];
+  return Object.fromEntries(presentes.map((r) => [r, calcularPotrero({ ...potrero, lineas: lineas.filter((l) => l.raza === r) }, kg)]));
 }

@@ -189,6 +189,9 @@ describe('la raza en Potreros, en la ficha y en Historial', () => {
       ['Vacas', 'GENERAL'],
       ['Vacas Wagyu', 'WAGYU'],
     ]);
+    // La ficha también trae las cuentas de cada raza (filtro de toda la app).
+    expect(ficha.stock.porRaza.WAGYU).toMatchObject({ cabezas: 30, kilos: 15000, cabHa: 0.3 });
+    expect(ficha.stock.porRaza.GENERAL).toMatchObject({ cabezas: 100, cabHa: 1 });
   });
 
   it('Historial con ?raza= trae los movimientos de esa raza', async () => {

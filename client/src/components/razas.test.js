@@ -1,14 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { conRaza, hayDeRaza, marcaRaza, nombreRaza, potrerosConRaza, razaDeParams, textoRaza } from './razas';
+import { conRaza, filtroDeRaza, hayDeRaza, marcaRaza, nombreFiltro, nombreRaza, potrerosConRaza, razaValida, stockDeRaza, textoRaza } from './razas';
 
 const lote = (raza, cabezas) => ({ loteId: cabezas, raza, cabezas });
 
 describe('razas (04/12)', () => {
-  it('la raza de la dirección: una que existe o null', () => {
-    expect(razaDeParams(new URLSearchParams('raza=WAGYU'))).toBe('WAGYU');
-    expect(razaDeParams(new URLSearchParams('raza=ANGUS'))).toBeNull();
-    expect(razaDeParams(new URLSearchParams(''))).toBeNull();
+  it('lo guardado: una raza que existe o null (todo)', () => {
+    expect(razaValida('WAGYU')).toBe('WAGYU');
+    expect(razaValida('ANGUS')).toBeNull();
+    expect(razaValida(null)).toBeNull();
     expect(nombreRaza('GENERAL')).toBe('General');
+  });
+
+  it('el filtro de toda la app: T (Todo), G (General) y R (Raza)', () => {
+    expect([null, 'GENERAL', 'WAGYU'].map((r) => filtroDeRaza(r).letra)).toEqual(['T', 'G', 'R']);
+    expect(filtroDeRaza('').letra).toBe('T');
+    expect(nombreFiltro('WAGYU')).toBe('Raza');
+    expect(nombreFiltro('GENERAL')).toBe('General');
+  });
+
+  it('stockDeRaza: la ficha (lineas) con una raza elegida, y cuántos lotes no se ven', () => {
+    const stock = { cabezas: 120, lineas: [lote('GENERAL', 80), lote('WAGYU', 40)], porRaza: { WAGYU: { cabezas: 40, cabHa: 0.4 } } };
+    expect(stockDeRaza(stock, null, 'lineas')).toBe(stock);
+    expect(stockDeRaza(stock, 'WAGYU', 'lineas')).toMatchObject({ cabezas: 40, cabHa: 0.4, lineas: [lote('WAGYU', 40)], ocultos: 1 });
+    expect(stockDeRaza(stock, 'GENERAL', 'lineas')).toMatchObject({ cabezas: 0, cabHa: null, lineas: [lote('GENERAL', 80)], ocultos: 1 });
+    expect(stockDeRaza(null, 'WAGYU')).toBeNull();
   });
 
   it('la tarjeta se parte solo si hay cabezas de raza', () => {

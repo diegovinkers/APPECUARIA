@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { getFeedlot, getFeedlots, getResumen, getResumenTodas } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
+import { useRaza } from '../../context/RazaContext';
 import usePotreros from '../../hooks/usePotreros';
 import { ErrorList, Notice } from '../../components/ui';
 import { formatFecha, formatNumero, formatUsdCorto } from '../../components/pecuaria';
 import { AYUDA_CARGA, Cabecera, CargaPorGrupo, DivisionRaza, Seccion, SoloRaza, TablaResumen, ayudaTabla } from '../../components/ResumenCampo';
-import { hayDeRaza, nombreRaza, razaDeParams } from '../../components/razas';
+import { hayDeRaza } from '../../components/razas';
 import FeedlotAnalisis from '../../components/FeedlotAnalisis';
 import { BotonOjo, Plata, PlataProvider } from '../../components/Plata';
 import { Encabezado, SinEstancia } from './comun';
@@ -24,24 +25,15 @@ import { EsqueletoBloques } from '../../components/Esqueleto';
 // (TablaResumen con las columnas que manda el servidor). No se mezcla con las
 // estancias.
 //
-// Raza (04/12, pedido del jefe): la cabecera se parte en Wagyu | General y
-// tocar una mitad enfoca todo el Resumen en esa raza. La elegida va en la
-// dirección (?raza=WAGYU): no se guarda, y arriba sale "Solo Wagyu · Ver todo".
+// Raza (04/12, pedido del jefe): la cabecera se parte en General | Raza y
+// tocar una mitad cambia el filtro de raza de toda la app (el mismo del botón
+// T / G / R de la barra de arriba; se recuerda, como la estancia). Con un
+// filtro puesto, arriba sale "Solo Raza · Ver todo".
 export default function ResumenPage() {
   const location = useLocation();
   const { campoId, todas, esFeedlot } = useEstancia();
-  const [params, setParams] = useSearchParams();
-  const raza = razaDeParams(params);
-  const elegirRaza = (r) =>
-    setParams(
-      (actual) => {
-        const nuevo = new URLSearchParams(actual);
-        r ? nuevo.set('raza', r) : nuevo.delete('raza');
-        return nuevo;
-      },
-      { replace: true },
-    );
-  const deRaza = { raza, onRaza: elegirRaza };
+  const { raza, setRaza } = useRaza();
+  const deRaza = { raza, onRaza: setRaza };
 
   let contenido;
   if (esFeedlot && (todas || campoId)) contenido = <ResumenFeedlot campoId={campoId} todas={todas} {...deRaza} />;
@@ -77,7 +69,7 @@ const plural = (n, uno, varios) => `${formatNumero(n)} ${n === 1 ? uno : varios}
 // Con una raza elegida, lo de debajo del número: los potreros que la tienen.
 const detalleDeRaza = (resumen) => {
   const potreros = (resumen.porGrupo ?? []).reduce((s, g) => s + (g.cabezas > 0 ? g.potreros : 0), 0);
-  return `${plural(potreros, 'potrero', 'potreros')} con ${nombreRaza(resumen.raza)}`;
+  return `${plural(potreros, 'potrero', 'potreros')} con ${resumen.raza === 'GENERAL' ? 'ganado general' : 'animales de raza'}`;
 };
 
 function ResumenUna({ campoId, raza, onRaza }) {
@@ -140,7 +132,7 @@ function ResumenUna({ campoId, raza, onRaza }) {
           </Seccion>
           {resumen.porGrupo?.some((g) => g.potreros > 0 && g.cabezas > 0) && (
             <Seccion titulo="Carga por grupo" ayuda={AYUDA_CARGA}>
-              <CargaPorGrupo porGrupo={resumen.porGrupo} raza={resumen.raza} />
+              <CargaPorGrupo porGrupo={resumen.porGrupo} />
             </Seccion>
           )}
         </>
@@ -284,7 +276,7 @@ function ResumenTodas({ raza, onRaza }) {
 
           {resumen.porGrupo?.some((g) => g.potreros > 0 && g.cabezas > 0) && (
             <Seccion titulo="Carga por grupo" ayuda={AYUDA_CARGA}>
-              <CargaPorGrupo porGrupo={resumen.porGrupo} raza={resumen.raza} />
+              <CargaPorGrupo porGrupo={resumen.porGrupo} />
             </Seccion>
           )}
         </>

@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ConPanel, textoCompu } from '../test-utils.jsx';
+import { RazaProvider, useRaza } from '../context/RazaContext.jsx';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const estado = vi.hoisted(() => ({ user: null }));
@@ -208,14 +209,23 @@ describe('la tabla', () => {
     vi.useRealTimers();
   });
 
+  // Un botón de prueba que cambia el filtro de raza de toda la app (como el T / G / R).
+  let ponerRaza;
+  function Raza() {
+    ponerRaza = useRaza().setRaza;
+    return null;
+  }
   async function montar({ todas = false, potreros = [] } = {}) {
     act(() =>
       root.render(
-        <MemoryRouter>
-          <ConPanel>
-            <MovimientosLista campoId={todas ? null : EG.id} potreros={potreros} todas={todas} />
-          </ConPanel>
-        </MemoryRouter>,
+        <RazaProvider>
+          <Raza />
+          <MemoryRouter>
+            <ConPanel>
+              <MovimientosLista campoId={todas ? null : EG.id} potreros={potreros} todas={todas} />
+            </ConPanel>
+          </MemoryRouter>
+        </RazaProvider>,
       ),
     );
     await act(async () => {});
@@ -225,21 +235,18 @@ describe('la tabla', () => {
   const titulos = () => [...contenedor.querySelectorAll('thead th')].map((th) => th.textContent.replace(/[↕▲▼]/g, '').trim());
   const filasTabla = () => contenedor.querySelectorAll('[data-testid="fila-historial"]');
 
-  it('raza (04/12): el filtro aparece si hay Wagyu y va a la API como ?raza=', async () => {
+  it('raza (04/12): el filtro de toda la app va a la API como ?raza=; no hay selector en el panel', async () => {
+    localStorage.clear();
     const conWagyu = [{ id: 1, nombre: '1', stock: { lotes: [{ loteId: 1, categoriaId: 5, categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 30 }] } }];
-    const selector = () => [...contenedor.querySelectorAll('label')].find((l) => l.textContent.startsWith('Raza'))?.querySelector('select');
-    await montar({ potreros: [{ id: 2, nombre: '2', stock: { lotes: [{ loteId: 2, categoriaId: 9, categoria: 'Vacas', raza: 'GENERAL', cabezas: 5 }] } }] });
-    expect(selector()).toBeUndefined();
-    act(() => root.unmount());
-    root = createRoot(contenedor);
     await montar({ potreros: conWagyu });
+    expect([...contenedor.querySelectorAll('label')].some((l) => l.textContent.startsWith('Raza'))).toBe(false);
     expect(api.getMovimientos).toHaveBeenLastCalledWith(EG.id, expect.not.objectContaining({ raza: expect.anything() }));
-    await act(async () => {
-      const s = selector();
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'WAGYU');
-      s.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => ponerRaza('WAGYU'));
     expect(api.getMovimientos).toHaveBeenLastCalledWith(EG.id, expect.objectContaining({ raza: 'WAGYU' }));
+    expect(contenedor.querySelector('[data-testid="total-historial"]').textContent).toContain('Total filtrado');
+    await act(async () => ponerRaza(null));
+    expect(api.getMovimientos).toHaveBeenLastCalledWith(EG.id, expect.not.objectContaining({ raza: expect.anything() }));
+    localStorage.clear();
   });
 
   it('una fila por operación, con los totales de lo filtrado abajo (cuenta las filas)', async () => {

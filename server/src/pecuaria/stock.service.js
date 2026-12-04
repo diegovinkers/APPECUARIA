@@ -3,6 +3,7 @@
 import { prisma } from '../db.js';
 import { badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, kilosLinea, problemaArea } from './calculos.js';
+import { cuentasPorRaza } from './razas.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { automaticoDe, crearLote, crearVersion, nombreOcupado, pareceAutomatico } from './lotes.js';
 import { listarEventos, textosDeVersiones } from './eventos.service.js';
@@ -216,6 +217,8 @@ export async function detallePotrero(id) {
       usuario: version.usuario?.nombre ?? null,
       lineas,
       ...calcularPotrero({ hectareas: ha, hectareasAConfirmar: p.hectareasAConfirmar, areaUtilizable, lineas }, kg),
+      // Lo mismo, de cada raza que hay (filtro de raza de toda la app, 04/12).
+      porRaza: cuentasPorRaza({ hectareas: ha, hectareasAConfirmar: p.hectareasAConfirmar, areaUtilizable }, lineas, kg),
     };
   }
   return {

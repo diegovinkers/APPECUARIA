@@ -10,7 +10,8 @@ import Icono from './Icono';
 import { filtrarBusqueda, textosPotrero } from './busqueda';
 import { EsqueletoTabla } from './Esqueleto';
 import { cerrarTecladoConEnter } from '../hooks/useTeclado';
-import { OPCIONES_RAZA, conRaza, marcaRaza, nombreRaza, potrerosConRaza, razaDeParams, textoRaza } from './razas';
+import { conRaza, marcaRaza, nombreFiltro, potrerosConRaza, textoRaza } from './razas';
+import { useRaza } from '../context/RazaContext';
 
 const ordenNatural = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
@@ -176,6 +177,8 @@ export function ordenarPotreros(lista, { col, dir }) {
 export default function PotrerosLista({ potreros, todas = false }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  // La raza es el filtro de toda la app (botón T / G / R de arriba, 04/12).
+  const { raza } = useRaza();
   const ordenUrl = params.get('orden') ?? 'potrero';
   const col = ALIAS_ORDEN[ordenUrl] ?? ordenUrl;
   const f = {
@@ -185,7 +188,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
     animales: params.get('animales') ?? '',
     categoria: params.get('categoria') ?? '',
     pasto: params.get('pasto') ?? '',
-    raza: razaDeParams(params) ?? '',
+    raza: raza ?? '',
     incompletos: params.get('incompletos') === '1',
     orden: { col, dir: params.get('dir') ?? (NUMERICAS.has(col) ? 'desc' : 'asc') },
   };
@@ -208,14 +211,15 @@ export default function PotrerosLista({ potreros, todas = false }) {
   // Al cambiar de grupo, el uso elegido sigue solo si es de ese grupo.
   const usoDelGrupo = (grupo) =>
     f.uso && (!grupo || potreros.some((p) => p.usoActual?.nombre === f.uso && grupoDe(p) === grupo)) ? f.uso : '';
-  const activos = [f.q, f.grupo, f.uso, f.animales, f.categoria, f.pasto, f.raza, f.incompletos].filter(Boolean).length;
-  // Raza (04/12): con Wagyu en la lista, el filtro, la columna y la marca [W].
+  const activos = [f.q, f.grupo, f.uso, f.animales, f.categoria, f.pasto, f.incompletos].filter(Boolean).length;
+  // Raza (04/12): con Wagyu en la lista, la columna y la marca [W]. El filtro
+  // no va en el panel: es el de toda la app y no cuenta como filtro de acá.
   const hayRaza = useMemo(() => potrerosConRaza(potreros), [potreros]);
   const columnas = hayRaza || f.raza ? COLUMNAS : COLUMNAS.filter(([c]) => c !== 'raza');
   // Con una raza elegida, cada potrero cuenta solo esa raza (sus lotes, sus
   // cabezas, su peso y su carga); el que no la tiene no aparece.
   const lista = useMemo(() => potreros.map((p) => conRaza(p, f.raza)), [potreros, f.raza]);
-  const hayFiltros = activos > 0;
+  const hayFiltros = activos > 0 || Boolean(f.raza);
   // El buscador está a la vista (arriba de la tabla): el número del botón
   // Filtros y "Limpiar filtros" son solo los del panel (la búsqueda queda).
   const activosPanel = activos - (f.q ? 1 : 0);
@@ -278,7 +282,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
         }
     return { cabezas, hectareas, cabHa: haCarga > 0 ? cabezasCarga / haCarga : null, peso: conPeso ? kilos / conPeso : null };
   }, [visibles, f.categoria]);
-  const nombreCategoria = [categorias.find(([id]) => id === f.categoria)?.[1], f.raza && nombreRaza(f.raza)].filter(Boolean).join(' · ') || null;
+  const nombreCategoria = [categorias.find(([id]) => id === f.categoria)?.[1], f.raza && nombreFiltro(f.raza)].filter(Boolean).join(' · ') || null;
   // La barra de carga (cab/ha) se llena según el potrero más cargado de la estancia.
   const cargaMaxima = useMemo(
     () => Math.max(0, ...lista.filter((p) => p.stock?.cabezas && p.stock?.cabHa != null).map((p) => p.stock.cabHa)),
@@ -300,7 +304,6 @@ export default function PotrerosLista({ potreros, todas = false }) {
         <div className="grid grid-cols-1 gap-2">
           <Select etiqueta="Uso" valor={f.uso} onChange={(v) => poner({ uso: v })} opciones={[['', 'Todos'], ...usos]} />
           <Select etiqueta="Categoría" valor={f.categoria} onChange={(v) => poner({ categoria: v })} opciones={[['', 'Todas'], ...categorias]} />
-          {(hayRaza || f.raza) && <Select etiqueta="Raza" valor={f.raza} onChange={(v) => poner({ raza: v })} opciones={OPCIONES_RAZA} />}
           <Select etiqueta="Animales" valor={f.animales} onChange={(v) => poner({ animales: v })} opciones={ANIMALES} />
           <Select etiqueta="Pasto (el último anotado)" valor={f.pasto} onChange={(v) => poner({ pasto: v })} opciones={PASTOS} />
         </div>
@@ -361,7 +364,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
                   <td className={`${pie} ${SOLO_COMPU} z-10 truncate whitespace-nowrap font-normal text-suelo-600`} title={`${visibles.length} de ${potreros.length} potreros`}>
                     {visibles.length} de {potreros.length}
                   </td>
-                  {columnas.length === COLUMNAS.length && <td className={`${pie} ${SOLO_COMPU} z-10 truncate font-normal text-suelo-600`}>{f.raza ? nombreRaza(f.raza) : ''}</td>}
+                  {columnas.length === COLUMNAS.length && <td className={`${pie} ${SOLO_COMPU} z-10 truncate font-normal text-suelo-600`}>{f.raza ? nombreFiltro(f.raza) : ''}</td>}
                   <td className={`${pie} z-10 text-right tabular-nums`}>{formatNumero(resumen.hectareas)}</td>
                   <td className={`${pie} z-10 text-right tabular-nums`}>{formatNumero(resumen.cabezas)}</td>
                   <td className={`${pie} ${SOLO_ANCHA} z-10 truncate font-normal text-suelo-600`}>{nombreCategoria ?? 'cabezas'}</td>

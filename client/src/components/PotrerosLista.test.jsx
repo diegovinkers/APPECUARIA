@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { RazaProvider } from '../context/RazaContext';
 import PotrerosLista, { ordenarPotreros } from './PotrerosLista.jsx';
 import { ConPanel, textoCompu } from '../test-utils.jsx';
 
@@ -361,16 +362,22 @@ describe('la raza en Potreros (04/12)', () => {
     conLotes(2, '2', 10, [{ raza: 'WAGYU', cabezas: 30 }], { WAGYU: { cabezas: 30, cabHa: 3 } }),
     conLotes(3, '3', 50, [{ raza: 'GENERAL', cabezas: 50 }], { GENERAL: { cabezas: 50, cabHa: 1 } }),
   ];
-  const montar = (potreros, ruta = '/pecuaria/potreros') =>
+  // raza: el filtro de toda la app (botón T / G / R), guardado como lo deja el botón.
+  const montar = (potreros, raza = null) => {
+    localStorage.clear();
+    if (raza) localStorage.setItem('sapsa.raza', raza);
     act(() =>
       root.render(
-        <MemoryRouter initialEntries={[ruta]}>
-          <ConPanel>
-            <PotrerosLista potreros={potreros} />
-          </ConPanel>
-        </MemoryRouter>,
+        <RazaProvider>
+          <MemoryRouter initialEntries={['/pecuaria/potreros']}>
+            <ConPanel>
+              <PotrerosLista potreros={potreros} />
+            </ConPanel>
+          </MemoryRouter>
+        </RazaProvider>,
       ),
     );
+  };
   const marcas = () => [...contenedor.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('[data-testid="marca-raza"]')?.textContent ?? null);
   const filas = () => [...contenedor.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map(textoCompu));
 
@@ -383,10 +390,11 @@ describe('la raza en Potreros (04/12)', () => {
     expect(primera.querySelector('[data-testid="marca-raza"]').textContent).toBe('W 40');
     expect([...contenedor.querySelectorAll('[data-testid="celda-raza"]')].map((td) => td.textContent)).toEqual(['Mixto · 40 Wagyu', 'Wagyu', 'General']);
     expect([...contenedor.querySelectorAll('thead button')].map((b) => b.textContent)).toContain('Raza↕');
-    expect([...contenedor.querySelectorAll('label')].some((l) => l.textContent.startsWith('Raza'))).toBe(true);
+    // El filtro no va en el panel: es el de toda la app (botón de arriba).
+    expect([...contenedor.querySelectorAll('label')].some((l) => l.textContent.startsWith('Raza'))).toBe(false);
   });
 
-  it('sin Wagyu en la lista: ni columna, ni marca, ni filtro (como antes)', () => {
+  it('sin Wagyu en la lista: ni columna ni marca (como antes)', () => {
     montar([LISTA[2]]);
     expect(marcas()).toEqual([null]);
     expect(contenedor.querySelector('[data-testid="celda-raza"]')).toBeNull();
@@ -394,8 +402,8 @@ describe('la raza en Potreros (04/12)', () => {
     expect([...contenedor.querySelectorAll('label')].some((l) => l.textContent.startsWith('Raza'))).toBe(false);
   });
 
-  it('?raza=WAGYU: solo los potreros con Wagyu, y cada uno cuenta solo sus Wagyu', () => {
-    montar(LISTA, '/pecuaria/potreros?raza=WAGYU');
+  it('con R (Raza): solo los potreros con Wagyu, y cada uno cuenta solo sus Wagyu', () => {
+    montar(LISTA, 'WAGYU');
     const f = filas();
     expect(f.map((x) => x[0])).toEqual(['1', '2']);
     // Cabezas (columna 5) y cab/ha (la última) de Wagyu: 40 y 0,4 en el mezclado.
@@ -403,12 +411,12 @@ describe('la raza en Potreros (04/12)', () => {
     expect(f[0][f[0].length - 1]).toBe('0,4');
     expect(f[1][4]).toBe('30');
     expect(textoCompu(contenedor.querySelector('tfoot'))).toMatch(/Total filtrado.*70/);
-    // El filtro cuenta en el botón.
-    expect(contenedor.textContent).toContain('Limpiar');
+    // No cuenta en el botón Filtros (no es de este panel): "Limpiar" no lo borra.
+    expect(contenedor.textContent).not.toContain('Limpiar');
   });
 
-  it('?raza=GENERAL: los potreros con General, sin los Wagyu', () => {
-    montar(LISTA, '/pecuaria/potreros?raza=GENERAL');
+  it('con G (General): los potreros con General, sin los Wagyu', () => {
+    montar(LISTA, 'GENERAL');
     const f = filas();
     expect(f.map((x) => x[0])).toEqual(['1', '3']);
     expect(f[0][4]).toBe('80');

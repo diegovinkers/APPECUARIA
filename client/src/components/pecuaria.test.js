@@ -11,6 +11,15 @@ describe('nombreConSigla', () => {
 });
 
 describe('cabezasPorCategoria', () => {
+  it('lo Wagyu se nota: su nombre ya lo dice; si no, va "(W)" (04/12)', () => {
+    expect(
+      cabezasPorCategoria([
+        { categoria: 'Vacas de cría Wagyu', raza: 'WAGYU', cabezas: 40 },
+        { categoria: 'Terneros cruza', raza: 'WAGYU', cabezas: 10 },
+      ]),
+    ).toBe('40 Vacas de cría Wagyu · 10 Terneros cruza (W)');
+  });
+
   it('dice cabezas de qué, sumando los lotes de la misma categoría, de mayor a menor', () => {
     expect(
       cabezasPorCategoria([

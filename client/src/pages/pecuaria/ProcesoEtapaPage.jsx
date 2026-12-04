@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { getCategorias, getCausas, getProceso, getToros, registrarEtapa, vistaPreviaEtapa } from '../../api/pecuaria';
 import { ListaToros, faltaPotrero, listaParaApi, torosLibres } from '../../components/TorosProceso';
 import { getErrorMessages } from '../../api/axios';
-import usePotreros from '../../hooks/usePotreros';
+import usePotrerosParaElegir from '../../hooks/usePotrerosParaElegir';
 import Camino from '../../components/Camino';
 import { ErrorList, Notice, inputClass } from '../../components/ui';
 import { formatNumero, opcionPotrero } from '../../components/pecuaria';
@@ -104,7 +104,7 @@ export default function ProcesoEtapaPage() {
   const [previa, setPrevia] = useState(null);
   const [errors, setErrors] = useState([]);
   const [ocupado, setOcupado] = useState(false);
-  const { potreros } = usePotreros(ficha?.proceso.campoId ?? null);
+  const { potreros } = usePotrerosParaElegir(ficha?.proceso.campoId ?? null);
 
   useEffect(() => {
     getProceso(id)

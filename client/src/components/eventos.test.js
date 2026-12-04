@@ -160,6 +160,15 @@ describe('el cuerpo para la API', () => {
     expect(cuerpo).toEqual({ tipoId: 24, fecha: '2026-11-20', nivel: 'CAMPO', campoId: 1, datos: { producto: 'Bivalente' } });
   });
 
+  it('con el filtro de raza, los atajos mandan la raza (y por lote, no)', () => {
+    const campo = cuerpoEvento({ ...base, tipo: VACUNA, sel: { ...SIN_ELEGIR, nivel: 'CAMPO' }, raza: 'WAGYU' });
+    expect(campo).toMatchObject({ nivel: 'CAMPO', raza: 'WAGYU' });
+    const potrero = cuerpoEvento({ ...base, tipo: VACUNA, sel: { ...SIN_ELEGIR, nivel: 'POTRERO', potreroIds: [10] }, raza: 'GENERAL' });
+    expect(potrero.raza).toBe('GENERAL');
+    const lote = cuerpoEvento({ ...base, tipo: VACUNA, sel: { ...SIN_ELEGIR, loteIds: [101] }, raza: 'WAGYU' });
+    expect(lote.raza).toBeUndefined();
+  });
+
   it('un potrero entero en un recuento: las líneas con lo contado (y el motivo solo si hay diferencia)', () => {
     const sel = { ...SIN_ELEGIR, nivel: 'POTRERO', potreroIds: [10] };
     const cuerpo = cuerpoEvento({ ...base, tipo: RECUENTO, sel, datosLote: { 101: { contadas: '78', motivo: 'Abigeato' }, 102: { contadas: '40', motivo: 'no va' } } });

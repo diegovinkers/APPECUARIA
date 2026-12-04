@@ -3,6 +3,7 @@ import { prisma } from '../db.js';
 import { Prisma } from '../generated/prisma/client.ts';
 import { badRequest, conflict, parseId } from '../errors.js';
 import { calcularPotrero, problemaArea } from './calculos.js';
+import { cuentasPorRaza } from './razas.js';
 import { parametrosCarga } from './stock.service.js';
 import { pastoYDescanso } from './pasto.service.js';
 import { llevaPasto } from './pasto.js';
@@ -172,7 +173,7 @@ async function listarPotreros(where, { conManga = false } = {}) {
               cabezas: true,
               pesoPromedioKg: true,
               lote: { select: { nombre: true, operacionId: true } },
-              categoria: { select: { id: true, nombre: true, orden: true, sexo: true } },
+              categoria: { select: { id: true, nombre: true, orden: true, sexo: true, raza: true } },
               // De qué partidas son (fase 2).
               ...COMPOSICION_SELECT,
             },
@@ -199,6 +200,8 @@ async function listarPotreros(where, { conManga = false } = {}) {
         categoria: l.categoria.nombre,
         // Para los eventos solo de hembras o de machos (ecografía, castración).
         sexo: l.categoria.sexo,
+        // WAGYU o GENERAL (04/12): la marca [W] y el filtro Raza de Potreros.
+        raza: l.categoria.raza,
         cabezas: l.cabezas,
         pesoPromedioKg: l.pesoPromedioKg == null ? null : Number(l.pesoPromedioKg),
         // En la Manga, la operación del lote (null en los potreros comunes).
@@ -217,6 +220,9 @@ async function listarPotreros(where, { conManga = false } = {}) {
             fecha: version.fecha.toISOString().slice(0, 10),
             ...calcularPotrero({ ...potrero, lineas }, kgPorUg),
             lotes,
+            // Lo mismo, de cada raza que hay (04/12): con el filtro Raza de
+            // Potreros, la fila cuenta solo esa raza (cabezas, peso y carga).
+            porRaza: cuentasPorRaza(potrero, lineas, kgPorUg),
             // De qué partidas son los animales del potrero, todos los lotes juntos (fase 2).
             partidasTexto: partidasDeLinea({ composicion: version.lineas.flatMap((l) => l.composicion ?? []) }).partidasTexto,
           }

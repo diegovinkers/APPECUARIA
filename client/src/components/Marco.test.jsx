@@ -151,14 +151,18 @@ describe('Marco: barras y panel', () => {
     expect(texto()).toContain('La Gateada');
   });
 
-  it('arriba, después de las estancias: el tema, las iniciales (llevan al perfil) y por último el ☰ (la IA pasó al borde, 30/11)', () => {
+  it('arriba, después de las estancias: el filtro de raza (compu al lado, celular donde estaba el tema), las iniciales y por último el ☰', () => {
     estado.campos = [EG, { id: 2, sigla: 'ES', nombre: 'Otra estancia' }];
     montar();
     const header = contenedor.querySelector('header');
     const orden = [
-      ...header.querySelectorAll('select, [data-testid="boton-tema"], [data-testid="boton-asistente"], [data-testid="avatar-usuario"], button[aria-label="Menú"]'),
+      ...header.querySelectorAll('select, [data-testid^="boton-raza"], [data-testid="boton-tema"], [data-testid="boton-asistente"], [data-testid="avatar-usuario"], button[aria-label="Menú"]'),
     ].map((el) => el.getAttribute('data-testid') ?? el.getAttribute('aria-label'));
-    expect(orden).toEqual(['Estancia', 'boton-tema', 'avatar-usuario', 'Menú']);
+    expect(orden).toEqual(['Estancia', 'boton-raza-compu', 'boton-raza', 'avatar-usuario', 'Menú']);
+    // El de la compu (con la palabra) solo en la compu; el cuadrado, solo en el celular.
+    expect(header.querySelector('[data-testid="boton-raza-compu"]').className).toContain('hidden lg:block');
+    expect(header.querySelector('[data-testid="boton-raza"]').className).toContain('lg:hidden');
+    expect(header.querySelector('[data-testid="boton-raza-compu"]').textContent).toBe('TTodo');
     const avatar = header.querySelector('[data-testid="avatar-usuario"]');
     expect(avatar.textContent).toBe('SU');
     expect(avatar.getAttribute('href')).toBe('/profile');

@@ -7,6 +7,7 @@ import PanelFiltros from './PanelFiltros';
 import { BarraBuscar, Chip, Select, categoriasCortas } from './PotrerosLista';
 import { textoSalida } from './FeedlotAnalisis';
 import { filtrarBusqueda, textosPotrero } from './busqueda';
+import { useRaza } from '../context/RazaContext';
 
 // La tabla de Corrales (feedlot, fase 1, 25/11; docs/FEEDLOT.md §4). En un
 // feedlot las hectáreas no dicen nada: se mira cuánto hace que entraron, cuánto
@@ -148,6 +149,7 @@ export default function CorralesLista({ potreros, todas = false }) {
     const dir = f.orden.col === c ? (f.orden.dir === 'asc' ? 'desc' : 'asc') : porDefecto;
     poner({ orden: c === 'corral' ? '' : c, dir: dir === porDefecto ? '' : dir });
   };
+  const { raza } = useRaza();
   const activosPanel = [f.etapa, f.salida, f.categoria, f.animales, f.apretado, f.incompletos].filter(Boolean).length;
   const hayFiltros = activosPanel > 0 || Boolean(f.q);
   const limpiar = () => setParams(f.q ? { q: f.q } : {}, { replace: true });
@@ -168,6 +170,9 @@ export default function CorralesLista({ potreros, todas = false }) {
       const lotes = p.stock?.lotes ?? [];
       const cabezas = p.stock?.cabezas ?? 0;
       const d = fl(p);
+      // El filtro de raza de arriba (04/12): solo los corrales con esa raza
+      // (un corral nunca tiene las dos, así que sus datos son de esa raza).
+      if (raza && !lotes.some((l) => l.cabezas > 0 && (l.raza ?? 'GENERAL') === raza)) return false;
       if (f.etapa && d?.etapa !== f.etapa) return false;
       if (f.salida === 'atrasados' && !d?.atrasado) return false;
       if (f.salida === '30' && !(d && !d.atrasado && d.diasParaSalida != null && d.diasParaSalida <= 30)) return false;
@@ -180,7 +185,7 @@ export default function CorralesLista({ potreros, todas = false }) {
     });
     const lista = filtrarBusqueda(filtrados, f.q, textosPotrero);
     return ordenarCorrales(lista, f.orden);
-  }, [potreros, todas, f.q, f.etapa, f.salida, f.categoria, f.animales, f.apretado, f.incompletos, f.orden.col, f.orden.dir]);
+  }, [potreros, todas, raza, f.q, f.etapa, f.salida, f.categoria, f.animales, f.apretado, f.incompletos, f.orden.col, f.orden.dir]);
 
   const t = useMemo(() => totalesCorrales(visibles), [visibles]);
   const cmObjetivo = potreros.find((p) => fl(p)?.cmObjetivo)?.feedlot.cmObjetivo ?? null;

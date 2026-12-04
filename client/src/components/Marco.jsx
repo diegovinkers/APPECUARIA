@@ -3,6 +3,8 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth } from '../context/AuthContext';
 import { useEstancia } from '../context/EstanciaContext';
 import { useTema } from '../context/TemaContext';
+import { useRaza } from '../context/RazaContext';
+import { FILTROS_RAZA, filtroDeRaza } from './razas';
 import { FEEDLOTS, TODAS, separarGrupos } from '../navegacion/grupos';
 import { menuPara, puede } from '../navegacion/menu';
 import HojaRegistrar from './HojaRegistrar';
@@ -120,23 +122,86 @@ export function SelectorTema() {
   );
 }
 
-// El botón de la barra de arriba, solo en el celular (24/11, pedido de
-// Diego): pasa de claro a oscuro y al revés. El ícono dice cómo está la
-// pantalla (sol = claro, luna = oscuro). "Automático" queda en el menú ☰.
-export function BotonTema() {
-  const { tema, elegir } = useTema();
-  const oscuro = tema === 'oscuro';
+// El filtro de raza de toda la app (04/12, pedido de Diego): un cuadrado con
+// la letra de lo que se está viendo, T (Todo), G (General) o R (Raza). Tocarlo
+// abre la lista para elegir. Va donde estaba el botón claro / oscuro (que
+// quedó en el menú ☰: "Pantalla"); en la compu, al lado del selector de
+// estancias y más ancho, con la palabra. Con G o R se pinta de trigo, para que
+// se note que hay un filtro puesto.
+export function BotonRaza({ ancho = false, className = '' }) {
+  const { raza, setRaza } = useRaza();
+  const [abierto, setAbierto] = useState(false);
+  const caja = useRef(null);
+  const actual = filtroDeRaza(raza);
+
+  useEffect(() => {
+    if (!abierto) return undefined;
+    const fuera = (e) => {
+      if (!caja.current?.contains(e.target)) setAbierto(false);
+    };
+    const tecla = (e) => e.key === 'Escape' && setAbierto(false);
+    document.addEventListener('pointerdown', fuera);
+    document.addEventListener('keydown', tecla);
+    return () => {
+      document.removeEventListener('pointerdown', fuera);
+      document.removeEventListener('keydown', tecla);
+    };
+  }, [abierto]);
+
+  const color = raza ? 'bg-trigo-500 text-trigo-900 hover:bg-trigo-400' : 'bg-white/15 text-white hover:bg-white/25';
   return (
-    <button
-      type="button"
-      onClick={() => elegir(oscuro ? 'claro' : 'oscuro')}
-      aria-label={oscuro ? 'Pantalla oscura: pasar a clara' : 'Pantalla clara: pasar a oscura'}
-      title={oscuro ? 'Pasar a pantalla clara' : 'Pasar a pantalla oscura'}
-      className="flex h-9 w-8 shrink-0 items-center justify-center rounded-md text-white/90 hover:bg-white/15 lg:hidden"
-      data-testid="boton-tema"
-    >
-      <Icono nombre={oscuro ? 'luna' : 'sol'} className="h-5 w-5" />
-    </button>
+    <div ref={caja} className={`relative shrink-0 ${className}`} data-testid={ancho ? 'boton-raza-compu' : 'boton-raza'}>
+      <button
+        type="button"
+        onClick={() => setAbierto((a) => !a)}
+        aria-haspopup="true"
+        aria-expanded={abierto}
+        aria-label={`Raza: ${actual.texto}. Cambiar`}
+        title={`Mostrando: ${actual.texto}`}
+        className={`flex h-8 items-center justify-center rounded-md text-sm font-bold ${color} ${ancho ? 'gap-1.5 px-2.5' : 'w-8'}`}
+      >
+        <span aria-hidden="true">{actual.letra}</span>
+        {ancho && <span className="font-medium">{actual.texto}</span>}
+      </button>
+      {abierto && (
+        <div
+          role="menu"
+          aria-label="Qué ganado ver"
+          className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-60 rounded-xl border border-suelo-200 bg-superficie p-1.5 text-suelo-900 shadow-xl lg:left-0 lg:right-auto"
+        >
+          <p className="px-2.5 pb-1 pt-0.5 text-xs text-suelo-500">Qué ganado ver en toda la app</p>
+          {FILTROS_RAZA.map((f) => {
+            const elegido = f.valor === (raza ?? null);
+            return (
+              <button
+                key={f.letra}
+                type="button"
+                role="menuitemradio"
+                aria-checked={elegido}
+                onClick={() => {
+                  setRaza(f.valor);
+                  setAbierto(false);
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left ${elegido ? 'bg-campo-100' : 'hover:bg-suelo-200/70'}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sm font-bold ${
+                    elegido ? (f.valor ? 'bg-trigo-500 text-trigo-900' : 'bg-boton text-white') : 'bg-suelo-200 text-suelo-700'
+                  }`}
+                >
+                  {f.letra}
+                </span>
+                <span className="min-w-0">
+                  <span className={`block text-sm ${elegido ? 'font-semibold text-campo-700' : 'font-medium'}`}>{f.texto}</span>
+                  <span className="block text-xs text-suelo-500">{f.ayuda}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -357,6 +422,8 @@ function MarcoInterno() {
   const { setAbierto: setFiltrosAbierto, hay: hayFiltros } = filtros;
   // El asistente consulta Pecuaria: lo ve quien puede ver Pecuaria.
   const conAsistente = conMenu && puede(user, 'pecuaria:VER');
+  // El filtro de raza, también solo para quien ve Pecuaria.
+  const conPecuaria = conAsistente;
 
   async function salir() {
     setMenuAbierto(false);
@@ -461,6 +528,8 @@ function MarcoInterno() {
           <Marca />
         </Link>
         <SelectorEstancia />
+        {/* En la compu, el filtro de raza va al lado de las estancias, con la palabra. */}
+        {conPecuaria && <BotonRaza ancho className="hidden lg:block" />}
         <nav aria-label="Principal" className="ml-3 hidden items-center gap-1 lg:flex">
           {menu.principal.map((item) => (
             <NavLink key={item.clave} to={item.ruta} className={linkArriba}>
@@ -478,9 +547,11 @@ function MarcoInterno() {
             <Icono nombre="mas" className="h-4 w-4" /> Registrar
           </button>
         )}
-        {/* Después de las estancias: el tema, las iniciales y, último, el ☰ (27/11).
-            El asistente se abre con la pestañita del borde derecho (30/11). */}
-        <BotonTema />
+        {/* En el celular, el filtro de raza (T / G / R) va donde estaba el botón
+            claro / oscuro (04/12; el tema quedó en el menú ☰). Después, las
+            iniciales (compu) y, último, el ☰. El asistente se abre con la
+            pestañita del borde derecho (30/11). */}
+        {conPecuaria && <BotonRaza className="lg:hidden" />}
         <AvatarUsuario user={user} />
         <button
           type="button"

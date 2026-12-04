@@ -3,6 +3,7 @@
 // enOperacion: elige (o abre) la operación, numera el paso, corre el registro
 // y deja la operación abierta mientras tenga animales en una Manga.
 import { prisma } from '../db.js';
+import { categoriasDeRaza } from './razas.js';
 import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { fotoActual } from './lotes.js';
@@ -526,8 +527,19 @@ async function aItem(db, op) {
 
 // filtroCampos: el de alcance.js (con el grupo); se ve si es de una de esas
 // estancias, de origen o de destino.
-export async function listarOperaciones(filtroCampos, { campoId, estado, desde, hasta, pagina = 1 } = {}) {
+export async function listarOperaciones(filtroCampos, { campoId, estado, desde, hasta, pagina = 1, raza } = {}) {
   const y = [];
+  // El filtro de raza (04/12): las operaciones con animales de esa raza (por la
+  // categoría de sus movimientos o de sus eventos).
+  if (raza) {
+    const ids = await categoriasDeRaza(raza);
+    y.push({
+      OR: [
+        { movimientos: { some: { OR: [{ categoriaOrigenId: { in: ids } }, { categoriaDestinoId: { in: ids } }] } } },
+        { registros: { some: { categoriaId: { in: ids } } } },
+      ],
+    });
+  }
   // Se ve desde la estancia de origen o desde cualquiera de las de destino.
   const ids = filtroCampos?.id?.in;
   if (filtroCampos) y.push({ OR: [{ campo: filtroCampos }, { campoDestino: filtroCampos }, ...(ids ? [{ camposDestino: { hasSome: ids } }] : [])] });

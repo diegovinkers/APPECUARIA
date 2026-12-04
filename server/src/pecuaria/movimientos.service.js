@@ -18,6 +18,7 @@ import { HttpError, badRequest, conflict, notFound, parseId } from '../errors.js
 import { calcularPotrero, valorVenta } from './calculos.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { automaticoDe, bloquearPotreros, controlarApodo, crearLote, crearVersion, fotoActual, nombreLibre, nombreOcupado, simular } from './lotes.js';
+import { categoriasDeRaza, controlarMismaRaza, controlarRazas } from './razas.js';
 import { detallePotrero, fechaUY, llegadasDeLotes, parametrosCarga } from './stock.service.js';
 import { estadosProceso } from './procesos.configuracion.js';
 import { tipoDeModo, tipoPorClave } from './tipos.repository.js';
@@ -207,6 +208,9 @@ async function planificar(db, pedido, { entreCampos = false, manga = null, aplic
     if (body.categoriaId === lote.categoriaId) throw badRequest(`El lote ya es ${lote.categoria.nombre}`);
     const c = await categoriaActiva(db, body.categoriaId);
     const lineas = fotoOrigen.lineas.map((l) => (l.loteId === lote.id ? { ...l, categoriaId: c.id, categoria: c.nombre } : { ...l }));
+    // Un animal no cambia de raza, y el potrero no queda mezclado (04/12).
+    controlarMismaRaza(lote.categoria, c);
+    await controlarRazas(db, { potreroId: origen.id, lineas, anteriorId: fotoOrigen.version?.id ?? null });
     return {
       pedido: body,
       dia,
@@ -261,7 +265,7 @@ async function planificar(db, pedido, { entreCampos = false, manga = null, aplic
     categoriaDestino = { id: c.id, nombre: c.nombre };
     // Un grupo del mismo lote, con su número (plan 2026-12-02-lotes-grupos).
     loteDestino = { id: null, nombre: lote.nombre, raizId };
-    lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
+    lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm, raizId });
   } else if (modo === 'NUEVO' && body.mismoLote) {
     if (m === n) throw badRequest(`Van todas sus cabezas (${n}): mové el lote entero`);
     // Un grupo nuevo del mismo lote (plan 2026-12-02-lotes-grupos): en otro
@@ -273,7 +277,7 @@ async function planificar(db, pedido, { entreCampos = false, manga = null, aplic
     const raizId = lote.raizId ?? lote.id;
     categoriaDestino = { id: c.id, nombre: c.nombre };
     loteDestino = { id: null, nombre: lote.nombre, raizId };
-    lineasDestino.push({ loteId: null, lote: lote.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
+    lineasDestino.push({ loteId: null, lote: lote.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm, raizId });
   } else if (modo === 'NUEVO') {
     if (!body.nuevoLote?.categoriaId) throw badRequest('Elegí la categoría del lote nuevo');
     const c = await categoriaActiva(db, body.nuevoLote.categoriaId);
@@ -292,6 +296,13 @@ async function planificar(db, pedido, { entreCampos = false, manga = null, aplic
     loteDestino = { id: lote.id, nombre: lote.nombre };
     lineasDestino.push({ loteId: lote.id, lote: lote.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   }
+
+  // Wagyu y General nunca juntos (04/12): un animal no cambia de raza y el
+  // destino no queda mezclado (crearVersion lo vuelve a controlar al registrar;
+  // acá, para que la vista previa ya lo diga).
+  const catDestino = categoriaDestino.id === lote.categoriaId ? lote.categoria : await db.categoria.findUnique({ where: { id: categoriaDestino.id }, select: { nombre: true, raza: true } });
+  controlarMismaRaza(lote.categoria, catDestino);
+  await controlarRazas(db, { potreroId: destino.id, lineas: lineasDestino, anteriorId: (mismoPotrero ? fotoOrigen : fotoDestino).version?.id ?? null });
 
   return {
     pedido: body,
@@ -1244,7 +1255,9 @@ export function listarTodas(filtro, filtros = {}) {
 // movimientos y los eventos que cambiaron las cabezas (un recuento con
 // diferencia); 'eventos', todos los eventos (pesada, vacuna...;
 // eventos.service.js); 'todo', todo. Los eventos van en su propia lista.
-async function listarDonde(campos, { ver = 'movimientos', ...filtros } = {}) {
+async function listarDonde(campos, { ver = 'movimientos', raza = null, ...filtros } = {}) {
+  // Una raza (04/12): los de las categorías de esa raza.
+  if (raza) filtros.categoriaIds = await categoriasDeRaza(raza);
   const conMovimientos = ver !== 'eventos';
   const soloCabezas = ver === 'movimientos';
   const [movimientos, eventos] = await Promise.all([
@@ -1335,7 +1348,7 @@ export async function detalleHistorial({ operacionId = null, grupoId = null }) {
   };
 }
 
-async function listarMovimientos(campos, { desde, hasta, potreroId, loteId, categoriaId, tipoId } = {}) {
+async function listarMovimientos(campos, { desde, hasta, potreroId, loteId, categoriaId, categoriaIds, tipoId } = {}) {
   const y = [];
   // Lo de estas estancias y lo que llegó o salió entre campos (un movimiento
   // entre campos tiene un potrero en cada una).
@@ -1346,6 +1359,7 @@ async function listarMovimientos(campos, { desde, hasta, potreroId, loteId, cate
   if (potreroId) y.push({ OR: [{ potreroOrigenId: potreroId }, { potreroDestinoId: potreroId }] });
   if (loteId) y.push({ OR: [{ loteOrigenId: loteId }, { loteDestinoId: loteId }] });
   if (categoriaId) y.push({ OR: [{ categoriaOrigenId: categoriaId }, { categoriaDestinoId: categoriaId }] });
+  if (categoriaIds) y.push({ OR: [{ categoriaOrigenId: { in: categoriaIds } }, { categoriaDestinoId: { in: categoriaIds } }] });
   return aItems(prisma, await prisma.movimiento.findMany({ where: { AND: y }, include: incluir, orderBy: ORDEN, take: 1000 }));
 }
 
@@ -1639,7 +1653,7 @@ export async function historialLote(id, { puede = () => true } = {}) {
     loteId &&
     (await prisma.lote.findUnique({
       where: { id: loteId },
-      include: { categoria: { select: { nombre: true } }, potrero: { select: { id: true, nombre: true, tipo: true } }, zafra: { select: { nombre: true } } },
+      include: { categoria: { select: { nombre: true, raza: true } }, potrero: { select: { id: true, nombre: true, tipo: true } }, zafra: { select: { nombre: true } } },
     }));
   if (!lote) throw notFound('Lote no encontrado');
   const automatico = automaticoDe(lote);
@@ -1660,6 +1674,8 @@ export async function historialLote(id, { puede = () => true } = {}) {
       automatico: lote.nombre === automatico ? null : automatico,
       activo: lote.activo,
       categoria: lote.categoria.nombre,
+      // La raza (04/12): la ficha avisa si no es la del filtro de arriba.
+      raza: lote.categoria.raza,
       potrero: lote.potrero,
       campoId: lote.campoId,
       creadoEn: lote.creadoEn,

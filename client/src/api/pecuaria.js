@@ -53,13 +53,15 @@ export const cambiarUso = (id, datos) => api.put(`/pecuaria/potreros/${id}/uso`,
 export const editarPotrero = (id, datos) => api.patch(`/pecuaria/potreros/${id}`, datos);
 export const crearPotrero = (campoId, datos) => api.post(`/pecuaria/campos/${campoId}/potreros`, datos);
 
-export const getResumen = (campoId) => api.get(`/pecuaria/campos/${campoId}/resumen`);
+// raza (04/12): 'WAGYU' o 'GENERAL' cuenta solo esa raza; sin raza, todo.
+const conRaza = (raza) => (raza ? { raza } : {});
+export const getResumen = (campoId, { raza } = {}) => api.get(`/pecuaria/campos/${campoId}/resumen`, { params: conRaza(raza) });
 // Todas las estancias del usuario, sumadas (con una fila por estancia). Con
 // grupo 'feedlots', los feedlots.
-export const getResumenTodas = (grupo = 'estancias') => api.get('/pecuaria/resumen', { params: { grupo } });
+export const getResumenTodas = (grupo = 'estancias', { raza } = {}) => api.get('/pecuaria/resumen', { params: { grupo, ...conRaza(raza) } });
 // El análisis del feedlot, corral por corral: uno, o todos los del usuario.
-export const getFeedlot = (campoId) => api.get(`/pecuaria/campos/${campoId}/feedlot`);
-export const getFeedlots = () => api.get('/pecuaria/feedlots');
+export const getFeedlot = (campoId, { raza } = {}) => api.get(`/pecuaria/campos/${campoId}/feedlot`, { params: conRaza(raza) });
+export const getFeedlots = ({ raza } = {}) => api.get('/pecuaria/feedlots', { params: conRaza(raza) });
 
 export const getParametros = () => api.get('/pecuaria/parametros');
 export const setParametro = (clave, valor) => api.put(`/pecuaria/parametros/${clave}`, { valor });

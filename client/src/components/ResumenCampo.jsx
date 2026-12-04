@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { BotonOjo, Plata } from './Plata';
 import { formatNumero, formatUsd, formatUsdCorto } from './pecuaria';
+import { hayDeRaza, nombreFiltro } from './razas';
+import Icono from './Icono';
 
 const NOMBRE_GRUPO = { CN: 'CN', VERDEO: 'Verdeos', CORRAL: 'Corral', OTRO: 'Otro' };
 
@@ -27,7 +29,8 @@ export const valorColumna = (fila, c) => (c.suma ? c.suma.reduce((s, k) => s + (
 // y las "solo en el celular" (Adaptación + Engorde juntas) aparecen.
 const claseColumna = (c) => (c.compu ? 'hidden md:table-cell' : c.celular ? 'md:hidden' : '');
 
-// Tocar una categoría, un número o un grupo lleva a Potreros con ese filtro.
+// Tocar una categoría, un número o un grupo lleva a Potreros con ese filtro
+// (la raza no va en la dirección: es el filtro de toda la app, 04/12).
 const aPotreros = ({ categoriaId, grupo } = {}) => {
   const q = new URLSearchParams();
   if (categoriaId) q.set('categoria', String(categoriaId));
@@ -54,7 +57,8 @@ export function Seccion({ titulo, ayuda, children, testid }) {
 
 // La cabecera: el número grande de cabezas, lo de debajo (potreros, ha) y,
 // pegado abajo, el valor del ganado con el ojito.
-export function Cabecera({ cabezas, detalle, valor }) {
+// children: lo que va entre el número y el valor (la tarjeta Wagyu | General).
+export function Cabecera({ cabezas, detalle, valor, children }) {
   return (
     <div className="overflow-hidden rounded-xl border border-suelo-200 bg-superficie" data-testid="cabecera-resumen">
       <div className="px-4 py-4 sm:px-5">
@@ -64,7 +68,71 @@ export function Cabecera({ cabezas, detalle, valor }) {
         </p>
         {detalle && <p className="mt-2 text-sm text-suelo-600">{detalle}</p>}
       </div>
+      {children}
       {valor && <ValorGanado valor={valor} />}
+    </div>
+  );
+}
+
+// La tarjeta partida por raza (04/12, pedido del jefe): General a la
+// izquierda y Raza a la derecha (cambio de Diego), con sus cabezas y su valor,
+// siempre a la vista. Tocar una mitad cambia el filtro de raza de toda la app
+// (el mismo del botón T / G / R de arriba); tocarla de nuevo vuelve a todo.
+// La elegida queda marcada y la otra, apagada. Sin animales de raza (solo
+// General), no se parte, salvo que haya una raza elegida (para poder volver).
+//   razas: [{ raza, nombre, cabezas, valorUsd, valorCompleto }] (del servidor)
+//   raza: la elegida o null; onElegir(raza | null)
+export function DivisionRaza({ razas, raza, onElegir }) {
+  if (!hayDeRaza(razas) && !raza) return null;
+  // General primero (izquierda) y después la de raza (derecha).
+  const orden = [...(razas ?? [])].sort((a, b) => (b.raza === 'GENERAL') - (a.raza === 'GENERAL'));
+  return (
+    <div className="grid grid-cols-2 border-t border-suelo-200" role="group" aria-label="Por raza" data-testid="division-raza">
+      {orden.map((r, i) => {
+        const elegida = raza === r.raza;
+        const apagada = raza && !elegida;
+        return (
+          <button
+            key={r.raza}
+            type="button"
+            onClick={() => onElegir(elegida ? null : r.raza)}
+            aria-pressed={elegida}
+            title={elegida ? 'Ver todo' : `Ver solo ${nombreFiltro(r.raza)}`}
+            className={`min-w-0 px-4 py-3 text-left transition-colors sm:px-5 ${i > 0 ? 'border-l border-suelo-200' : ''} ${
+              elegida ? 'bg-campo-50 ring-2 ring-inset ring-campo-500' : apagada ? 'opacity-50 hover:opacity-80' : 'hover:bg-campo-50'
+            }`}
+          >
+            <span className={`block text-xs font-semibold uppercase tracking-wider ${r.raza === 'GENERAL' ? 'text-suelo-600' : 'text-trigo-600'}`}>{nombreFiltro(r.raza)}</span>
+            <span className="mt-0.5 block text-2xl font-bold leading-tight tabular-nums">{formatNumero(r.cabezas)}</span>
+            <span className="block text-xs text-suelo-600">
+              cabezas
+              {r.valorUsd > 0 && (
+                <>
+                  {' · '}
+                  <span className="whitespace-nowrap">
+                    <Plata>USD {formatUsdCorto(r.valorUsd)}</Plata>
+                  </span>
+                </>
+              )}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Con una raza elegida, el cartel de arriba de todo: que nadie se olvide de
+// que está viendo una parte. "✕ Ver todo" vuelve a todo.
+export function SoloRaza({ raza, onVerTodo }) {
+  if (!raza) return null;
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-trigo-300 bg-trigo-100 px-3 py-2 text-sm" role="status" data-testid="solo-raza">
+      <span className="font-semibold text-suelo-900">Solo {nombreFiltro(raza)}</span>
+      <button type="button" onClick={onVerTodo} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-campo-700 hover:bg-campo-50">
+        <Icono nombre="cerrar" className="h-3.5 w-3.5" />
+        Ver todo
+      </button>
     </div>
   );
 }

@@ -22,6 +22,8 @@ import { hace, textoDescanso, textoMomento } from '../components/pasto';
 import { rutaLluvia, rutaPasto } from '../navegacion/menu';
 import { mesesDeLluvia, textoComparacion, textoMm, textoSemanasSinDato } from '../components/lluvia';
 import { EsqueletoFicha } from '../components/Esqueleto';
+import { nombreFiltro, nombreRaza, stockDeRaza } from '../components/razas';
+import { useRaza } from '../context/RazaContext';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 // Acepta "250" o "250,5" (como se escribe acá).
@@ -43,6 +45,9 @@ export default function PotreroPage() {
   const [modo, setModo] = useState(null); // 'stock' | 'uso' | 'hectareas'
   const [errors, setErrors] = useState([]);
   const [aviso, setAviso] = useState(location.state?.aviso ? { texto: location.state.aviso, tono: 'ok' } : null);
+  // El filtro de raza de toda la app (04/12): los lotes de hoy y los números
+  // de arriba cuentan solo esa raza. El historial sigue entero.
+  const { raza } = useRaza();
 
   const cargar = useCallback(async () => {
     const [p, h] = await Promise.all([getPotrero(id), getHistorial(id)]);
@@ -76,7 +81,7 @@ export default function PotreroPage() {
     );
   }
 
-  const { stock } = potrero;
+  const stock = stockDeRaza(potrero.stock, raza, 'lineas');
   // Un corral (feedlot) no se mide por hectárea: tiene metros de comedero.
   const esCorral = potrero.tipo === 'CORRAL';
   // La Manga (operaciones, fase 4): sin uso, hectáreas, pasto ni lluvia, y su
@@ -127,7 +132,7 @@ export default function PotreroPage() {
         {esCorral ? (
           <span data-testid="metros-comedero">
             {potrero.metrosComedero == null ? 'Sin metros de comedero' : `${formatNumero(potrero.metrosComedero, 2)} m de comedero`}
-            {potrero.metrosComedero != null && stock?.cabezas > 0 && ` · ${formatNumero(potrero.metrosComedero / stock.cabezas, 2)} m por cabeza`}
+            {potrero.metrosComedero != null && potrero.stock?.cabezas > 0 && ` · ${formatNumero(potrero.metrosComedero / potrero.stock.cabezas, 2)} m por cabeza`}
           </span>
         ) : (
           <Hectareas hectareas={potrero.hectareas} aConfirmar={potrero.hectareasAConfirmar} />
@@ -225,7 +230,13 @@ export default function PotreroPage() {
             </table>
           </div>
         ) : (
-          <p className="text-sm text-suelo-500">Vacío.</p>
+          <p className="text-sm text-suelo-500">{stock?.ocultos ? `Sin animales de ${nombreFiltro(raza)}.` : 'Vacío.'}</p>
+        )}
+        {stock?.ocultos > 0 && (
+          // Con un filtro de raza puesto, que se sepa que hay más (04/12).
+          <p className="mt-1.5 text-xs text-trigo-600" data-testid="lotes-ocultos">
+            Mostrando solo {nombreFiltro(raza)}: {stock.ocultos === 1 ? 'hay 1 lote más que no se ve' : `hay ${stock.ocultos} lotes más que no se ven`} (se cambia con el botón de arriba).
+          </p>
         )}
         {potrero.hectareasAConfirmar && !esCorral && (
           <p className="mt-2 text-xs text-amber-800">Sin hectáreas confirmadas: no se calculan los valores por hectárea.</p>
@@ -237,7 +248,7 @@ export default function PotreroPage() {
         <Historial
           potreroId={potrero.id}
           historial={historial}
-          kilosEstimados={stock?.kilosEstimados}
+          kilosEstimados={potrero.stock?.kilosEstimados}
           puedeAnular={puedo('pecuaria:ANULAR')}
           onAnularPasto={(l) => {
             if (!window.confirm(`¿Anular el pasto ${l.altura.toLowerCase()} del ${formatFecha(l.fecha)}?`)) return;
@@ -735,6 +746,12 @@ function LoteFila({ linea: l, esCorral }) {
         <Link to={`/pecuaria/lotes/${l.loteId}`} className="font-semibold text-campo-700 hover:underline" title="Ver el historial del lote">
           {l.lote}
         </Link>
+        {/* La raza (04/12): solo se marca Wagyu, como la [W] de Potreros. */}
+        {l.raza && l.raza !== 'GENERAL' && (
+          <span className="ml-1.5 rounded bg-trigo-100 px-1 text-[11px] font-semibold text-trigo-600 ring-1 ring-inset ring-trigo-300" data-testid="raza-lote">
+            {nombreRaza(l.raza)}
+          </span>
+        )}
         {/* En el celular, la categoría va debajo (si el nombre no la dice ya). */}
         {!l.lote.includes(l.categoria) && <p className="text-xs text-suelo-600 md:hidden">{l.categoria}</p>}
         {/* Las etiquetas del grupo, al lado del número (lotes en grupos, 02/12):

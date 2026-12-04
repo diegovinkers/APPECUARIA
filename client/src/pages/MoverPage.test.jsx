@@ -101,6 +101,22 @@ describe('mover: el pasto', () => {
     expect(ultimo).not.toHaveProperty('pastoDestino');
   });
 
+  it('Wagyu y General nunca juntos: el destino de la otra raza se ve en gris, con el motivo', async () => {
+    const W = { id: 4, nombre: 'W', campoId: 1, tipo: 'POTRERO', usoActual: null, stock: { cabezas: 20, lotes: [{ loteId: 9, categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 20 }] } };
+    api.getPotreros.mockResolvedValue({ data: [...Object.values(POTREROS), W] });
+    POTREROS[1] = { ...P1, stock: { ...P1.stock, lineas: [{ ...linea, raza: 'GENERAL' }] } };
+    try {
+      await montar();
+      const opcion = [...contenedor.querySelectorAll('[aria-label="Potrero de destino"] option')].find((o) => o.value === '4');
+      expect(opcion.disabled).toBe(true);
+      expect(opcion.textContent).toMatch(/— no: tiene Wagyu$/);
+      const libre = [...contenedor.querySelectorAll('[aria-label="Potrero de destino"] option')].find((o) => o.value === '2');
+      expect(libre.disabled).toBe(false);
+    } finally {
+      POTREROS[1] = P1;
+    }
+  });
+
   it('a un corral: solo el del potrero que dejan', async () => {
     await montar();
     await todas();

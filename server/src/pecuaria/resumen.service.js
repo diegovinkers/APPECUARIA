@@ -13,6 +13,7 @@ import { parametrosCarga } from './stock.service.js';
 import { fechaISO } from './importaciones.service.js';
 import { resumenFeedlotCampo, resumenFeedlots } from './feedlot.service.js';
 import { esManga } from './manga.js';
+import { porRaza } from './razas.js';
 
 // MANGA: el área común de la estancia (diseño 2026-11-30-operaciones §5.1).
 // Suma al Total y al valor; no a la carga por hectárea ni a los potreros.
@@ -30,11 +31,14 @@ export const COLUMNAS_ESTANCIA = [
   { clave: 'MANGA', nombre: 'Manga', detalle: 'el área común, antes y después de cada tarea', soloSiHay: true, grupo: false },
 ];
 
-export async function resumenCampo(campoId) {
+// raza (04/12): 'WAGYU' o 'GENERAL' cuenta solo esa raza (la tabla, el valor,
+// la carga y las estancias); sin raza, todo. `razas` trae siempre las dos,
+// para la tarjeta "Wagyu | General".
+export async function resumenCampo(campoId, { raza = null } = {}) {
   const campo = await findCampo(campoId);
   if (!campo) throw notFound('Campo no encontrado');
-  if (campo.tipo === 'CONFINAMIENTO') return resumenFeedlotCampo(campo);
-  const { porCampo, ...r } = await resumen({ campoId: campo.id, activo: true });
+  if (campo.tipo === 'CONFINAMIENTO') return resumenFeedlotCampo(campo, { raza });
+  const { porCampo, ...r } = await resumen({ campoId: campo.id, activo: true }, raza);
   return { campo: { id: campo.id, sigla: campo.sigla, nombre: campo.nombre }, ...r };
 }
 
@@ -42,19 +46,19 @@ export async function resumenCampo(campoId) {
 // estancias que el usuario puede ver (filtroCampos: undefined = todas), más
 // una fila por estancia con sus cabezas, potreros y hectáreas.
 // Con grupo 'feedlots', la de todos los feedlots, por etapa del encierre.
-export async function resumenTodas(filtroCampos, grupo = 'estancias') {
-  if (grupo === 'feedlots') return resumenFeedlots(filtroCampos);
+export async function resumenTodas(filtroCampos, grupo = 'estancias', { raza = null } = {}) {
+  if (grupo === 'feedlots') return resumenFeedlots(filtroCampos, { raza });
   const campos = await prisma.campo.findMany({
     where: { activo: true, ...filtroCampos },
     select: { id: true, sigla: true, nombre: true },
     orderBy: [{ orden: 'asc' }, { sigla: 'asc' }],
   });
-  const { porCampo, ...r } = await resumen({ campoId: { in: campos.map((c) => c.id) }, activo: true });
+  const { porCampo, ...r } = await resumen({ campoId: { in: campos.map((c) => c.id) }, activo: true }, raza);
   const estancias = campos.map((c) => ({ ...c, ...(porCampo.get(c.id) ?? { potreros: 0, cabezas: 0, hectareas: 0, valorUsd: 0, valorCompleto: true }) }));
   return { campo: null, estancias, ...r };
 }
 
-async function resumen(where) {
+async function resumen(where, raza = null) {
   const kg = await parametrosCarga();
 
   const potreros = await prisma.potrero.findMany({
@@ -71,7 +75,7 @@ async function resumen(where) {
         take: 1,
         select: {
           fecha: true,
-          lineas: { select: { cabezas: true, pesoPromedioKg: true, categoria: { select: { id: true, nombre: true, orden: true } } } },
+          lineas: { select: { cabezas: true, pesoPromedioKg: true, categoria: { select: { id: true, nombre: true, orden: true, raza: true } } } },
         },
       },
     },
@@ -84,6 +88,8 @@ async function resumen(where) {
   const porCampo = new Map();
   const grupos = Object.fromEntries(GRUPOS.map((g) => [g, { potreros: 0, hectareas: 0, todas: [], conHa: [] }]));
   let fecha = null;
+  // Cada línea con su raza y su valor, de todas las razas (para `razas`).
+  const deTodasLasRazas = [];
 
   for (const p of potreros) {
     const manga = esManga(p);
@@ -92,12 +98,21 @@ async function resumen(where) {
     const ha = !p.hectareasAConfirmar && p.hectareas != null ? Number(p.hectareas) : null;
     const haCarga = hectareasDeCarga(p);
     const [version] = p.versionesStock;
-    const lineas = (version?.lineas ?? []).map((l) => ({
+    const todas = (version?.lineas ?? []).map((l) => ({
       ...l,
       categoriaId: l.categoria.id,
+      raza: l.categoria.raza,
       pesoPromedioKg: l.pesoPromedioKg == null ? null : Number(l.pesoPromedioKg),
     }));
     if (version && (!fecha || version.fecha > fecha)) fecha = version.fecha;
+    for (const l of todas) {
+      const v = calcularPotrero({ hectareas: null, hectareasAConfirmar: true, lineas: [l] }, kg);
+      deTodasLasRazas.push({ raza: l.raza, cabezas: l.cabezas, valorUsd: v.valorUsd, valorCompleto: v.valorCompleto });
+    }
+    // Con una raza elegida, solo cuentan sus líneas, y un potrero sin
+    // animales de esa raza no cuenta (ni sus hectáreas para la carga).
+    const lineas = raza ? todas.filter((l) => l.raza === raza) : todas;
+    if (raza && !lineas.some((l) => l.cabezas > 0)) continue;
 
     const c = porCampo.get(p.campoId) ?? { potreros: 0, cabezas: 0, hectareas: 0, valorUsd: 0, valorCompleto: true };
     if (!manga) c.potreros++;
@@ -135,6 +150,8 @@ async function resumen(where) {
     porCampo,
     tipo: 'ESTANCIA',
     columnas: COLUMNAS_ESTANCIA,
+    raza,
+    razas: porRaza(deTodasLasRazas),
     fecha: fechaISO(fecha),
     valor: { usd: todo.valorUsd, completo: todo.valorCompleto },
     kgPorUg: kg.kgPorUg,

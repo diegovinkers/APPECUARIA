@@ -5,9 +5,12 @@ import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { ElegirTamano } from '../components/PartidasLote';
 import { UsoBadge, cabezasPorCategoria, formatNumero } from '../components/pecuaria';
+import { categoriasDeRaza, motivoRaza, paraElegir } from '../components/razas';
+import { useRaza } from '../context/RazaContext';
 import { PastoSelector } from '../components/PastoSelector';
 import { EsqueletoFicha } from '../components/Esqueleto';
 import { esManga, rutaDespues, siguienteEnManga, textoSigue, textoSigueAbierta } from '../components/manga';
+import AvisoRaza from '../components/AvisoRaza';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -42,6 +45,7 @@ export default function MoverPage() {
   const destete = params.get('destete') === '1';
   const [madresId, setMadresId] = useState('');
 
+  const { raza } = useRaza();
   const [origen, setOrigen] = useState(null);
   const [potreros, setPotreros] = useState([]);
   const [categorias, setCategorias] = useState([]);
@@ -237,6 +241,7 @@ export default function MoverPage() {
       <h1 className="mb-1 mt-2 text-3xl font-bold">
         {porManga ? 'Llevar a la Manga' : destete ? 'Destete' : cambioCategoria ? (desdeManga ? 'Cambiar categoría en la Manga' : 'Cambiar categoría') : desdeManga ? 'Sacar de la Manga' : 'Mover animales'}
       </h1>
+      <AvisoRaza />
       <p className="mb-6 text-suelo-600">
         Lote <strong className="text-suelo-800">{lote.lote}</strong> · {lote.categoria} · {formatNumero(lote.cabezas)} cab
         {lote.pesoPromedioKg ? ` · ${formatNumero(lote.pesoPromedioKg)} kg` : ''} · potrero {origen.nombre}
@@ -311,14 +316,19 @@ export default function MoverPage() {
         <select value={destinoId} onChange={(e) => setDestinoId(e.target.value)} required className={inputClass} aria-label="Potrero de destino">
           <option value="">Elegí el potrero de destino…</option>
           {desdeManga && !destete && <option value={origen.id}>Manga (apartar acá)</option>}
-          {potreros
+          {(paraElegir(potreros, raza) ?? [])
             .filter((p) => !destete || p.id !== origen.id)
-            .map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.nombre}
-              {p.id === origen.id ? ' (este mismo)' : ''} · {cabezasPorCategoria(p.stock?.lotes)} · {p.usoActual?.nombre ?? 'sin uso'}
-            </option>
-            ))}
+            .map((p) => {
+              // Wagyu y General nunca juntos (04/12): el de la otra raza se ve, en gris y con el motivo.
+              const motivo = motivoRaza(p, lote.raza);
+              return (
+                <option key={p.id} value={p.id} disabled={Boolean(motivo)}>
+                  {p.nombre}
+                  {p.id === origen.id ? ' (este mismo)' : ''} · {cabezasPorCategoria(p.stock?.lotes)} · {p.usoActual?.nombre ?? 'sin uso'}
+                  {motivo ? ` — no: ${motivo}` : ''}
+                </option>
+              );
+            })}
         </select>
 
         {destino && (
@@ -342,7 +352,7 @@ export default function MoverPage() {
                 aria-label={mismoPotrero ? 'Categoría nueva' : 'Categoría de los que van'}
               >
                 <option value="">{mismoPotrero ? 'Elegí la categoría…' : `Sin cambio (${lote.categoria})`}</option>
-                {categorias
+                {categoriasDeRaza(categorias, lote.raza)
                   .filter((c) => c.id !== lote.categoriaId)
                   .map((c) => (
                     <option key={c.id} value={c.id}>

@@ -14,6 +14,7 @@ vi.mock('../api/pecuaria', () => api);
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
 
 const { default: ProcesosLista } = await import('./ProcesosLista.jsx');
+const { RazaProvider } = await import('../context/RazaContext.jsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const PROCESOS = [
@@ -152,5 +153,27 @@ describe('la lista de procesos', () => {
     permisos.lista = ['pecuaria:VER'];
     await montar();
     expect([...contenedor.querySelectorAll('a')].some((a) => a.textContent.includes('Nuevo proceso'))).toBe(false);
+  });
+
+  it('con el filtro Wagyu: pide esa raza y, si no hay, lo dice (no "todavía no hay procesos") (04/12)', async () => {
+    localStorage.setItem('sapsa.raza', 'WAGYU');
+    api.getProcesos.mockResolvedValue({ data: [] });
+    act(() =>
+      root.render(
+        <RazaProvider>
+          <MemoryRouter initialEntries={['/pecuaria/procesos']}>
+            <ConPanel>
+              <Routes>
+                <Route path="/pecuaria/procesos" element={<ProcesosLista campoId={1} todas={false} grupo="estancias" />} />
+              </Routes>
+            </ConPanel>
+          </MemoryRouter>
+        </RazaProvider>,
+      ),
+    );
+    await act(async () => {});
+    expect(api.getProcesos.mock.calls.at(-1)).toContainEqual(expect.objectContaining({ raza: 'WAGYU' }));
+    expect(contenedor.textContent).toContain('No hay procesos con ganado Wagyu.');
+    localStorage.clear();
   });
 });

@@ -3,6 +3,7 @@
 import { prisma } from '../db.js';
 import { badRequest, conflict, notFound, parseId } from '../errors.js';
 import { calcularPotrero, kilosLinea, problemaArea } from './calculos.js';
+import { cuentasPorRaza } from './razas.js';
 import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { automaticoDe, crearLote, crearVersion, nombreOcupado, pareceAutomatico } from './lotes.js';
 import { listarEventos, textosDeVersiones } from './eventos.service.js';
@@ -38,7 +39,7 @@ const lineaSelect = {
   cabezas: true,
   pesoPromedioKg: true,
   lote: { select: { nombre: true, raizId: true, fechaEntrada: true, pesoEntradaKg: true } },
-  categoria: { select: { nombre: true, orden: true, pesoPromedioKg: true } },
+  categoria: { select: { nombre: true, orden: true, pesoPromedioKg: true, raza: true } },
 };
 
 // Por categoría (en el orden del catálogo) y, dentro de cada una, por nombre de lote.
@@ -55,6 +56,8 @@ const toLinea = (l) => {
     familiaId: l.lote.raizId ?? l.loteId,
     categoriaId: l.categoriaId,
     categoria: l.categoria.nombre,
+    // WAGYU o GENERAL (04/12), de la categoría.
+    raza: l.categoria.raza,
     cabezas: l.cabezas,
     pesoPromedioKg: l.pesoPromedioKg == null ? null : Number(l.pesoPromedioKg),
     // Feedlot: la entrada al corral.
@@ -214,6 +217,8 @@ export async function detallePotrero(id) {
       usuario: version.usuario?.nombre ?? null,
       lineas,
       ...calcularPotrero({ hectareas: ha, hectareasAConfirmar: p.hectareasAConfirmar, areaUtilizable, lineas }, kg),
+      // Lo mismo, de cada raza que hay (filtro de raza de toda la app, 04/12).
+      porRaza: cuentasPorRaza({ hectareas: ha, hectareasAConfirmar: p.hectareasAConfirmar, areaUtilizable }, lineas, kg),
     };
   }
   return {

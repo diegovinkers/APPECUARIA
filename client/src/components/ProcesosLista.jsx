@@ -9,6 +9,8 @@ import { Paginador, paginar } from './tabla';
 import PanelFiltros from './PanelFiltros';
 import { campaniasParaFiltro, diasCorto, estiloSugerencia, nombreProceso, textoTipo } from './procesos';
 import { EsqueletoBloques } from './Esqueleto';
+import { useRaza } from '../context/RazaContext';
+import { nombreRaza } from './razas';
 
 const ESTADOS = [
   ['ABIERTO', 'Abiertos'],
@@ -50,7 +52,9 @@ export default function ProcesosLista({ campoId, todas = false, grupo = 'estanci
   const [datos, setDatos] = useState(null);
   const [errors, setErrors] = useState([]);
   const [pagina, setPagina] = useState(1);
-  const filtros = useMemo(() => ({ estado: f.estado, campania: f.campania, etapa: f.etapa }), [f.estado, f.campania, f.etapa]);
+  // El filtro de raza de arriba (04/12): solo los procesos con lotes de esa raza.
+  const { raza } = useRaza();
+  const filtros = useMemo(() => ({ estado: f.estado, campania: f.campania, etapa: f.etapa, ...(raza && { raza }) }), [f.estado, f.campania, f.etapa, raza]);
 
   useEffect(() => {
     let vigente = true;
@@ -122,7 +126,11 @@ export default function ProcesosLista({ campoId, todas = false, grupo = 'estanci
         !errors.length && <EsqueletoBloques testId="esqueleto-procesos" />
       ) : datos.length === 0 ? (
         <p className="rounded-lg border border-dashed border-suelo-300 p-6 text-center text-suelo-600">
-          {activos ? 'No hay procesos con esos filtros.' : 'Todavía no hay procesos abiertos. Se empiezan con "+ Nuevo proceso" o desde Eventos → Entore o Inseminación.'}
+          {activos
+            ? 'No hay procesos con esos filtros.'
+            : raza
+              ? `No hay procesos con ganado ${nombreRaza(raza)}.`
+              : 'Todavía no hay procesos abiertos. Se empiezan con "+ Nuevo proceso" o desde Eventos → Entore o Inseminación.'}
         </p>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">

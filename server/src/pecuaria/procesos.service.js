@@ -39,6 +39,7 @@ import {
 import { sugerencias } from './procesos.sugerencias.js';
 import { avisosDeMezcla, grupoDeManejo } from './mezcla.js';
 import { lineaDicosePorNombre } from './dicose.js';
+import { razaPorNombre } from './razas.js';
 import { aplicar, revertirEventoEn } from './movimientos.service.js';
 import { esManga, mangaDe } from './manga.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, controlarDeshacer, deshacerPasos, pasosVigentes, siguientePaso } from './operaciones.service.js';
@@ -1282,7 +1283,7 @@ async function categoriaSinSexo(tx, nombre = CATEGORIA_SIN_SEXO, despuesDe = 'Te
   const vecina = await tx.categoria.findFirst({ where: { nombre: despuesDe }, select: { orden: true } });
   const ultima = await tx.categoria.aggregate({ _max: { orden: true } });
   return tx.categoria.create({
-    data: { nombre, sexo: null, grupoManejo: grupoDeManejo(nombre), lineaDicose: lineaDicosePorNombre(nombre), orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 },
+    data: { nombre, sexo: null, grupoManejo: grupoDeManejo(nombre), lineaDicose: lineaDicosePorNombre(nombre), raza: razaPorNombre(nombre), orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 },
   });
 }
 const categoriaWagyu = async (tx) => {
@@ -1386,7 +1387,10 @@ async function cargaParicion(ctx, body) {
     const crias = [];
     // Una transferencia de embriones (26/11): todos los terneros, con o sin el
     // sexo, al lote "Terneros/as Wagyu <mes>" (categoría Terneros/as Wagyu).
-    if (embriones) {
+    // Lo mismo si las madres son Wagyu (04/12): un ternero no nace de otra raza.
+    const madresWagyu = (await tx.lote.findUnique({ where: { id: madresId ?? lote.id }, select: { categoria: { select: { raza: true } } } }))?.categoria.raza === 'WAGYU';
+    const wagyu = embriones || madresWagyu;
+    if (wagyu) {
       const n = (terneros ?? 0) + (machos ?? 0) + (hembras ?? 0);
       if (n) {
         const categoria = await categoriaWagyu(tx);
@@ -1396,7 +1400,7 @@ async function cargaParicion(ctx, body) {
       }
     }
     // Sin el sexo (24/11): todos al lote "Terneros/as <mes>" (categoría Terneros/as).
-    if (terneros && !embriones) {
+    if (terneros && !wagyu) {
       const ya = await loteDelMes(ctx, { rol: 'CRIAS', mes, potreroId: destinoId, sexo: 'SIN' });
       if (ya) crias.push({ cabezas: terneros, loteId: ya.loteId });
       else crias.push({ cabezas: terneros, nuevoLote: { categoriaId: (await categoriaSinSexo(tx)).id } });
@@ -1406,7 +1410,7 @@ async function cargaParicion(ctx, body) {
       ['MACHO', machos, 'CRIA_MACHO'],
       ['HEMBRA', hembras, 'CRIA_HEMBRA'],
     ]) {
-      if (!n || embriones) continue;
+      if (!n || wagyu) continue;
       const ya = await loteDelMes(ctx, { rol: 'CRIAS', mes, potreroId: destinoId, sexo });
       if (ya) crias.push({ cabezas: n, loteId: ya.loteId });
       else crias.push({ cabezas: n, nuevoLote: { categoriaId: sugerida(paso).id } });
@@ -2331,7 +2335,7 @@ async function enlacesDeVacias(p) {
 
 // campos: el filtro de las estancias (alcance.js); filtros: estado (por
 // defecto, abiertos; TODOS = todos), campaña, etapa y período de inicio.
-export async function listar(campos, { estado = 'ABIERTO', campania, etapa, desde, hasta } = {}) {
+export async function listar(campos, { estado = 'ABIERTO', campania, etapa, desde, hasta, raza } = {}) {
   const y = [];
   if (campos) y.push({ campo: campos });
   if (estado && estado !== 'TODOS') y.push({ estado });
@@ -2342,7 +2346,7 @@ export async function listar(campos, { estado = 'ABIERTO', campania, etapa, desd
     where: { AND: y },
     include: {
       campo: { select: { id: true, sigla: true, nombre: true } },
-      lotes: { include: { lote: { select: { id: true, activo: true, potreroId: true, potrero: { select: { nombre: true } } } } } },
+      lotes: { include: { lote: { select: { id: true, activo: true, potreroId: true, potrero: { select: { nombre: true } }, categoria: { select: { raza: true } } } } } },
       registros: { select: anclaSelect },
       // El tablero: si el proceso anterior era una IATF (las vacías que pasan al toro).
       procesoAnterior: { select: { datos: true } },
@@ -2359,7 +2363,11 @@ export async function listar(campos, { estado = 'ABIERTO', campania, etapa, desd
     const roles = p.lotes.map(aLoteRol);
     const e = etapaActual(anclas, roles);
     if (etapa && e !== etapa) continue;
-    const activos = p.lotes.filter((pl) => pl.lote.activo && pl.hasta == null);
+    // El filtro de raza (04/12): un proceso aparece si tuvo lotes de esa raza,
+    // y cuenta solo esos (en embriones: General las receptoras, Wagyu las crías).
+    const deRaza = (pl) => !raza || pl.lote.categoria?.raza === raza;
+    if (raza && !p.lotes.some(deRaza)) continue;
+    const activos = p.lotes.filter((pl) => pl.lote.activo && pl.hasta == null && deRaza(pl));
     const cabezas = await cabezasDeHoy(
       prisma,
       activos.map((pl) => pl.lote),

@@ -129,16 +129,16 @@ async function resolverLotes(db, tipo, body) {
     if (candidatos.some((c) => c.potrero.campoId !== campoId)) throw badRequest('Los lotes tienen que ser de la misma estancia');
   }
 
-  // El sexo de cada categoría.
-  const sexos = new Map(
-    (await db.categoria.findMany({ where: { id: { in: [...new Set(candidatos.map((c) => c.linea.categoriaId))] } }, select: { id: true, sexo: true } })).map((c) => [
-      c.id,
-      c.sexo,
-    ]),
-  );
+  // El sexo y la raza de cada categoría.
+  const cats = await db.categoria.findMany({ where: { id: { in: [...new Set(candidatos.map((c) => c.linea.categoriaId))] } }, select: { id: true, sexo: true, raza: true } });
+  const sexos = new Map(cats.map((c) => [c.id, c.sexo]));
+  const razas = new Map(cats.map((c) => [c.id, c.raza]));
   let omitidos = 0;
   const elegidos = [];
   for (const c of candidatos) {
+    // Con el filtro de raza (04/12), los atajos solo toman los lotes de esa
+    // raza: los otros no se ven en la pantalla, así que no se tocan.
+    if (body.raza && nivel !== 'LOTE' && razas.get(c.linea.categoriaId) !== body.raza) continue;
     if (sexoCorresponde(tipo, sexos.get(c.linea.categoriaId))) {
       elegidos.push(c);
     } else if (nivel === 'LOTE') {
@@ -551,7 +551,7 @@ async function aItems(db, rows) {
 // las cabezas (ver cambiaCabezas).
 //   ids: solo esos eventos (los de la Manga que van en la ficha de un potrero).
 //   operacionId: los de esa operación (el detalle de Historial).
-export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, tipoId, grupoId, soloCabezas = false, ids, operacionId } = {}) {
+export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, categoriaIds, tipoId, grupoId, soloCabezas = false, ids, operacionId } = {}) {
   const y = [];
   if (ids) y.push({ id: { in: ids } });
   if (operacionId) y.push({ eventoId: operacionId });
@@ -567,6 +567,7 @@ export async function listarEventos(campos, { desde, hasta, potreroId, loteId, c
   if (potreroId) y.push({ potreroId });
   if (loteId) y.push({ loteId });
   if (categoriaId) y.push({ categoriaId });
+  if (categoriaIds) y.push({ categoriaId: { in: categoriaIds } });
   const rows = await prisma.eventoRegistro.findMany({ where: { AND: y }, include: incluir, orderBy: [{ fecha: 'desc' }, { id: 'desc' }], take: 2000 });
   return aItems(prisma, rows);
 }

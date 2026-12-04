@@ -5,7 +5,7 @@ import { guardarPorManga, leerPorManga, llevaManga, operacionesAbiertas, rutaDes
 import { EVENTOS_DE_PROCESO, NOMBRE_ETAPA, aplicaServicio, ofreceNuevoServicio, procesosParaEvento, textoSuelto } from '../../components/procesos';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
-import usePotreros from '../../hooks/usePotreros';
+import usePotrerosParaElegir from '../../hooks/usePotrerosParaElegir';
 import Camino from '../../components/Camino';
 import { ListaEventos } from '../../components/HojaEventos';
 import { ErrorList, Notice, inputClass } from '../../components/ui';
@@ -30,6 +30,8 @@ import {
 } from '../../components/eventos';
 import { EsqueletoFicha, EsqueletoLista } from '../../components/Esqueleto';
 import { cerrarTecladoConEnter } from '../../hooks/useTeclado';
+import { useRaza } from '../../context/RazaContext';
+import AvisoRaza from '../../components/AvisoRaza';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -95,8 +97,11 @@ export default function EventoPage() {
   const tipo = tipos?.find((t) => t.id === tipoId) ?? null;
   const campoId = campoContexto ?? (estancia.todas ? (elegida?.id ?? null) : estancia.campoId);
   const campo = (estancia.campos ?? []).find((c) => c.id === campoId) ?? null;
+  // El filtro de raza de arriba (04/12): solo sus lotes, y los atajos (estancia,
+  // categoría, potrero) también.
+  const { raza } = useRaza();
   // Con la Manga primera, si tiene animales (operaciones, fase 3).
-  const { potreros, errors: errorsPotreros } = usePotreros(campoContexto === undefined ? null : campoId, false, 'estancias', { conManga: true });
+  const { potreros, errors: errorsPotreros } = usePotrerosParaElegir(campoContexto === undefined ? null : campoId, false, 'estancias', { conManga: true });
   const opciones = opcionesDe(tipo);
   const todos = useMemo(() => indexarLotes(potreros ?? []), [potreros]);
   const { lotes, omitidos } = useMemo(() => lotesDelTipo(todos, tipo), [todos, tipo]);
@@ -106,7 +111,7 @@ export default function EventoPage() {
 
   useEffect(() => {
     if (!campoId) return;
-    getProcesos(campoId, { estado: 'ABIERTO' })
+    getProcesos(campoId, { estado: 'ABIERTO', ...(raza && { raza }) })
       .then(({ data }) => {
         setAbiertos(data);
         setEnProceso(new Set(data.flatMap((p) => p.loteIds ?? [])));
@@ -115,7 +120,7 @@ export default function EventoPage() {
         setAbiertos([]);
         setEnProceso(new Set());
       });
-  }, [campoId]);
+  }, [campoId, raza]);
 
   // "¿Por la Manga o derecho?" (operaciones, fase 3): arranca con la última
   // respuesta de este celular. `sumarA`: una operación abierta de la estancia.
@@ -177,7 +182,7 @@ export default function EventoPage() {
   }
 
   const cuerpo = () => ({
-    ...cuerpoEvento({ tipo, sel, campoId, lotes, datosLote, comunes, fecha, nota }),
+    ...cuerpoEvento({ tipo, sel, campoId, lotes, datosLote, comunes, fecha, nota, raza }),
     ...(ofreceServicio && empezar && { empezarServicio: {} }),
     ...(vaPorManga && { porManga: true, ...(sumarA && { operacionId: Number(sumarA) }) }),
   });
@@ -280,6 +285,7 @@ export default function EventoPage() {
       <div className="mt-2">
         <ErrorList errors={[...errors, ...errorsPotreros]} />
       </div>
+      {paso >= 1 && <AvisoRaza />}
       {!tipos && !errors.length && <EsqueletoFicha bloques={2} testId="esqueleto-ficha" />}
 
       {paso === 0 && tipos && (

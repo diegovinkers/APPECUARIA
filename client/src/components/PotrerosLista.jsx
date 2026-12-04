@@ -10,6 +10,8 @@ import Icono from './Icono';
 import { filtrarBusqueda, textosPotrero } from './busqueda';
 import { EsqueletoTabla } from './Esqueleto';
 import { cerrarTecladoConEnter } from '../hooks/useTeclado';
+import { conRaza, marcaRaza, nombreFiltro, potrerosConRaza, textoRaza } from './razas';
+import { useRaza } from '../context/RazaContext';
 
 const ordenNatural = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
@@ -49,6 +51,9 @@ const hoyISO = () => new Date().toLocaleDateString('sv-SE');
 const COLUMNAS = [
   ['potrero', 'Potrero', false, null, 'ambos'],
   ['uso', 'Uso', false, (p) => p.usoActual?.nombre ?? null, 'tablet'],
+  // Raza (04/12): solo si algún potrero tiene Wagyu (en el celular, la marca
+  // [W] al lado del uso). "Wagyu", "General" o "Mixto · 40 Wagyu".
+  ['raza', 'Raza', false, (p) => textoRaza(p.stock?.lotes) || null, 'tablet'],
   ['hectareas', 'ha', true, (p) => (p.hectareasAConfirmar ? null : p.hectareas), 'ambos'],
   ['cabezas', 'Cabezas', true, (p) => p.stock?.cabezas ?? 0, 'ambos'],
   ['categorias', 'Categorías', false, (p) => (p.stock?.cabezas ? cabezasPorCategoria(p.stock.lotes) : null), 'ancha'],
@@ -80,6 +85,7 @@ const ALTO_FILA = 'h-[4.5rem] md:h-12 @min-[62rem]:h-10';
 const ANCHO = {
   potrero: '@min-[62rem]:w-40',
   uso: 'md:w-28 @min-[62rem]:w-32',
+  raza: 'md:w-24 @min-[62rem]:w-36',
   hectareas: 'w-11 md:w-16 @min-[62rem]:w-20',
   cabezas: 'w-[3.25rem] md:w-16 @min-[62rem]:w-20',
   pasto: 'md:w-24 @min-[62rem]:w-36',
@@ -93,7 +99,7 @@ const NUMERICAS = new Set(['hectareas', 'cabezas', 'peso', 'kgHa', 'cabHa', 'des
 // Mientras carga (27/11): la misma tabla, vacía, con barras grises (también
 // al tirar para actualizar). Sirve también para Corrales (forma parecida).
 export function EsqueletoPotreros() {
-  const columnas = COLUMNAS.map(([clave, , derecha, , vista]) => ({
+  const columnas = COLUMNAS.filter(([clave]) => clave !== 'raza').map(([clave, , derecha, , vista]) => ({
     clave,
     clase: `${VISTA[vista]} ${ANCHO[clave] ?? ''}`,
     derecha,
@@ -171,6 +177,8 @@ export function ordenarPotreros(lista, { col, dir }) {
 export default function PotrerosLista({ potreros, todas = false }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  // La raza es el filtro de toda la app (botón T / G / R de arriba, 04/12).
+  const { raza } = useRaza();
   const ordenUrl = params.get('orden') ?? 'potrero';
   const col = ALIAS_ORDEN[ordenUrl] ?? ordenUrl;
   const f = {
@@ -180,6 +188,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
     animales: params.get('animales') ?? '',
     categoria: params.get('categoria') ?? '',
     pasto: params.get('pasto') ?? '',
+    raza: raza ?? '',
     incompletos: params.get('incompletos') === '1',
     orden: { col, dir: params.get('dir') ?? (NUMERICAS.has(col) ? 'desc' : 'asc') },
   };
@@ -203,7 +212,14 @@ export default function PotrerosLista({ potreros, todas = false }) {
   const usoDelGrupo = (grupo) =>
     f.uso && (!grupo || potreros.some((p) => p.usoActual?.nombre === f.uso && grupoDe(p) === grupo)) ? f.uso : '';
   const activos = [f.q, f.grupo, f.uso, f.animales, f.categoria, f.pasto, f.incompletos].filter(Boolean).length;
-  const hayFiltros = activos > 0;
+  // Raza (04/12): con Wagyu en la lista, la columna y la marca [W]. El filtro
+  // no va en el panel: es el de toda la app y no cuenta como filtro de acá.
+  const hayRaza = useMemo(() => potrerosConRaza(potreros), [potreros]);
+  const columnas = hayRaza || f.raza ? COLUMNAS : COLUMNAS.filter(([c]) => c !== 'raza');
+  // Con una raza elegida, cada potrero cuenta solo esa raza (sus lotes, sus
+  // cabezas, su peso y su carga); el que no la tiene no aparece.
+  const lista = useMemo(() => potreros.map((p) => conRaza(p, f.raza)), [potreros, f.raza]);
+  const hayFiltros = activos > 0 || Boolean(f.raza);
   // El buscador está a la vista (arriba de la tabla): el número del botón
   // Filtros y "Limpiar filtros" son solo los del panel (la búsqueda queda).
   const activosPanel = activos - (f.q ? 1 : 0);
@@ -224,7 +240,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
   }, [potreros, f.grupo]);
 
   const visibles = useMemo(() => {
-    const filtrados = potreros.filter((p) => {
+    const filtrados = lista.filter((p) => {
       const lotes = p.stock?.lotes ?? [];
       const cabezas = p.stock?.cabezas ?? 0;
       if (f.grupo && grupoDe(p) !== f.grupo) return false;
@@ -232,6 +248,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
       if (f.animales === 'con' && cabezas === 0) return false;
       if (f.animales === 'vacios' && cabezas > 0) return false;
       if (f.categoria && !lotes.some((l) => String(l.categoriaId) === f.categoria)) return false;
+      if (f.raza && !lotes.some((l) => l.cabezas > 0)) return false;
       if (f.pasto === 'sin' && p.pasto) return false;
       if (f.pasto && f.pasto !== 'sin' && p.pasto?.altura !== f.pasto) return false;
       if (f.incompletos && !incompleto(p)) return false;
@@ -239,9 +256,9 @@ export default function PotrerosLista({ potreros, todas = false }) {
     });
     // La búsqueda va al final: busca en todo el potrero y, si no hay nada
     // preciso, muestra lo que se parece (busqueda.js).
-    const lista = filtrarBusqueda(filtrados, f.q, textosPotrero);
-    return ordenarPotreros(lista, f.orden);
-  }, [potreros, todas, f.q, f.grupo, f.uso, f.animales, f.categoria, f.pasto, f.incompletos, f.orden.col, f.orden.dir]);
+    const encontrados = filtrarBusqueda(filtrados, f.q, textosPotrero);
+    return ordenarPotreros(encontrados, f.orden);
+  }, [lista, todas, f.q, f.grupo, f.uso, f.animales, f.categoria, f.pasto, f.raza, f.incompletos, f.orden.col, f.orden.dir]);
 
   // Lo que suma lo filtrado. Con una categoría elegida, cuenta solo esa.
   const resumen = useMemo(() => {
@@ -265,11 +282,11 @@ export default function PotrerosLista({ potreros, todas = false }) {
         }
     return { cabezas, hectareas, cabHa: haCarga > 0 ? cabezasCarga / haCarga : null, peso: conPeso ? kilos / conPeso : null };
   }, [visibles, f.categoria]);
-  const nombreCategoria = categorias.find(([id]) => id === f.categoria)?.[1];
+  const nombreCategoria = [categorias.find(([id]) => id === f.categoria)?.[1], f.raza && nombreFiltro(f.raza)].filter(Boolean).join(' · ') || null;
   // La barra de carga (cab/ha) se llena según el potrero más cargado de la estancia.
   const cargaMaxima = useMemo(
-    () => Math.max(0, ...potreros.filter((p) => p.stock?.cabezas && p.stock?.cabHa != null).map((p) => p.stock.cabHa)),
-    [potreros],
+    () => Math.max(0, ...lista.filter((p) => p.stock?.cabezas && p.stock?.cabHa != null).map((p) => p.stock.cabHa)),
+    [lista],
   );
   const pie = `${celda} sticky bottom-0 border-t-2 border-t-suelo-300 bg-suelo-100`;
 
@@ -305,7 +322,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
             <table className="w-full table-fixed border-separate border-spacing-0 text-left text-[15px]">
               <thead className="text-xs text-suelo-600">
                 <tr>
-                  {COLUMNAS.map(([c, titulo, derecha, , vista], i) => (
+                  {columnas.map(([c, titulo, derecha, , vista], i) => (
                     <TituloOrdenable
                       key={c}
                       col={c}
@@ -330,7 +347,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
               </thead>
               <tbody>
                 {visibles.map((p, n) => (
-                  <PotreroFila key={p.id} potrero={p} todas={todas} par={n % 2 === 1} cargaMaxima={cargaMaxima} onAbrir={() => navigate(`/pecuaria/potreros/${p.id}`)} />
+                  <PotreroFila key={p.id} potrero={p} todas={todas} par={n % 2 === 1} cargaMaxima={cargaMaxima} conRaza={columnas.length === COLUMNAS.length} onAbrir={() => navigate(`/pecuaria/potreros/${p.id}`)} />
                 ))}
               </tbody>
               {/* Acostado, sin el Total: más lugar para los potreros. */}
@@ -347,6 +364,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
                   <td className={`${pie} ${SOLO_COMPU} z-10 truncate whitespace-nowrap font-normal text-suelo-600`} title={`${visibles.length} de ${potreros.length} potreros`}>
                     {visibles.length} de {potreros.length}
                   </td>
+                  {columnas.length === COLUMNAS.length && <td className={`${pie} ${SOLO_COMPU} z-10 truncate font-normal text-suelo-600`}>{f.raza ? nombreFiltro(f.raza) : ''}</td>}
                   <td className={`${pie} z-10 text-right tabular-nums`}>{formatNumero(resumen.hectareas)}</td>
                   <td className={`${pie} z-10 text-right tabular-nums`}>{formatNumero(resumen.cabezas)}</td>
                   <td className={`${pie} ${SOLO_ANCHA} z-10 truncate font-normal text-suelo-600`}>{nombreCategoria ?? 'cabezas'}</td>
@@ -434,7 +452,7 @@ export function Select({ etiqueta, valor, onChange, opciones }) {
 }
 
 // Una fila: tocarla abre la ficha del potrero.
-function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
+function PotreroFila({ potrero: p, todas, par, cargaMaxima, conRaza: conColRaza = false, onAbrir }) {
   const cabezas = p.stock?.cabezas ?? 0;
   const vacio = cabezas === 0;
   const fondo = par ? 'bg-suelo-50' : 'bg-superficie';
@@ -451,6 +469,8 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
             {p.nombre}
           </Link>
           {p.tipo === 'CORRAL' && <span className="shrink-0 text-xs font-medium text-amber-800">corral</span>}
+          {/* Raza (04/12): al lado del nombre, donde sobra lugar (pedido de Diego). */}
+          <MarcaRaza lotes={p.stock?.lotes} />
         </div>
         {/* Debajo, en renglones propios: el uso y lo que hay (pedido de Diego, 19/11). */}
         <div className={`mt-0.5 text-xs font-normal leading-4 text-suelo-600 ${SIN_ANCHA}`} data-testid="linea-celular">
@@ -464,6 +484,11 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
       <td className={`${celda} ${fondo} ${SOLO_COMPU} overflow-hidden whitespace-nowrap`}>
         <UsoBadge uso={usoDe(p)} />
       </td>
+      {conColRaza && (
+        <td className={`${celda} ${fondo} ${SOLO_COMPU} overflow-hidden`} data-testid="celda-raza">
+          <TextoRaza lotes={p.stock?.lotes} />
+        </td>
+      )}
       {/* Hectáreas, también en el celular (pedido de Diego, 24/11): ahí sin decimales. */}
       <td className={`${celda} ${fondo} whitespace-nowrap text-right tabular-nums`} data-testid="celda-ha">
         {esLaManga(p) ? (
@@ -552,6 +577,30 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, onAbrir }) {
         </span>
       </td>
     </tr>
+  );
+}
+
+// La marca de raza (04/12), al lado del nombre: "W" si el potrero es todo
+// Wagyu, "W 40" si está mezclado (las cabezas Wagyu); sin Wagyu, nada. Desde
+// la tablet está la columna Raza: ahí no se repite.
+export function MarcaRaza({ lotes }) {
+  const marca = marcaRaza(lotes);
+  if (!marca) return null;
+  return (
+    <span className="shrink-0 rounded bg-trigo-100 px-1 text-[11px] font-semibold leading-4 text-trigo-600 ring-1 ring-inset ring-trigo-300 md:hidden" title="Wagyu" data-testid="marca-raza">
+      {marca}
+    </span>
+  );
+}
+
+// La columna Raza (compu): "Wagyu" en trigo, "General" gris, "Mixto · 40 Wagyu".
+function TextoRaza({ lotes }) {
+  const texto = textoRaza(lotes);
+  if (!texto) return <span className="text-suelo-400">—</span>;
+  return (
+    <span className={`block truncate ${texto === 'General' ? 'text-suelo-600' : 'font-medium text-trigo-600'}`} title={texto}>
+      {texto}
+    </span>
   );
 }
 

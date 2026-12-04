@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { VALORES_ALTURA } from './pasto.js';
 import { MM_MAXIMO } from './lluvia.js';
 import { CLAVES_DICOSE } from './dicose.js';
+import { CLAVES_RAZA } from './razas.js';
 
 // Texto opcional: "", "   ", null o ausente se guardan como null.
 const textoOpcional = (max, mensaje) =>
@@ -112,6 +113,8 @@ const precioPor = z.enum(['KG', 'CABEZA'], { error: 'El precio es por KG o por C
 // Grupo de manejo (avisos de mezcla) y línea de DICOSE (fase 2). null = ninguno.
 const grupoManejo = z.enum(['VIENTRES', 'ENGORDE_HEMBRAS', 'RECRIA', 'DESTETADOS', 'ENGORDE_MACHOS', 'TOROS'], { error: 'Ese grupo de manejo no existe' }).nullable();
 const lineaDicose = z.enum(CLAVES_DICOSE, { error: 'Esa línea de DICOSE no existe' }).nullable();
+// La raza (04/12): nunca vacía.
+const raza = z.enum(CLAVES_RAZA, { error: 'Esa raza no existe' });
 
 export const crearCategoriaSchema = z.object({
   nombre: nombre(60, 'de la categoría'),
@@ -127,6 +130,7 @@ export const crearCategoriaSchema = z.object({
   // Si no vienen, salen del nombre.
   grupoManejo: grupoManejo.optional(),
   lineaDicose: lineaDicose.optional(),
+  raza: raza.optional(),
 });
 
 export const editarCategoriaSchema = z.object({
@@ -142,6 +146,7 @@ export const editarCategoriaSchema = z.object({
   precioPor: precioPor.optional(),
   grupoManejo: grupoManejo.optional(),
   lineaDicose: lineaDicose.optional(),
+  raza: raza.optional(),
 });
 
 // --- Tipos de movimiento y causas ("libro del rodeo") ---
@@ -619,6 +624,9 @@ export const eventoSchema = z.object({
     .array(idPositivo('El potrero no es válido'), { error: 'Los potreros tienen que ser una lista' })
     .max(200, 'Demasiados potreros juntos')
     .optional(),
+  // El filtro de raza de la app (04/12): en la estancia, una categoría o
+  // potreros enteros, solo los lotes de esa raza (lo que no se ve no se toca).
+  raza: raza.optional(),
   // Lo común a toda la carga (el producto de la vacuna, la ración).
   datos: z.looseObject({}, { error: 'Los datos tienen que ser un objeto' }).optional(),
   // Lo de cada lote: { loteId, cabezas?, pesoPromedioKg?, pesadas?, contadas?, motivo?, prenadas?, vacias? }.
@@ -646,6 +654,12 @@ const fechaEnUrl = z
   .optional()
   .or(z.literal('').transform(() => undefined));
 
+// ?raza= (04/12): WAGYU o GENERAL; vacío o sin él, todas.
+const razaEnUrl = z
+  .preprocess((v) => (v === '' ? undefined : v), z.enum(CLAVES_RAZA, { error: 'La raza tiene que ser WAGYU o GENERAL' }).optional())
+  .transform((v) => v ?? null);
+export const razaSchema = z.object({ raza: razaEnUrl });
+
 export const filtrosMovimientosSchema = z.object({
   desde: fechaEnUrl,
   hasta: fechaEnUrl,
@@ -653,6 +667,7 @@ export const filtrosMovimientosSchema = z.object({
   loteId: idEnUrl,
   categoriaId: idEnUrl,
   tipoId: idEnUrl,
+  raza: razaEnUrl,
   // Qué se lista (eventos, 20/11): todo, los movimientos (como antes) o los eventos.
   ver: z
     .enum(['todo', 'movimientos', 'eventos'], { error: 'ver tiene que ser todo, movimientos o eventos' })
@@ -671,6 +686,7 @@ export const filtrosOperacionesSchema = z.object({
   desde: fechaEnUrl,
   hasta: fechaEnUrl,
   pagina: z.coerce.number({ error: 'La página tiene que ser un número' }).int('La página tiene que ser un número').min(1, 'La página tiene que ser 1 o más').max(10_000).optional(),
+  raza: razaEnUrl,
 });
 
 // "Todas las estancias" o "Todos los feedlots" (?grupo=): sin el parámetro,
@@ -801,6 +817,7 @@ export const filtrosProcesosSchema = z.object({
   etapa: textoEnUrl(30),
   desde: fechaEnUrl,
   hasta: fechaEnUrl,
+  raza: razaEnUrl,
 });
 
 export const cerrarProcesoSchema = z.object({

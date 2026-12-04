@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Cabecera, CargaPorGrupo, TablaResumen, ayudaTabla } from './ResumenCampo.jsx';
+import { Cabecera, CargaPorGrupo, DivisionRaza, SoloRaza, TablaResumen, ayudaTabla } from './ResumenCampo.jsx';
 import { PlataProvider } from './Plata.jsx';
 import PotrerosLista from './PotrerosLista.jsx';
 import { ConPanel } from '../test-utils.jsx';
@@ -157,5 +157,75 @@ describe('columna Valor', () => {
   it('sin precios cargados no aparece', () => {
     montar({ ...RESUMEN, valor: { usd: 0, completo: false } });
     expect(titulos()).not.toContain('Valor USD');
+  });
+});
+
+describe('General | Raza (04/12)', () => {
+  const RAZAS = [
+    { raza: 'GENERAL', nombre: 'General', cabezas: 10864, valorUsd: 12000000, valorCompleto: true },
+    { raza: 'WAGYU', nombre: 'Wagyu', cabezas: 70, valorUsd: 94500, valorCompleto: true },
+  ];
+  const montar = (props) => {
+    const elegidas = [];
+    act(() =>
+      root.render(
+        <PlataProvider>
+          <DivisionRaza razas={RAZAS} onElegir={(r) => elegidas.push(r)} {...props} />
+        </PlataProvider>,
+      ),
+    );
+    return elegidas;
+  };
+  const botones = () => [...contenedor.querySelectorAll('[data-testid="division-raza"] button')];
+
+  it('la tarjeta partida: General a la izquierda y Raza a la derecha (cambio de Diego); tocar una la elige', () => {
+    const elegidas = montar({ raza: null });
+    expect(botones().map((b) => b.textContent)).toEqual([expect.stringMatching(/^General10\.864cabezas/), expect.stringMatching(/^Raza70cabezas/)]);
+    expect(botones().every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
+    act(() => botones()[1].click());
+    expect(elegidas).toEqual(['WAGYU']);
+  });
+
+  it('con una elegida: marcada, la otra apagada; tocarla de nuevo vuelve a todo', () => {
+    const elegidas = montar({ raza: 'WAGYU' });
+    const [general, raza] = botones();
+    expect(raza.getAttribute('aria-pressed')).toBe('true');
+    expect(general.className).toContain('opacity-50');
+    act(() => raza.click());
+    act(() => general.click());
+    expect(elegidas).toEqual([null, 'GENERAL']);
+  });
+
+  it('sin cabezas de raza no se parte (salvo que haya una elegida)', () => {
+    const sinWagyu = [RAZAS[0], { ...RAZAS[1], cabezas: 0 }];
+    montar({ razas: sinWagyu, raza: null });
+    expect(contenedor.querySelector('[data-testid="division-raza"]')).toBeNull();
+    montar({ razas: sinWagyu, raza: 'GENERAL' });
+    expect(contenedor.querySelector('[data-testid="division-raza"]')).not.toBeNull();
+  });
+
+  it('el cartel "Solo Raza · Ver todo"', () => {
+    let vuelta = 0;
+    act(() => root.render(<SoloRaza raza="WAGYU" onVerTodo={() => vuelta++} />));
+    expect(contenedor.textContent).toBe('Solo RazaVer todo');
+    act(() => contenedor.querySelector('button').click());
+    expect(vuelta).toBe(1);
+    act(() => root.render(<SoloRaza raza={null} onVerTodo={() => {}} />));
+    expect(contenedor.textContent).toBe('');
+  });
+
+  it('la raza no va en los enlaces a Potreros: es el filtro de toda la app', () => {
+    act(() =>
+      root.render(
+        <MemoryRouter>
+          <TablaResumen resumen={{ ...RESUMEN, raza: 'WAGYU' }} />
+          <CargaPorGrupo porGrupo={RESUMEN.porGrupo} />
+        </MemoryRouter>,
+      ),
+    );
+    const l = links();
+    expect(l).toContainEqual(['Terneros', '/pecuaria/potreros?categoria=7']);
+    expect(l).toContainEqual(['50', '/pecuaria/potreros?categoria=7&grupo=VERDEO']);
+    expect(l.some(([, href]) => href === '/pecuaria/potreros?grupo=CN')).toBe(true);
   });
 });

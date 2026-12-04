@@ -15,8 +15,11 @@ import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { esManga, rutaDespues, textoSigueAbierta } from '../components/manga';
 import { formatNumero, formatUsd, opcionPotrero } from '../components/pecuaria';
+import { categoriasDeRaza, paraElegir, razasDelPotrero } from '../components/razas';
+import { useRaza } from '../context/RazaContext';
 import CamposPrecioVenta, { cuerpoVenta } from '../components/PrecioVenta';
 import { EsqueletoFicha } from '../components/Esqueleto';
+import AvisoRaza from '../components/AvisoRaza';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto ?? '').trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -50,6 +53,7 @@ export default function RegistrarPage() {
   const loteParam = params.get('lote') ?? '';
   const sale = efecto === 'SALE';
 
+  const { raza } = useRaza();
   const [potrero, setPotrero] = useState(null);
   const [potreros, setPotreros] = useState([]);
   const [tipos, setTipos] = useState([]);
@@ -123,8 +127,15 @@ export default function RegistrarPage() {
   const sexoDe = useMemo(() => new Map(categorias.map((c) => [c.id, c.sexo])), [categorias]);
   // Por la Manga, siempre lotes nuevos (no se suman a los de otra operación).
   const lotes = porManga ? [] : (potrero?.stock?.lineas ?? []);
+  // El filtro de raza de arriba (04/12): solo los potreros de esa raza y los
+  // vacíos. Las categorías que entran son las de esa raza o, sin filtro, las de
+  // la raza del potrero (Wagyu y General nunca juntos).
+  const visibles = useMemo(() => paraElegir(potreros, raza) ?? [], [potreros, raza]);
+  const delPotrero = razasDelPotrero(potrero);
+  const razaQueEntra = raza ?? (delPotrero.length === 1 ? delPotrero[0] : null);
+  const categoriasVis = useMemo(() => categoriasDeRaza(categorias, razaQueEntra), [categorias, razaQueEntra]);
   // Una salida desde la Manga: la Manga no está en la lista de potreros.
-  const opcionesPotrero = potrero && !potreros.some((p) => p.id === potrero.id) ? [potrero, ...potreros] : potreros;
+  const opcionesPotrero = potrero && !visibles.some((p) => p.id === potrero.id) ? [potrero, ...visibles] : visibles;
   const lote = lotes.find((l) => String(l.loteId) === loteId);
 
   // Al cambiar de entrada a salida (o al revés) se empieza de nuevo.
@@ -150,11 +161,13 @@ export default function RegistrarPage() {
     setPrecioVenta('');
     if (!sale) {
       if (t.clave === 'NACIMIENTO') {
-        const machos = categorias.find((c) => c.nombre === 'Terneros') ?? categorias.find((c) => c.sexo === 'MACHO');
-        const hembras = categorias.find((c) => c.nombre === 'Terneras') ?? categorias.find((c) => c.sexo === 'HEMBRA');
+        // Terneros y Terneras de la raza que entra (Terneros Wagyu en un potrero Wagyu).
+        const de = (nombre, sexo) => categoriasVis.find((c) => c.nombre === nombre) ?? categoriasVis.find((c) => c.sexo === sexo && c.nombre.startsWith(nombre)) ?? categoriasVis.find((c) => c.sexo === sexo);
+        const machos = de('Terneros', 'MACHO');
+        const hembras = de('Terneras', 'HEMBRA');
         setLineas([lineaVacia(machos?.id ?? ''), lineaVacia(hembras?.id ?? '')]);
       } else {
-        setLineas([lineaVacia(categorias[0]?.id ?? '')]);
+        setLineas([lineaVacia(categoriasVis[0]?.id ?? '')]);
       }
     }
   }
@@ -253,6 +266,7 @@ export default function RegistrarPage() {
       <h1 className="mb-4 mt-2 text-3xl font-bold">
         {porManga ? 'Entrada por la Manga' : esManga(potrero) ? 'Salida desde la Manga' : sale ? 'Salida de animales' : 'Entrada de animales'}
       </h1>
+      <AvisoRaza />
       {!porManga && !esManga(potrero) && (
       <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrada o salida">
         {[
@@ -399,7 +413,7 @@ export default function RegistrarPage() {
                 <LineaEntrada
                   key={i}
                   linea={l}
-                  categorias={categorias}
+                  categorias={categoriasVis}
                   lotes={lotes}
                   potrero={potrero}
                   comoLote={comoLote}
@@ -408,7 +422,7 @@ export default function RegistrarPage() {
                 />
               ))}
               {lineas.length < 10 && (
-                <button type="button" onClick={() => setLineas((ls) => [...ls, lineaVacia(categorias[0]?.id ?? '')])} className="text-sm text-campo-600 hover:underline">
+                <button type="button" onClick={() => setLineas((ls) => [...ls, lineaVacia(categoriasVis[0]?.id ?? '')])} className="text-sm text-campo-600 hover:underline">
                   + Otra categoría
                 </button>
               )}

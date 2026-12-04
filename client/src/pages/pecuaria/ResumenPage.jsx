@@ -3,10 +3,12 @@ import { useLocation } from 'react-router-dom';
 import { getFeedlot, getFeedlots, getResumen, getResumenTodas } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
+import { useRaza } from '../../context/RazaContext';
 import usePotreros from '../../hooks/usePotreros';
 import { ErrorList, Notice } from '../../components/ui';
 import { formatFecha, formatNumero, formatUsdCorto } from '../../components/pecuaria';
-import { AYUDA_CARGA, Cabecera, CargaPorGrupo, Seccion, TablaResumen, ayudaTabla } from '../../components/ResumenCampo';
+import { AYUDA_CARGA, Cabecera, CargaPorGrupo, DivisionRaza, Seccion, SoloRaza, TablaResumen, ayudaTabla } from '../../components/ResumenCampo';
+import { hayDeRaza } from '../../components/razas';
 import FeedlotAnalisis from '../../components/FeedlotAnalisis';
 import { BotonOjo, Plata, PlataProvider } from '../../components/Plata';
 import { Encabezado, SinEstancia } from './comun';
@@ -22,14 +24,21 @@ import { EsqueletoBloques } from '../../components/Esqueleto';
 // corral (FeedlotAnalisis) y, abajo, las categorías por etapa del encierre
 // (TablaResumen con las columnas que manda el servidor). No se mezcla con las
 // estancias.
+//
+// Raza (04/12, pedido del jefe): la cabecera se parte en General | Raza y
+// tocar una mitad cambia el filtro de raza de toda la app (el mismo del botón
+// T / G / R de la barra de arriba; se recuerda, como la estancia). Con un
+// filtro puesto, arriba sale "Solo Raza · Ver todo".
 export default function ResumenPage() {
   const location = useLocation();
   const { campoId, todas, esFeedlot } = useEstancia();
+  const { raza, setRaza } = useRaza();
+  const deRaza = { raza, onRaza: setRaza };
 
   let contenido;
-  if (esFeedlot && (todas || campoId)) contenido = <ResumenFeedlot campoId={campoId} todas={todas} />;
-  else if (todas) contenido = <ResumenTodas />;
-  else if (campoId) contenido = <ResumenUna campoId={campoId} />;
+  if (esFeedlot && (todas || campoId)) contenido = <ResumenFeedlot campoId={campoId} todas={todas} {...deRaza} />;
+  else if (todas) contenido = <ResumenTodas {...deRaza} />;
+  else if (campoId) contenido = <ResumenUna campoId={campoId} {...deRaza} />;
 
   return (
     <PlataProvider>
@@ -57,7 +66,13 @@ const Cargando = () => <EsqueletoBloques testId="esqueleto-resumen" />;
 
 const plural = (n, uno, varios) => `${formatNumero(n)} ${n === 1 ? uno : varios}`;
 
-function ResumenUna({ campoId }) {
+// Con una raza elegida, lo de debajo del número: los potreros que la tienen.
+const detalleDeRaza = (resumen) => {
+  const potreros = (resumen.porGrupo ?? []).reduce((s, g) => s + (g.cabezas > 0 ? g.potreros : 0), 0);
+  return `${plural(potreros, 'potrero', 'potreros')} con ${resumen.raza === 'GENERAL' ? 'ganado general' : 'animales de raza'}`;
+};
+
+function ResumenUna({ campoId, raza, onRaza }) {
   const { potreros, errors: errorsPotreros } = usePotreros(campoId);
   const [resumen, setResumen] = useState(null);
   const [errors, setErrors] = useState([]);
@@ -66,13 +81,13 @@ function ResumenUna({ campoId }) {
     setResumen(null);
     setErrors([]);
     let vigente = true;
-    getResumen(campoId)
+    getResumen(campoId, { raza })
       .then(({ data }) => vigente && setResumen(data))
       .catch((error) => vigente && setErrors(getErrorMessages(error, 'No se pudo cargar el resumen')));
     return () => {
       vigente = false;
     };
-  }, [campoId]);
+  }, [campoId, raza]);
 
   const totales = useMemo(() => {
     const lista = potreros ?? [];
@@ -83,9 +98,12 @@ function ResumenUna({ campoId }) {
     };
   }, [potreros]);
 
-  const detalle = potreros
-    ? `${plural(potreros.length, 'potrero', 'potreros')} · ${formatNumero(totales.hectareas)} ha${totales.aConfirmar ? ` (${totales.aConfirmar} a confirmar)` : ''}`
-    : null;
+  const detalle =
+    resumen?.raza
+      ? detalleDeRaza(resumen)
+      : potreros
+        ? `${plural(potreros.length, 'potrero', 'potreros')} · ${formatNumero(totales.hectareas)} ha${totales.aConfirmar ? ` (${totales.aConfirmar} a confirmar)` : ''}`
+        : null;
 
   return (
     <>
@@ -93,7 +111,14 @@ function ResumenUna({ campoId }) {
         <AlDia fecha={resumen?.fecha} />
       </Encabezado>
       <ErrorList errors={[...errorsPotreros, ...errors]} />
-      <Cabecera cabezas={resumen ? formatNumero(resumen.totales.total) : potreros ? formatNumero(totales.cabezas) : '…'} detalle={detalle} valor={resumen?.valor} />
+      <SoloRaza raza={raza} onVerTodo={() => onRaza(null)} />
+      <Cabecera
+        cabezas={resumen ? formatNumero(resumen.totales.total) : potreros && !raza ? formatNumero(totales.cabezas) : '…'}
+        detalle={detalle}
+        valor={resumen?.valor}
+      >
+        {resumen && <DivisionRaza razas={resumen.razas} raza={raza} onElegir={onRaza} />}
+      </Cabecera>
 
       {!resumen && !errors.length && (
         <div className="mt-8">
@@ -117,7 +142,7 @@ function ResumenUna({ campoId }) {
 }
 
 // La vista del feedlot: de uno, o de todos los del usuario.
-export function ResumenFeedlot({ campoId, todas }) {
+export function ResumenFeedlot({ campoId, todas, raza = null, onRaza = () => {} }) {
   const { setCampoId } = useEstancia();
   const [analisis, setAnalisis] = useState(null);
   const [resumen, setResumen] = useState(null);
@@ -128,7 +153,7 @@ export function ResumenFeedlot({ campoId, todas }) {
     setResumen(null);
     setErrors([]);
     let vigente = true;
-    Promise.all([todas ? getFeedlots() : getFeedlot(campoId), todas ? getResumenTodas('feedlots') : getResumen(campoId)])
+    Promise.all([todas ? getFeedlots({ raza }) : getFeedlot(campoId, { raza }), todas ? getResumenTodas('feedlots', { raza }) : getResumen(campoId, { raza })])
       .then(([a, r]) => {
         if (!vigente) return;
         setAnalisis(a.data);
@@ -138,7 +163,10 @@ export function ResumenFeedlot({ campoId, todas }) {
     return () => {
       vigente = false;
     };
-  }, [campoId, todas]);
+  }, [campoId, todas, raza]);
+
+  // Con Wagyu en el feedlot (o una raza elegida), la tarjeta partida arriba.
+  const conDivision = resumen && (hayDeRaza(resumen.razas) || raza);
 
   return (
     <>
@@ -149,6 +177,12 @@ export function ResumenFeedlot({ campoId, todas }) {
         </span>
       </Encabezado>
       <ErrorList errors={errors} />
+      <SoloRaza raza={raza} onVerTodo={() => onRaza(null)} />
+      {conDivision && (
+        <div className="mb-4 overflow-hidden rounded-xl border border-suelo-200 bg-superficie">
+          <DivisionRaza razas={resumen.razas} raza={raza} onElegir={onRaza} />
+        </div>
+      )}
       {!analisis && !errors.length && <Cargando />}
       {analisis && <FeedlotAnalisis analisis={analisis} todas={todas} onElegir={setCampoId} />}
       {resumen && resumen.filas.length > 0 && (
@@ -160,16 +194,25 @@ export function ResumenFeedlot({ campoId, todas }) {
   );
 }
 
-function ResumenTodas() {
+function ResumenTodas({ raza, onRaza }) {
   const { setCampoId } = useEstancia();
   const [resumen, setResumen] = useState(null);
   const [errors, setErrors] = useState([]);
 
   useEffect(() => {
-    getResumenTodas('estancias')
-      .then(({ data }) => setResumen(data))
-      .catch((error) => setErrors(getErrorMessages(error, 'No se pudo cargar el resumen')));
-  }, []);
+    setResumen(null);
+    setErrors([]);
+    let vigente = true;
+    getResumenTodas('estancias', { raza })
+      .then(({ data }) => vigente && setResumen(data))
+      .catch((error) => vigente && setErrors(getErrorMessages(error, 'No se pudo cargar el resumen')));
+    return () => {
+      vigente = false;
+    };
+  }, [raza]);
+
+  // Con una raza elegida, solo las estancias que la tienen.
+  const estancias = (resumen?.estancias ?? []).filter((e) => !raza || e.cabezas > 0);
 
   const potreros = resumen?.estancias.reduce((s, e) => s + e.potreros, 0);
   const hectareas = resumen?.estancias.reduce((s, e) => s + e.hectareas, 0);
@@ -180,18 +223,25 @@ function ResumenTodas() {
         <AlDia fecha={resumen?.fecha} />
       </Encabezado>
       <ErrorList errors={errors} />
+      <SoloRaza raza={raza} onVerTodo={() => onRaza(null)} />
       {!resumen && !errors.length && <Cargando />}
       {resumen && (
         <>
           <Cabecera
             cabezas={formatNumero(resumen.totales.total)}
-            detalle={`${plural(resumen.estancias.length, 'estancia', 'estancias')} · ${plural(potreros, 'potrero', 'potreros')} · ${formatNumero(hectareas)} ha conocidas`}
+            detalle={
+              raza
+                ? `${plural(estancias.length, 'estancia', 'estancias')} · ${detalleDeRaza(resumen)}`
+                : `${plural(resumen.estancias.length, 'estancia', 'estancias')} · ${plural(potreros, 'potrero', 'potreros')} · ${formatNumero(hectareas)} ha conocidas`
+            }
             valor={resumen.valor}
-          />
+          >
+            <DivisionRaza razas={resumen.razas} raza={raza} onElegir={onRaza} />
+          </Cabecera>
 
           <Seccion titulo="Por estancia" ayuda="Tocá una estancia para ver solo la suya.">
             <ul className="divide-y divide-suelo-200 overflow-hidden rounded-xl border border-suelo-200 bg-superficie lg:grid lg:grid-cols-2 lg:gap-px lg:divide-y-0 lg:bg-suelo-200 2xl:grid-cols-4 [&>li]:bg-superficie" data-testid="por-estancia">
-              {resumen.estancias.map((e) => (
+              {estancias.map((e) => (
                 <li key={e.id}>
                   <button
                     type="button"

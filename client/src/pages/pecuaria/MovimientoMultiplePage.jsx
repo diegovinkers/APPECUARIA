@@ -3,11 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { getCategorias, registrarMultiple, vistaPreviaMultiple } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
-import usePotreros, { ordenNatural } from '../../hooks/usePotreros';
+import { ordenNatural } from '../../hooks/usePotreros';
+import usePotrerosParaElegir from '../../hooks/usePotrerosParaElegir';
 import { ErrorList, buttonClass, inputClass } from '../../components/ui';
 import { formatNumero, opcionPotrero } from '../../components/pecuaria';
+import { categoriasDeRaza, motivoRaza } from '../../components/razas';
 import { ElegirEstancia, SinEstancia } from './comun';
 import { EsqueletoFicha } from '../../components/Esqueleto';
+import AvisoRaza from '../../components/AvisoRaza';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-xs text-suelo-500';
@@ -48,7 +51,7 @@ export function pasoParaApi(p, lote) {
 export default function MovimientoMultiplePage() {
   const navigate = useNavigate();
   const { campoId, campo, todas } = useEstancia();
-  const { potreros, errors: erroresCarga } = usePotreros(campoId);
+  const { potreros, errors: erroresCarga } = usePotrerosParaElegir(campoId);
   const [categorias, setCategorias] = useState([]);
   const siguiente = useRef(2);
   const [pasos, setPasos] = useState([pasoVacio(1)]);
@@ -173,6 +176,7 @@ export default function MovimientoMultiplePage() {
         ← Movimientos
       </Link>
       <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Movimiento múltiple</h1>
+      <AvisoRaza />
       <p className="text-sm text-suelo-600">
         {campo ? `${campo.nombre}. ` : ''}Varios movimientos que se guardan juntos: por ejemplo, terneros del A al B y, para hacerles lugar, lo
         que había en B al C.
@@ -333,11 +337,16 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
             <option value="">Elegí…</option>
             {potreros
               .filter((x) => String(x.id) !== p.potreroOrigenId)
-              .map((x) => (
-                <option key={x.id} value={x.id}>
-                  {opcionPotrero(x)}
-                </option>
-              ))}
+              .map((x) => {
+                // Wagyu y General nunca juntos (04/12): el de la otra raza, en gris y con el motivo.
+                const motivo = motivoRaza(x, lote?.raza);
+                return (
+                  <option key={x.id} value={x.id} disabled={Boolean(motivo)}>
+                    {opcionPotrero(x)}
+                    {motivo ? ` — no: ${motivo}` : ''}
+                  </option>
+                );
+              })}
           </select>
         </label>
       </div>
@@ -357,7 +366,7 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
               className={`${inputClass} mt-1`}
             >
               <option value="">Sin cambio ({lote.categoria})</option>
-              {categorias
+              {categoriasDeRaza(categorias, lote.raza)
                 .filter((c) => c.id !== lote.categoriaId)
                 .map((c) => (
                   <option key={c.id} value={c.id}>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getMovimientos, getMovimientosTodas, getTiposMovimiento } from '../api/pecuaria';
+import { useRaza } from '../context/RazaContext';
+import { nombreFiltro } from './razas';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList } from './ui';
 import { formatNumero, nombreConSigla } from './pecuaria';
@@ -173,6 +175,8 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
   const [params, setParams] = useSearchParams();
   // Lo que se guardó al abrir un detalle, si es de esta misma lista.
   const [guardada] = useState(() => leerVista(location.search, ver));
+  // La raza es el filtro de toda la app (botón T / G / R de arriba, 04/12).
+  const { raza } = useRaza();
   const f = {
     periodo: params.get('periodo') ?? '',
     desde: params.get('desde') ?? '',
@@ -180,6 +184,8 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
     potreroId: params.get('mpotrero') ?? '',
     categoriaId: params.get('mcategoria') ?? '',
     tipoId: params.get('mtipo') ?? '',
+    // Raza (04/12): los movimientos y eventos de las categorías de esa raza.
+    raza: raza ?? '',
   };
   const deEventos = ver === 'eventos';
   const poner = (cambios) =>
@@ -204,8 +210,8 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
     const desde =
       f.periodo === 'rango' ? f.desde : f.periodo === 'hoy' ? iso(new Date()) : f.periodo === 'mes' ? inicioDeMes() : f.periodo ? hace(Number(f.periodo)) : '';
     const hasta = f.periodo === 'rango' ? f.hasta : '';
-    return { desde, hasta, potreroId: f.potreroId, categoriaId: f.categoriaId, tipoId: f.tipoId, ver };
-  }, [f.periodo, f.desde, f.hasta, f.potreroId, f.categoriaId, f.tipoId, ver]);
+    return { desde, hasta, potreroId: f.potreroId, categoriaId: f.categoriaId, tipoId: f.tipoId, ...(f.raza && { raza: f.raza }), ver };
+  }, [f.periodo, f.desde, f.hasta, f.potreroId, f.categoriaId, f.tipoId, f.raza, ver]);
 
   const cargar = useCallback(
     () =>
@@ -265,8 +271,10 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
     navigate(ruta, { state: { desdeHistorial: true } });
   }
 
+  // La raza no cuenta como filtro del panel (es el de toda la app), pero sí
+  // para decir "filtrado" en el total.
   const activos = [f.periodo, f.potreroId, f.categoriaId, f.tipoId].filter(Boolean).length;
-  const hayFiltros = activos > 0;
+  const hayFiltros = activos > 0 || Boolean(f.raza);
   const limpiar = () => poner({ periodo: '', desde: '', hasta: '', mpotrero: '', mcategoria: '', mtipo: '' });
   const nombreLista = deEventos ? 'eventos' : 'movimientos';
   const titulos = columnasDe(todas, deEventos);
@@ -335,7 +343,7 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
       ) : filas.length === 0 ? (
         <p className="rounded-lg border border-dashed border-suelo-300 p-6 text-center text-suelo-600">
           {hayFiltros
-            ? `No hay ${nombreLista} con esos filtros.`
+            ? `No hay ${nombreLista} con esos filtros${f.raza ? ` (mostrando: ${nombreFiltro(f.raza)})` : ''}.`
             : deEventos
               ? 'Todavía no hay eventos. Se anotan con el botón + (Eventos).'
               : 'Todavía no hay movimientos. Se registran con el botón +.'}

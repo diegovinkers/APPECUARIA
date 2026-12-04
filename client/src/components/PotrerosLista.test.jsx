@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { RazaProvider } from '../context/RazaContext';
 import PotrerosLista, { ordenarPotreros } from './PotrerosLista.jsx';
 import { ConPanel, textoCompu } from '../test-utils.jsx';
 
@@ -325,5 +326,100 @@ describe('la tabla de potreros', () => {
     expect(primeraColumna()).toEqual(['3']);
     const select = [...contenedor.querySelectorAll('label')].find((l) => l.textContent.startsWith('Pasto')).querySelector('select');
     expect([...select.options].map((o) => o.textContent)).toEqual(['Todos', 'Bajo', 'Medio', 'Alto', 'Sin dato']);
+  });
+});
+
+describe('la raza en Potreros (04/12)', () => {
+  let contenedor;
+  let root;
+  beforeEach(() => {
+    contenedor = document.createElement('div');
+    document.body.appendChild(contenedor);
+    root = createRoot(contenedor);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    contenedor.remove();
+  });
+
+  const conLotes = (id, nombre, hectareas, lotes, porRaza) => ({
+    id,
+    nombre,
+    orden: id,
+    usoActual: CN,
+    hectareas,
+    stock: {
+      cabezas: lotes.reduce((s, l) => s + l.cabezas, 0),
+      cabHa: lotes.reduce((s, l) => s + l.cabezas, 0) / hectareas,
+      kilosCompletos: true,
+      lotes: lotes.map((l, i) => ({ loteId: id * 10 + i, lote: `L${id}${i}`, categoriaId: l.raza === 'WAGYU' ? 5 : 9, categoria: l.raza === 'WAGYU' ? 'Vacas Wagyu' : 'Vacas', ...l })),
+      porRaza,
+    },
+  });
+  // 1: 80 General + 40 Wagyu (mezclado) · 2: 30 Wagyu · 3: 50 General.
+  const LISTA = [
+    conLotes(1, '1', 100, [{ raza: 'GENERAL', cabezas: 80 }, { raza: 'WAGYU', cabezas: 40 }], { GENERAL: { cabezas: 80, cabHa: 0.8 }, WAGYU: { cabezas: 40, cabHa: 0.4 } }),
+    conLotes(2, '2', 10, [{ raza: 'WAGYU', cabezas: 30 }], { WAGYU: { cabezas: 30, cabHa: 3 } }),
+    conLotes(3, '3', 50, [{ raza: 'GENERAL', cabezas: 50 }], { GENERAL: { cabezas: 50, cabHa: 1 } }),
+  ];
+  // raza: el filtro de toda la app (botón T / G / R), guardado como lo deja el botón.
+  const montar = (potreros, raza = null) => {
+    localStorage.clear();
+    if (raza) localStorage.setItem('sapsa.raza', raza);
+    act(() =>
+      root.render(
+        <RazaProvider>
+          <MemoryRouter initialEntries={['/pecuaria/potreros']}>
+            <ConPanel>
+              <PotrerosLista potreros={potreros} />
+            </ConPanel>
+          </MemoryRouter>
+        </RazaProvider>,
+      ),
+    );
+  };
+  const marcas = () => [...contenedor.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('[data-testid="marca-raza"]')?.textContent ?? null);
+  const filas = () => [...contenedor.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map(textoCompu));
+
+  it('en el celular, la marca W (todo Wagyu) o W 40 (mezclado); en la compu, la columna Raza', () => {
+    montar(LISTA);
+    expect(marcas()).toEqual(['W 40', 'W', null]);
+    // Al lado del nombre (en el renglón del nombre, no en el del uso).
+    const primera = contenedor.querySelector('tbody tr td div');
+    expect(primera.querySelector('a').textContent).toBe('1');
+    expect(primera.querySelector('[data-testid="marca-raza"]').textContent).toBe('W 40');
+    expect([...contenedor.querySelectorAll('[data-testid="celda-raza"]')].map((td) => td.textContent)).toEqual(['Mixto · 40 Wagyu', 'Wagyu', 'General']);
+    expect([...contenedor.querySelectorAll('thead button')].map((b) => b.textContent)).toContain('Raza↕');
+    // El filtro no va en el panel: es el de toda la app (botón de arriba).
+    expect([...contenedor.querySelectorAll('label')].some((l) => l.textContent.startsWith('Raza'))).toBe(false);
+  });
+
+  it('sin Wagyu en la lista: ni columna ni marca (como antes)', () => {
+    montar([LISTA[2]]);
+    expect(marcas()).toEqual([null]);
+    expect(contenedor.querySelector('[data-testid="celda-raza"]')).toBeNull();
+    expect([...contenedor.querySelectorAll('thead button')].some((b) => b.textContent.startsWith('Raza'))).toBe(false);
+    expect([...contenedor.querySelectorAll('label')].some((l) => l.textContent.startsWith('Raza'))).toBe(false);
+  });
+
+  it('con R (Raza): solo los potreros con Wagyu, y cada uno cuenta solo sus Wagyu', () => {
+    montar(LISTA, 'WAGYU');
+    const f = filas();
+    expect(f.map((x) => x[0])).toEqual(['1', '2']);
+    // Cabezas (columna 5) y cab/ha (la última) de Wagyu: 40 y 0,4 en el mezclado.
+    expect(f[0][4]).toBe('40');
+    expect(f[0][f[0].length - 1]).toBe('0,4');
+    expect(f[1][4]).toBe('30');
+    expect(textoCompu(contenedor.querySelector('tfoot'))).toMatch(/Total filtrado.*70/);
+    // No cuenta en el botón Filtros (no es de este panel): "Limpiar" no lo borra.
+    expect(contenedor.textContent).not.toContain('Limpiar');
+  });
+
+  it('con G (General): los potreros con General, sin los Wagyu', () => {
+    montar(LISTA, 'GENERAL');
+    const f = filas();
+    expect(f.map((x) => x[0])).toEqual(['1', '3']);
+    expect(f[0][4]).toBe('80');
+    expect(marcas()).toEqual([null, null]);
   });
 });

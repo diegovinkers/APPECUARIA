@@ -11,7 +11,7 @@ import * as entradasSalidas from './entradas-salidas.service.js';
 import * as operaciones from './operaciones.service.js';
 import { ACCION, cambios, registrar } from '../audit/audit.js';
 import { badRequest, notFound, parseId } from '../errors.js';
-import { filtrosMovimientosSchema, filtrosOperacionesSchema, filtrosProcesosSchema, grupoSchema } from './pecuaria.schema.js';
+import { filtrosMovimientosSchema, filtrosOperacionesSchema, filtrosProcesosSchema, grupoSchema, razaSchema } from './pecuaria.schema.js';
 import * as feedlot from './feedlot.service.js';
 import * as eventos from './eventos.service.js';
 import * as procesos from './procesos.service.js';
@@ -25,6 +25,7 @@ import { hoyISO } from './importaciones.service.js';
 import { completarPartida } from './partidas.completar.js';
 import { OPCIONES_GRUPO } from './mezcla.js';
 import { LINEAS_DICOSE } from './dicose.js';
+import { RAZAS } from './razas.js';
 import { anotarAparte, anularAparte } from './apartes.js';
 
 // Las claves que vinieron en el body: son las que se comparan para auditar.
@@ -99,6 +100,13 @@ function grupoDe(req) {
   const r = grupoSchema.safeParse(req.query);
   if (!r.success) throw badRequest(r.error.issues[0].message);
   return r.data.grupo;
+}
+
+// ?raza= del Resumen (04/12): WAGYU, GENERAL o null (todas).
+function razaDe(req) {
+  const r = razaSchema.safeParse(req.query);
+  if (!r.success) throw badRequest(r.error.issues[0].message);
+  return r.data.raza;
 }
 
 // El filtro de campos del usuario para ese grupo.
@@ -301,7 +309,7 @@ export async function putUso(req, res) {
 // Todas las estancias que el usuario puede ver, sumadas.
 export async function getResumenTodas(req, res) {
   const grupo = grupoDe(req);
-  res.json(await resumenTodas(filtroGrupo(req.user, grupo), grupo));
+  res.json(await resumenTodas(filtroGrupo(req.user, grupo), grupo, { raza: razaDe(req) }));
 }
 
 // --- Operaciones (diseño 2026-11-30-operaciones §6.10) ---
@@ -358,16 +366,16 @@ export async function getMangas(req, res) {
 // --- Feedlot: el análisis por corral ---
 
 export async function getFeedlot(req, res) {
-  res.json(await feedlot.feedlotCampo(req.params.campoId));
+  res.json(await feedlot.feedlotCampo(req.params.campoId, { raza: razaDe(req) }));
 }
 
 // Todos los feedlots del usuario.
 export async function getFeedlots(req, res) {
-  res.json(await feedlot.feedlotsTodos(filtroGrupo(req.user, 'feedlots')));
+  res.json(await feedlot.feedlotsTodos(filtroGrupo(req.user, 'feedlots'), { raza: razaDe(req) }));
 }
 
 export async function getResumen(req, res) {
-  res.json(await resumenCampo(req.params.campoId));
+  res.json(await resumenCampo(req.params.campoId, { raza: razaDe(req) }));
 }
 
 // --- Lotes y movimientos ---
@@ -395,7 +403,12 @@ export async function postAnularAparte(req, res) {
 
 // Para los selectores de Configuración → Categorías (fase 2).
 export function getOpcionesCategoria(req, res) {
-  res.json({ grupos: OPCIONES_GRUPO.map(([clave, nombre]) => ({ clave, nombre })), lineasDicose: LINEAS_DICOSE.map(([clave, nombre]) => ({ clave, nombre })) });
+  res.json({
+    grupos: OPCIONES_GRUPO.map(([clave, nombre]) => ({ clave, nombre })),
+    lineasDicose: LINEAS_DICOSE.map(([clave, nombre]) => ({ clave, nombre })),
+    // La lista de razas (04/12): General y Wagyu.
+    razas: RAZAS,
+  });
 }
 
 // Completar el origen, la zafra o el nacimiento de una partida (fase 2).

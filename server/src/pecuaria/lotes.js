@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { badRequest } from '../errors.js';
 import { prisma } from '../db.js';
 import { componer } from './partidas.js';
+import { controlarRazas } from './razas.js';
 
 // Dentro de una transacción, los potreros se bloquean antes de leer su foto:
 // quien lee para después guardar una versión nueva espera a que termine el
@@ -179,6 +180,9 @@ export async function crearVersion(db, { potreroId, fecha, origen, lineas, usuar
     const [y, m, d] = anterior.fecha.toISOString().slice(0, 10).split('-');
     throw badRequest(`La fecha no puede ser anterior al último dato de ${p?.nombre ?? 'el potrero'} (${d}/${m}/${y})`);
   }
+  // Wagyu y General nunca juntos (04/12/2026): ni al mover, ni al entrar, ni
+  // al cambiar la categoría, ni en un proceso, la Manga o la planilla.
+  await controlarRazas(db, { potreroId, lineas, anteriorId: anterior?.id ?? null });
   const compuesta = await componer(db, { anteriorId: anterior?.id ?? null, lineas: lineas.filter((l) => l.cabezas > 0), origen, usuarioId });
   const v = await db.versionStock.create({
     data: {

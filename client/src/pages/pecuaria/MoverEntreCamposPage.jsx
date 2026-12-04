@@ -3,13 +3,17 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getCategorias, getDestinosEntreCampos, registrarEntreCampos, vistaPreviaEntreCampos } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
-import usePotreros, { ordenNatural } from '../../hooks/usePotreros';
+import { ordenNatural } from '../../hooks/usePotreros';
+import usePotrerosParaElegir from '../../hooks/usePotrerosParaElegir';
 import { ErrorList, Notice, buttonClass, inputClass } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { veTodas } from '../../navegacion/menu';
 import { formatNumero, opcionPotrero } from '../../components/pecuaria';
+import { categoriasDeRaza, motivoRaza, paraElegir } from '../../components/razas';
+import { useRaza } from '../../context/RazaContext';
 import { EsqueletoFicha } from '../../components/Esqueleto';
 import { esManga, llevaManga, rutaDespues } from '../../components/manga';
+import AvisoRaza from '../../components/AvisoRaza';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -38,9 +42,10 @@ export default function MoverEntreCamposPage() {
   const [params] = useSearchParams();
   const { campos, campoId: campoDeArriba } = useEstancia();
   const [origenId, setOrigenId] = useState(Number(params.get('campo')) || null);
-  const { potreros } = usePotreros(origenId, false, 'estancias', { conManga: true });
+  const { potreros } = usePotrerosParaElegir(origenId, false, 'estancias', { conManga: true });
   const [destinos, setDestinos] = useState(null);
   const [categorias, setCategorias] = useState([]);
+  const { raza } = useRaza();
   const [errors, setErrors] = useState([]);
 
   const [potreroId, setPotreroId] = useState(params.get('potrero') ?? '');
@@ -178,6 +183,7 @@ export default function MoverEntreCamposPage() {
           ← Movimientos
         </Link>
         <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Mover entre campos</h1>
+        <AvisoRaza />
         <p className="text-sm text-suelo-600">Animales de una estancia a otra, por las dos Mangas. Queda en los movimientos de las dos.</p>
       </div>
       <ErrorList errors={errors} />
@@ -270,11 +276,16 @@ export default function MoverEntreCamposPage() {
             <select required value={potreroDestinoId} onChange={(e) => setPotreroDestinoId(e.target.value)} className={`${inputClass} mt-1`} aria-label="Potrero de destino">
               <option value="">Elegí el potrero…</option>
               {llevaManga(campoDestino) && <option value="manga">Quedan en la Manga de {campoDestino.nombre} (después los sacás)</option>}
-              {campoDestino.potreros.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {opcionPotrero(p)}
-                </option>
-              ))}
+              {(paraElegir(campoDestino.potreros, raza) ?? []).map((p) => {
+                // Wagyu y General nunca juntos (04/12): el de la otra raza, en gris y con el motivo.
+                const motivo = motivoRaza(p, lote?.raza);
+                return (
+                  <option key={p.id} value={p.id} disabled={Boolean(motivo)}>
+                    {opcionPotrero(p)}
+                    {motivo ? ` — no: ${motivo}` : ''}
+                  </option>
+                );
+              })}
             </select>
           </label>
         )}
@@ -289,7 +300,7 @@ export default function MoverEntreCamposPage() {
           Categoría al llegar
           <select value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} aria-label="Categoría al llegar" className={`${inputClass} mt-1`}>
             <option value="">Sin cambio{lote ? ` (${lote.categoria})` : ''}</option>
-            {categorias
+            {categoriasDeRaza(categorias, lote?.raza)
               .filter((c) => c.id !== lote?.categoriaId)
               .map((c) => (
                 <option key={c.id} value={c.id}>

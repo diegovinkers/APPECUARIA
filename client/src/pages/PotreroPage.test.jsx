@@ -680,10 +680,10 @@ describe('un solo historial en la ficha del potrero', () => {
     expect(filas()[1].querySelector('svg').getAttribute('data-icono')).toBe('vacuna');
   });
 
-  it('en el celular, los lotes y los números dejan lugar a la pestañita IA', async () => {
+  it('los lotes y los números usan todo el ancho (el asistente ya no es una pestañita a media altura, 05/12)', async () => {
     await montar(conFilas(filasDe()));
-    expect(contenedor.querySelector('[data-testid="lotes-hoy"] table').parentElement.className).toContain('mr-7');
-    expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('mr-7');
+    expect(contenedor.querySelector('[data-testid="lotes-hoy"] table').parentElement.className).not.toContain('mr-7');
+    expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).not.toContain('mr-7');
   });
 
   it('el nombre del evento no se corta', async () => {

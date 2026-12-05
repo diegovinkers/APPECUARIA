@@ -211,7 +211,7 @@ export default function PotreroPage() {
       <section className="mt-3" data-testid="lotes-hoy">
         <h2 className="mb-1.5 text-sm font-semibold text-suelo-700">Lotes hoy</h2>
         {stock?.lineas.length > 0 ? (
-          <div className="mr-7 overflow-hidden rounded-lg border border-suelo-200 bg-superficie md:mr-0">
+          <div className="overflow-hidden rounded-lg border border-suelo-200 bg-superficie">
             <table className="w-full text-sm">
               <thead className="bg-suelo-100 text-xs text-suelo-600">
                 <tr>
@@ -707,7 +707,7 @@ function NumerosHoy({ stock }) {
   const peso = stock.cabezas && stock.kilosCompletos && stock.kilos != null ? stock.kilos / stock.cabezas : null;
   const celda = 'flex min-w-0 flex-col items-center rounded-md bg-superficie px-1 py-1';
   return (
-    <div className={`mr-7 mt-2 grid ${stock.valorUsd > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 text-center md:mr-0`} data-testid="numeros-hoy">
+    <div className={`mt-2 grid ${stock.valorUsd > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 text-center`} data-testid="numeros-hoy">
       <div className={celda}>
         <strong className="truncate text-base tabular-nums leading-tight">{formatNumero(stock.cabezas)}</strong>{' '}
         <span className="text-xs text-suelo-500">cab</span>

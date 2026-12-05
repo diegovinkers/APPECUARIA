@@ -506,7 +506,7 @@ function MarcoInterno() {
   const linkArriba = ({ isActive }) =>
     `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-white/20 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`;
   const linkAbajo = ({ isActive }) =>
-    `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${isActive ? 'font-semibold text-campo-600' : 'text-suelo-500'}`;
+    `flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2.5 text-[13px] leading-tight ${isActive ? 'font-semibold text-campo-600' : 'text-suelo-500'}`;
 
   return (
     // La app ocupa justo la pantalla: arriba la barra, abajo (celular) la barra
@@ -544,8 +544,8 @@ function MarcoInterno() {
         )}
         {/* En el celular, el filtro de raza (T / G / R) va donde estaba el botón
             claro / oscuro (04/12; el tema quedó en el menú ☰). Después, las
-            iniciales (compu) y, último, el ☰. El asistente se abre con la
-            pestañita del borde derecho (30/11). */}
+            iniciales (compu) y, último, el ☰. El asistente se abre con el
+            botón redondo de abajo a la derecha (05/12). */}
         {conPecuaria && <BotonRaza className="lg:hidden" />}
         <AvatarUsuario user={user} />
         <button
@@ -597,7 +597,7 @@ function MarcoInterno() {
           </div>
           <DestinoFiltros />
         </aside>
-        {/* pb-5: que el "+" de la barra de abajo (sobresale) no tape lo último. */}
+        {/* pb-5: que el botón del asistente (flota arriba del "+") no tape lo último. */}
         <div
           ref={refContenido}
           onPointerDown={() => barras && setBarras(false)}
@@ -628,20 +628,21 @@ function MarcoInterno() {
         </button>
       )}
 
-      {/* El asistente: la pestañita del borde derecho (30/11, pedido de Diego: como
-          la flechita de los filtros, del otro lado). En el celular y en la compu;
-          no se ve con el cajón abierto ni con el teclado. */}
+      {/* El asistente (05/12, pedido de Diego): un botón redondo abajo a la
+          derecha, en el celular justo arriba del "+" (al alcance del pulgar
+          derecho); en la compu, en la esquina. Reemplaza a la pestañita del
+          borde. Deslizar desde el borde derecho lo sigue abriendo. No se ve con
+          el cajón abierto, con el teclado ni con las barras escondidas. */}
       {conAsistente && !asistenteAbierto && (
         <button
           type="button"
           onClick={() => setAsistenteAbierto(true)}
           aria-label="Abrir el asistente"
           title="Asistente"
-          className="fixed right-0 top-1/2 z-20 flex h-14 w-6 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-l-lg bg-boton/90 text-white shadow-md hover:bg-boton teclado:hidden"
-          data-testid="pestana-asistente"
+          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-3.5 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-boton/90 text-white shadow-lg ring-2 ring-superficie hover:bg-boton lg:bottom-6 lg:right-6 lg:h-12 lg:w-12 teclado:hidden ${barras ? '' : 'acostado:hidden'}`}
+          data-testid="boton-asistente"
         >
-          <Icono nombre="izquierda" className="h-3.5 w-3.5" />
-          <span className="text-[10px] font-bold leading-none">IA</span>
+          <Icono nombre="asistente" className="h-5 w-5" />
         </button>
       )}
 
@@ -663,33 +664,30 @@ function MarcoInterno() {
         className={`relative z-30 flex shrink-0 items-end border-t border-suelo-200 bg-superficie pb-[env(safe-area-inset-bottom)] lg:hidden teclado:hidden ${barras ? '' : 'acostado:hidden'}`}
         data-testid="barra-abajo"
       >
-        {menu.principal.slice(0, 2).map((item) => (
+        {/* 05/12 (pedido de Diego): todas las secciones a la izquierda y el
+            "+" en la punta derecha, bajo el pulgar de la mano derecha. Así
+            las secciones tienen más lugar (ícono y letra más grandes). */}
+        {menu.principal.map((item) => (
           <NavLink key={item.clave} to={item.ruta} className={linkAbajo}>
-            <Icono nombre={item.icono} className="h-6 w-6" />
-            {item.texto}
+            <Icono nombre={item.icono} className="h-7 w-7" />
+            <span className="max-w-full truncate px-0.5">{item.texto}</span>
           </NavLink>
         ))}
         {menu.registrar.length > 0 && (
-          <div className="flex flex-1 justify-center">
+          <div className="flex shrink-0 items-center self-stretch pl-1 pr-3">
             <button
               type="button"
               onClick={() => setRegistrarAbierto(true)}
               aria-label="Registrar"
-              className="-mt-5 mb-1 flex h-14 w-14 items-center justify-center rounded-full bg-trigo-500 text-trigo-900 shadow-md ring-4 ring-superficie"
+              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-trigo-500 text-trigo-900 shadow-md active:bg-trigo-400"
             >
-              <Icono nombre="mas" className="h-7 w-7" />
+              <Icono nombre="mas" className="h-8 w-8" />
             </button>
           </div>
         )}
-        {menu.principal.slice(2).map((item) => (
-          <NavLink key={item.clave} to={item.ruta} className={linkAbajo}>
-            <Icono nombre={item.icono} className="h-6 w-6" />
-            {item.texto}
-          </NavLink>
-        ))}
         {menu.registrar.length === 0 && (
           <button type="button" onClick={() => setMenuAbierto(true)} className={linkAbajo({ isActive: false })}>
-            <Icono nombre="menu" className="h-6 w-6" />
+            <Icono nombre="menu" className="h-7 w-7" />
             Menú
           </button>
         )}

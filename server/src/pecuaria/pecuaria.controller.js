@@ -4,6 +4,7 @@ import * as lugares from './lugares.repository.js';
 import * as importaciones from './importaciones.service.js';
 import * as stock from './stock.service.js';
 import { resumenCampo, resumenTodas } from './resumen.service.js';
+import { evolucionCampo, evolucionTodas } from './evolucion.service.js';
 import { stockManga, stockMangas } from './manga.service.js';
 import * as movimientos from './movimientos.service.js';
 import * as tipos from './tipos.repository.js';
@@ -311,6 +312,17 @@ export async function putUso(req, res) {
 export async function getResumenTodas(req, res) {
   const grupo = grupoDe(req);
   res.json(await resumenTodas(filtroGrupo(req.user, grupo), grupo, { raza: await razaDe(req) }));
+}
+
+// La evolución de cabezas y valor en el tiempo (05/12): de una estancia o de
+// todas las del usuario (con ?grupo=feedlots, los feedlots).
+export async function getEvolucion(req, res) {
+  res.json(await evolucionCampo(req.params.campoId, { raza: await razaDe(req) }));
+}
+
+export async function getEvolucionTodas(req, res) {
+  const grupo = grupoDe(req);
+  res.json(await evolucionTodas(filtroGrupo(req.user, grupo), { raza: await razaDe(req) }));
 }
 
 // --- Operaciones (diseño 2026-11-30-operaciones §6.10) ---

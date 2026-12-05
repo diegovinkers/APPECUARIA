@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom';
-import { BotonOjo, Plata } from './Plata';
+import { BotonOjo, ConPlata, MarcaPlata, Plata, usePlata } from './Plata';
 import { formatNumero, formatUsd, formatUsdCorto } from './pecuaria';
 import { ESTILO_TONO, GENERAL, TODAS_DE_RAZA, estiloRaza, filtrosRaza, hayDeRaza, nombreFiltro, tonoDeRaza } from './razas';
 import Icono from './Icono';
 
-const NOMBRE_GRUPO = { CN: 'CN', VERDEO: 'Verdeos', CORRAL: 'Corral', OTRO: 'Otro' };
+export const NOMBRE_GRUPO = { CN: 'CN', VERDEO: 'Verdeos', CORRAL: 'Corral', OTRO: 'Otro', MANGA: 'Manga' };
+// La tinta de cada grupo en los gráficos (index.css, --color-grupo-*).
+export const COLOR_GRUPO = { CN: 'bg-grupo-cn', VERDEO: 'bg-grupo-verdeo', CORRAL: 'bg-grupo-corral', OTRO: 'bg-grupo-otro', MANGA: 'bg-grupo-manga' };
 
 // Las columnas de la tabla las manda el servidor (resumen.columnas): en una
 // estancia, CN / Verdeos / Corral / Otro; en un feedlot, las etapas del
@@ -31,10 +33,12 @@ const claseColumna = (c) => (c.compu ? 'hidden md:table-cell' : c.celular ? 'md:
 
 // Tocar una categoría, un número o un grupo lleva a Potreros con ese filtro
 // (la raza no va en la dirección: es el filtro de toda la app, 04/12).
-const aPotreros = ({ categoriaId, grupo } = {}) => {
+export const aPotreros = ({ categoriaId, grupo, animales, orden } = {}) => {
   const q = new URLSearchParams();
   if (categoriaId) q.set('categoria', String(categoriaId));
   if (grupo) q.set('grupo', grupo);
+  if (animales) q.set('animales', animales);
+  if (orden) q.set('orden', orden);
   return `/pecuaria/potreros${q.size ? `?${q}` : ''}`;
 };
 const linkCelda = 'block rounded px-1 -mx-1 hover:bg-campo-50 hover:text-campo-700 hover:underline';
@@ -45,10 +49,21 @@ const linkCelda = 'block rounded px-1 -mx-1 hover:bg-campo-50 hover:text-campo-7
 // carga por grupo), cada una con su título chico y su ayuda abajo.
 
 // Una sección del Resumen: título chico arriba, el contenido y la ayuda abajo.
-export function Seccion({ titulo, ayuda, children, testid }) {
+// plata: el bloque tiene valores en dinero; su marca (puntitos y ojo) va una
+// sola vez, al lado del título (05/12). accion: algo más a la derecha del
+// título (por ejemplo, Gráfico | Tabla).
+export function Seccion({ titulo, ayuda, children, testid, plata = false, accion = null }) {
   return (
     <section className="mt-8" data-testid={testid}>
-      <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-suelo-500">{titulo}</h2>
+      <div className="mb-2.5 flex min-h-7 items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-suelo-500">{titulo}</h2>
+        {(plata || accion) && (
+          <span className="flex items-center gap-2">
+            {accion}
+            {plata && <MarcaPlata />}
+          </span>
+        )}
+      </div>
       {children}
       {ayuda && <p className="mt-2 text-xs leading-relaxed text-suelo-500">{ayuda}</p>}
     </section>
@@ -58,14 +73,24 @@ export function Seccion({ titulo, ayuda, children, testid }) {
 // La cabecera: el número grande de cabezas, lo de debajo (potreros, ha) y,
 // pegado abajo, el valor del ganado con el ojito.
 // children: lo que va entre el número y el valor (la tarjeta Wagyu | General).
-export function Cabecera({ cabezas, detalle, valor, children }) {
+// aCabezas: a dónde lleva tocar el número (05/12: todo número lleva al detalle).
+export function Cabecera({ cabezas, detalle, valor, children, aCabezas = null }) {
+  const numero = (
+    <>
+      <span className="text-4xl font-bold leading-none tabular-nums">{cabezas}</span>
+      <span className="text-base text-suelo-600">cabezas</span>
+    </>
+  );
   return (
     <div className="overflow-hidden rounded-xl border border-suelo-200 bg-superficie" data-testid="cabecera-resumen">
       <div className="px-4 py-4 sm:px-5">
-        <p className="flex items-baseline gap-2">
-          <span className="text-4xl font-bold leading-none tabular-nums">{cabezas}</span>
-          <span className="text-base text-suelo-600">cabezas</span>
-        </p>
+        {aCabezas ? (
+          <Link to={aCabezas} className="flex w-fit items-baseline gap-2 rounded hover:text-campo-700" data-testid="cabezas-resumen">
+            {numero}
+          </Link>
+        ) : (
+          <p className="flex items-baseline gap-2">{numero}</p>
+        )}
         {detalle && <p className="mt-2 text-sm text-suelo-600">{detalle}</p>}
       </div>
       {children}
@@ -116,14 +141,15 @@ export function DivisionRaza({ razas, raza, onElegir }) {
             <span className="mt-0.5 block text-2xl font-bold leading-tight tabular-nums">{formatNumero(m.cabezas)}</span>
             <span className={`block text-xs ${m.elegida ? 'opacity-85' : 'text-suelo-600'}`}>
               cabezas
-              {m.valorUsd > 0 && (
-                <>
-                  {' · '}
-                  <span className="whitespace-nowrap">
-                    <Plata>USD {formatUsdCorto(m.valorUsd)}</Plata>
-                  </span>
-                </>
-              )}
+              {/* Tapado, no se muestra: la marca va una vez, en "Valor del ganado". */}
+              <ConPlata>
+                {m.valorUsd > 0 && (
+                  <>
+                    {' · '}
+                    <span className="whitespace-nowrap">USD {formatUsdCorto(m.valorUsd)}</span>
+                  </>
+                )}
+              </ConPlata>
             </span>
           </button>
         );
@@ -208,13 +234,16 @@ export function ayudaTabla(resumen) {
 // La tabla del encargado: categorías × CN / Verdeos / Corral / Otro (o las
 // etapas del feedlot), el valor y el total.
 export function TablaResumen({ resumen }) {
+  const { visible } = usePlata();
   if (!resumen.filas.length) return <p className="text-suelo-600">Todavía no hay animales cargados.</p>;
 
   // CN y Verdeos siempre; Corral y Otro, solo si tienen animales (en el celular
   // no sobra lugar). En un feedlot, las etapas del encierre.
   const columnas = columnasDe(resumen);
-  // La columna Valor (entre los grupos y el Total), solo si hay precios cargados.
-  const conValor = resumen.valor?.usd > 0;
+  // La columna Valor (entre los grupos y el Total), solo si hay precios
+  // cargados y la plata está a la vista (tapada no se muestra: la marca va
+  // una vez, en el título de la sección).
+  const conValor = resumen.valor?.usd > 0 && visible;
   const celda = (n, filtro) =>
     n ? (
       <Link to={aPotreros(filtro)} className={linkCelda}>
@@ -292,40 +321,71 @@ export function TablaResumen({ resumen }) {
   );
 }
 
-// La carga de cada grupo de uso (CN, Verdeos…): una lista en un solo cuadro;
-// cada renglón lleva a Potreros con ese grupo.
-export function CargaPorGrupo({ porGrupo }) {
-  // Sin animales (por ejemplo, "Otro" con potreros vacíos), no se lista.
-  const grupos = (porGrupo ?? []).filter((g) => g.potreros > 0 && g.cabezas > 0);
+// La carga de cada grupo de uso (CN, Verdeos, Corral, Otro): todos los
+// grupos con potreros, tengan ganado o no (05/12: el arroz y los otros usos
+// también, así la lista cierra con el total de arriba), y abajo el Total.
+// Cada renglón lleva a Potreros con ese grupo. El cab/ha sigue igual que antes
+// (las hectáreas de carga de los potreros con hectáreas conocidas).
+//   lugares: los totales del servidor (potreros, con ganado, hectáreas)
+//   manga: cabezas en la Manga (suman al total, no a los potreros)
+export function CargaPorGrupo({ porGrupo, lugares = null, manga = 0, total = null }) {
+  // Un servidor viejo no manda `total`: los grupos con animales, como antes.
+  const conTotal = (porGrupo ?? []).some((g) => g.total != null);
+  const grupos = (porGrupo ?? []).filter((g) => (conTotal ? g.total > 0 : g.potreros > 0 && g.cabezas > 0));
   if (!grupos.length) return null;
+  const fila = 'flex items-center justify-between gap-3 px-4 py-3';
   return (
-    <ul className="divide-y divide-suelo-200 overflow-hidden rounded-xl border border-suelo-200 bg-superficie lg:grid lg:grid-cols-2 lg:gap-px lg:divide-y-0 lg:bg-suelo-200 2xl:grid-cols-4 [&>li]:bg-superficie" data-testid="carga-por-grupo">
+    <ul className="divide-y divide-suelo-200 overflow-hidden rounded-xl border border-suelo-200 bg-superficie" data-testid="carga-por-grupo">
       {grupos.map((g) => (
         <li key={g.grupo}>
-          <Link to={aPotreros({ grupo: g.grupo })} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-campo-50">
+          <Link to={aPotreros({ grupo: g.grupo })} className={`${fila} hover:bg-campo-50`}>
             <span className="min-w-0">
-              <span className="block font-semibold">{NOMBRE_GRUPO[g.grupo]}</span>
+              <span className="flex items-center gap-2 font-semibold">
+                <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${COLOR_GRUPO[g.grupo]}`} aria-hidden="true" />
+                {NOMBRE_GRUPO[g.grupo]}
+              </span>
               <span className="block text-sm text-suelo-600">
-                {g.potreros} {g.potreros === 1 ? 'potrero' : 'potreros'} · {formatNumero(g.hectareas)} ha
-                {g.valorUsd > 0 && (
-                  <>
-                    {' · '}
-                    <span className="whitespace-nowrap">
-                      <Plata>USD {formatUsdCorto(g.valorUsd)}</Plata>
-                    </span>
-                  </>
-                )}
+                {conTotal ? textoPotreros(g.total, g.conGanado) : `${g.potreros} ${g.potreros === 1 ? 'potrero' : 'potreros'}`} · {formatNumero(conTotal ? g.hectareasTotales : g.hectareas)} ha
+                <ConPlata>
+                  {g.valorUsd > 0 && <span className="whitespace-nowrap"> · USD {formatUsdCorto(g.valorUsd)}</span>}
+                </ConPlata>
               </span>
             </span>
             <span className="shrink-0 text-right">
-              <span className="block text-lg font-bold tabular-nums">{formatNumero(g.cabezas)}</span>
-              <span className="block text-sm text-suelo-600">{g.cabHa == null ? 'sin ha' : `${formatNumero(g.cabHa, 2)} cab/ha`}</span>
+              <span className="block text-lg font-bold tabular-nums">{g.cabezas ? formatNumero(g.cabezas) : '—'}</span>
+              <span className="block text-sm text-suelo-600">{!g.cabezas ? 'sin ganado' : g.cabHa == null ? 'sin ha' : `${formatNumero(g.cabHa, 2)} cab/ha`}</span>
             </span>
           </Link>
         </li>
       ))}
+      {manga > 0 && (
+        <li className={fila}>
+          <span className="flex items-center gap-2 font-semibold">
+            <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${COLOR_GRUPO.MANGA}`} aria-hidden="true" />
+            Manga
+            <span className="text-sm font-normal text-suelo-600">(no es un potrero)</span>
+          </span>
+          <span className="text-lg font-bold tabular-nums">{formatNumero(manga)}</span>
+        </li>
+      )}
+      {lugares && (
+        <li className={`${fila} border-t-2 border-suelo-300 bg-suelo-50`} data-testid="carga-total">
+          <span className="min-w-0">
+            <span className="block font-bold">Total</span>
+            <span className="block text-sm text-suelo-600">
+              {textoPotreros(lugares.potreros, lugares.conGanado)} · {formatNumero(lugares.hectareas)} ha
+              {lugares.aConfirmar > 0 && ` (${lugares.aConfirmar} sin ha confirmadas)`}
+            </span>
+          </span>
+          {total != null && <span className="shrink-0 text-lg font-bold tabular-nums">{formatNumero(total)}</span>}
+        </li>
+      )}
     </ul>
   );
 }
 
-export const AYUDA_CARGA = 'Cabezas por hectárea de cada grupo. Se calcula solo con los potreros que tienen hectáreas confirmadas.';
+// "7 potreros · 5 con ganado"
+export const textoPotreros = (total, conGanado) =>
+  `${formatNumero(total)} ${total === 1 ? 'potrero' : 'potreros'}${conGanado != null ? ` · ${formatNumero(conGanado)} con ganado` : ''}`;
+
+export const AYUDA_CARGA = 'Cabezas por hectárea de cada grupo. Se calcula solo con los potreros que tienen hectáreas confirmadas (con área utilizable, sobre esa área). Tocá un grupo para ver sus potreros.';

@@ -112,7 +112,10 @@ describe('valor del ganado', () => {
     const texto = () => contenedor.textContent;
     expect(texto()).not.toMatch(/93\.500/);
     expect(texto()).not.toMatch(/60 mil/);
-    expect(contenedor.querySelectorAll('[data-plata="oculta"]').length).toBeGreaterThanOrEqual(3);
+    // Una sola marca (05/12): la del valor del ganado; la tabla esconde la
+    // columna Valor y la carga por grupo no pone puntitos en cada renglón.
+    expect(contenedor.querySelectorAll('[data-plata="oculta"]').length).toBe(1);
+    expect([...contenedor.querySelectorAll('thead th')].map((th) => th.textContent)).not.toContain('Valor USD');
     // Las cabezas se ven igual.
     expect(texto()).toContain('230');
 

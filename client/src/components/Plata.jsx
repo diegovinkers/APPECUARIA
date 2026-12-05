@@ -44,3 +44,25 @@ export function BotonOjo({ className = '' }) {
     </button>
   );
 }
+
+// Una sola marca por bloque (05/12, pedido para el dueño): dentro de un bloque
+// con varios valores, cada uno va en <ConPlata> (tapado, no se muestra nada) y
+// el título del bloque lleva <MarcaPlata> (los puntitos una vez y el ojo).
+export function ConPlata({ children }) {
+  const { visible } = usePlata();
+  return visible ? <>{children}</> : null;
+}
+
+export function MarcaPlata({ className = '' }) {
+  const { visible } = usePlata();
+  return (
+    <span className={`inline-flex items-center gap-1 ${className}`} data-testid="marca-plata">
+      {!visible && (
+        <span className="text-xs tracking-widest text-suelo-400" aria-label="valores ocultos" data-plata="oculta">
+          {TAPADO}
+        </span>
+      )}
+      <BotonOjo className="!h-7 !w-7" />
+    </span>
+  );
+}

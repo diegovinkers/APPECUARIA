@@ -32,6 +32,8 @@ import {
   getMangas,
   getResumen,
   getResumenTodas,
+  getEvolucion,
+  getEvolucionTodas,
   getDestinosEntreCampos,
   getFeedlot,
   getFeedlots,
@@ -228,6 +230,8 @@ router.get('/campos/:campoId/resumen', ver, alcance('campo', 'campoId'), getResu
 // Todas sus estancias juntas (cada uno, las que tiene). Con ?grupo=feedlots,
 // todos sus feedlots (no se mezclan con las estancias).
 router.get('/resumen', ver, getResumenTodas);
+router.get('/campos/:campoId/evolucion', ver, alcance('campo', 'campoId'), getEvolucion);
+router.get('/evolucion', ver, getEvolucionTodas);
 router.get('/campos/:campoId/manga', ver, alcance('campo', 'campoId'), getManga);
 router.get('/manga', ver, getMangas);
 router.get('/potreros', ver, listPotrerosTodas);

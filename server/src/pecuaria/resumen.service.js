@@ -54,7 +54,7 @@ export async function resumenTodas(filtroCampos, grupo = 'estancias', { raza = n
     orderBy: [{ orden: 'asc' }, { sigla: 'asc' }],
   });
   const { porCampo, ...r } = await resumen({ campoId: { in: campos.map((c) => c.id) }, activo: true }, raza);
-  const estancias = campos.map((c) => ({ ...c, ...(porCampo.get(c.id) ?? { potreros: 0, cabezas: 0, hectareas: 0, valorUsd: 0, valorCompleto: true }) }));
+  const estancias = campos.map((c) => ({ ...c, ...(porCampo.get(c.id) ?? { potreros: 0, conGanado: 0, cabezas: 0, hectareas: 0, valorUsd: 0, valorCompleto: true }) }));
   return { campo: null, estancias, ...r };
 }
 
@@ -86,7 +86,10 @@ async function resumen(where, raza = null) {
   const lineasPorCategoria = new Map();
   const totales = vacio();
   const porCampo = new Map();
-  const grupos = Object.fromEntries(GRUPOS.map((g) => [g, { potreros: 0, hectareas: 0, todas: [], conHa: [] }]));
+  const grupos = Object.fromEntries(GRUPOS.map((g) => [g, { potreros: 0, hectareas: 0, todas: [], conHa: [], total: 0, conGanado: 0, hectareasTotales: 0 }]));
+  // Los potreros de la estancia (sin la Manga), con ganado o no (05/12, para
+  // el dueño): así los totales de "Carga por grupo" cierran con los de arriba.
+  const lugares = { potreros: 0, conGanado: 0, hectareas: 0, aConfirmar: 0 };
   let fecha = null;
   // Cada línea con su raza y su valor, de todas las razas (para `razas`).
   const deTodasLasRazas = [];
@@ -105,6 +108,13 @@ async function resumen(where, raza = null) {
       pesoPromedioKg: l.pesoPromedioKg == null ? null : Number(l.pesoPromedioKg),
     }));
     if (version && (!fecha || version.fecha > fecha)) fecha = version.fecha;
+    if (!manga) {
+      lugares.potreros++;
+      lugares.hectareas += ha ?? 0;
+      if (p.hectareasAConfirmar) lugares.aConfirmar++;
+      grupos[grupo].total++;
+      grupos[grupo].hectareasTotales += ha ?? 0;
+    }
     for (const l of todas) {
       const v = calcularPotrero({ hectareas: null, hectareasAConfirmar: true, lineas: [l] }, kg);
       deTodasLasRazas.push({ raza: l.raza, cabezas: l.cabezas, valorUsd: v.valorUsd, valorCompleto: v.valorCompleto });
@@ -112,10 +122,16 @@ async function resumen(where, raza = null) {
     // Con una raza elegida, solo cuentan sus líneas, y un potrero sin
     // animales de esa raza no cuenta (ni sus hectáreas para la carga).
     const lineas = raza ? todas.filter((l) => coincideRaza(l.raza, raza)) : todas;
-    if (raza && !lineas.some((l) => l.cabezas > 0)) continue;
+    const conGanado = lineas.some((l) => l.cabezas > 0);
+    if (raza && !conGanado) continue;
+    if (conGanado && !manga) {
+      lugares.conGanado++;
+      grupos[grupo].conGanado++;
+    }
 
-    const c = porCampo.get(p.campoId) ?? { potreros: 0, cabezas: 0, hectareas: 0, valorUsd: 0, valorCompleto: true };
+    const c = porCampo.get(p.campoId) ?? { potreros: 0, conGanado: 0, cabezas: 0, hectareas: 0, valorUsd: 0, valorCompleto: true };
     if (!manga) c.potreros++;
+    if (!manga && conGanado) c.conGanado++;
     c.cabezas += lineas.reduce((n, l) => n + l.cabezas, 0);
     c.hectareas = r2(c.hectareas + (ha ?? 0));
     const valor = calcularPotrero({ hectareas: null, hectareasAConfirmar: true, lineas }, kg);
@@ -145,9 +161,12 @@ async function resumen(where, raza = null) {
   }
 
   // El valor del ganado: la suma de todos los potreros.
-  const todo = calcularPotrero({ hectareas: null, hectareasAConfirmar: true, lineas: GRUPOS.flatMap((g) => grupos[g].todas) }, kg);
+  const todasLasLineas = GRUPOS.flatMap((g) => grupos[g].todas);
+  const todo = calcularPotrero({ hectareas: null, hectareasAConfirmar: true, lineas: todasLasLineas }, kg);
   return {
     porCampo,
+    lugares: { ...lugares, hectareas: r2(lugares.hectareas) },
+    indicadores: indicadores(todasLasLineas, grupos, kg),
     tipo: 'ESTANCIA',
     columnas: COLUMNAS_ESTANCIA,
     raza,
@@ -159,7 +178,7 @@ async function resumen(where, raza = null) {
       .sort((a, b) => a.orden - b.orden || a.categoria.localeCompare(b.categoria))
       .map(({ orden, ...fila }) => {
         const v = calcularPotrero({ hectareas: null, hectareasAConfirmar: true, lineas: lineasPorCategoria.get(fila.categoriaId) }, kg);
-        return { ...fila, valorUsd: v.valorUsd, valorCompleto: v.valorCompleto };
+        return { ...fila, valorUsd: v.valorUsd, valorCompleto: v.valorCompleto, kilos: v.kilos, kilosCompletos: v.kilosCompletos, kilosEstimados: v.kilosEstimados };
       }),
     totales,
     // La carga (por hectárea) se calcula solo con los potreros que tienen
@@ -170,6 +189,12 @@ async function resumen(where, raza = null) {
       const carga = calcularPotrero({ hectareas: g.hectareas, hectareasAConfirmar: false, lineas: g.conHa }, kg);
       return {
         grupo,
+        // Todos los potreros del grupo (con ganado o no) y sus hectáreas, para
+        // que la lista cierre con el total; `potreros` y `hectareas` siguen
+        // siendo la base del cab/ha, como antes.
+        total: g.total,
+        conGanado: g.conGanado,
+        hectareasTotales: r2(g.hectareasTotales),
         potreros: g.potreros,
         hectareas: r2(g.hectareas),
         cabezas: todo.cabezas,
@@ -183,5 +208,40 @@ async function resumen(where, raza = null) {
         ugHa: carga.ugHa,
       };
     }),
+  };
+}
+
+// Los números de la planilla de cargas (05/12, Resumen del dueño): peso
+// promedio, kilos, kg PV/ha y UG/ha, y de dónde sale el peso de cada cabeza
+// (el del lote, el de su categoría o ninguno). No cambia ninguna cuenta: usa
+// calcularPotrero, igual que la carga por grupo (por hectárea, solo con los
+// potreros con hectáreas conocidas, sin la Manga).
+function indicadores(lineas, grupos, kg) {
+  let pesoLote = 0;
+  let pesoCategoria = 0;
+  let sinPeso = 0;
+  for (const l of lineas) {
+    if (!l.cabezas) continue;
+    if (l.pesoPromedioKg) pesoLote += l.cabezas;
+    else if (kg.categorias?.get(l.categoriaId)?.pesoPromedioKg) pesoCategoria += l.cabezas;
+    else sinPeso += l.cabezas;
+  }
+  const todo = calcularPotrero({ hectareas: null, hectareasAConfirmar: true, lineas }, kg);
+  const conCarga = GRUPOS.filter((g) => g !== 'MANGA');
+  const hectareas = conCarga.reduce((s, g) => s + grupos[g].hectareas, 0);
+  const carga = calcularPotrero({ hectareas, hectareasAConfirmar: false, lineas: conCarga.flatMap((g) => grupos[g].conHa) }, kg);
+  const conPeso = pesoLote + pesoCategoria;
+  return {
+    cabezas: todo.cabezas,
+    kilos: todo.kilos,
+    pesoPromedio: conPeso ? Math.round((todo.kilos / conPeso) * 10) / 10 : null,
+    cabezasPesoLote: pesoLote,
+    cabezasPesoCategoria: pesoCategoria,
+    cabezasSinPeso: sinPeso,
+    hectareasCarga: r2(hectareas),
+    cabHa: carga.cabHa,
+    kgPvHa: conPeso ? carga.kgPvHa : null,
+    ugHa: conPeso ? carga.ugHa : null,
+    kgPorUg: kg.kgPorUg,
   };
 }

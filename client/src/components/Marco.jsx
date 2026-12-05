@@ -126,7 +126,7 @@ export function SelectorTema() {
 // entera de lo que se está viendo, Todos / General / Raza, con su color (verde
 // = Todos, ocre = General, azul = Raza; index.css). Tocarlo abre la lista. El
 // mismo color va en la tarjeta del Resumen, los avisos y las etiquetas.
-export function BotonRaza({ className = '' }) {
+export function BotonRaza({ compu = false, className = '' }) {
   const { raza, setRaza, razas } = useRaza();
   const [abierto, setAbierto] = useState(false);
   const caja = useRef(null);
@@ -148,7 +148,7 @@ export function BotonRaza({ className = '' }) {
   }, [abierto]);
 
   return (
-    <div ref={caja} className={`relative shrink-0 ${className}`} data-testid="boton-raza">
+    <div ref={caja} className={`relative shrink-0 ${className}`} data-testid={compu ? 'boton-raza-compu' : 'boton-raza'}>
       <button
         type="button"
         onClick={() => setAbierto((a) => !a)}
@@ -524,7 +524,7 @@ function MarcoInterno() {
         </Link>
         <SelectorEstancia />
         {/* En la compu, el filtro de raza va al lado de las estancias, con la palabra. */}
-        {conPecuaria && <BotonRaza className="hidden lg:block" />}
+        {conPecuaria && <BotonRaza compu className="hidden lg:block" />}
         <nav aria-label="Principal" className="ml-3 hidden items-center gap-1 lg:flex">
           {menu.principal.map((item) => (
             <NavLink key={item.clave} to={item.ruta} className={linkArriba}>

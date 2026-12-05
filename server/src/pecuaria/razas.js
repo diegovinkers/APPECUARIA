@@ -1,33 +1,92 @@
 // La raza de cada categoría (04/12/2026): aparte del nombre, para ver el
-// ganado Wagyu y el General por separado (pedido del jefe). Por ahora solo
-// Wagyu se separa; todo lo demás es General. Si mañana suman otra raza, va un
-// valor nuevo en el enum Raza (schema.prisma) y acá; cuando haya razas que no
-// salgan de la categoría, la raza pasa al lote.
+// ganado Wagyu y el General por separado (pedido del jefe). GENERAL es la
+// general; todas las demás son "de raza". Desde el 05/12 las razas salen de
+// los datos (tabla raza, Configuración → Razas): sumar una no pide código.
+// Cuando haya razas que no salgan de la categoría, la raza pasa al lote.
 import { prisma } from '../db.js';
-import { HttpError } from '../errors.js';
+import { HttpError, badRequest } from '../errors.js';
 import { normalizarTexto } from './normalizar.js';
 import { calcularPotrero } from './calculos.js';
 
-export const RAZAS = [
-  { clave: 'GENERAL', nombre: 'General' },
-  { clave: 'WAGYU', nombre: 'Wagyu' },
-];
-export const CLAVES_RAZA = RAZAS.map((r) => r.clave);
 export const GENERAL = 'GENERAL';
 // El filtro "Raza" cuando hay más de una raza que no es General (05/12): todo
 // lo que no es General. Con una sola raza, el filtro manda su clave (WAGYU).
 export const FILTRO_RAZA = 'RAZA';
-export const FILTROS_RAZA = [...CLAVES_RAZA, FILTRO_RAZA];
+// Forma de una clave (GENERAL, WAGYU, ANGUS_NEGRO): lo que aceptan los esquemas;
+// si existe lo controla exigirRaza / exigirFiltroRaza contra la tabla.
+export const FORMA_CLAVE = /^[A-Z][A-Z0-9_]{1,29}$/;
 // ¿Una raza entra en el filtro? Sin filtro, todas.
 export const coincideRaza = (raza, filtro) => !filtro || (filtro === FILTRO_RAZA ? (raza ?? GENERAL) !== GENERAL : (raza ?? GENERAL) === filtro);
 // El filtro para una consulta de categorías (where: { raza: ... }).
 export const whereRaza = (filtro) => (filtro === FILTRO_RAZA ? { not: GENERAL } : filtro);
-export const nombreRaza = (clave) => RAZAS.find((r) => r.clave === clave)?.nombre ?? clave;
+
+// Los nombres que ya se leyeron (para los mensajes, que no esperan a la base).
+const nombres = new Map([
+  [GENERAL, 'General'],
+  ['WAGYU', 'Wagyu'],
+]);
+const capital = (t) => (t ? t.charAt(0) + t.slice(1).toLowerCase().replace(/_/g, ' ') : t);
+export const nombreRaza = (clave) => nombres.get(clave) ?? capital(clave);
+
+// Todas las razas, General primero: [{ clave, nombre, orden }].
+export async function listarRazas(db = prisma) {
+  const filas = await db.raza.findMany({ orderBy: [{ orden: 'asc' }, { nombre: 'asc' }], select: { clave: true, nombre: true, orden: true } });
+  for (const r of filas) nombres.set(r.clave, r.nombre);
+  return filas.sort((a, b) => (b.clave === GENERAL) - (a.clave === GENERAL));
+}
+
+// La clave de una raza nueva, por su nombre: "Angus negro" → ANGUS_NEGRO.
+export const claveDeNombre = (nombre) =>
+  normalizarTexto(nombre)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 30);
+
+// Agregar una raza (Configuración → Razas). No se repite el nombre ni la clave.
+export async function crearRaza({ nombre }, db = prisma) {
+  const limpio = String(nombre ?? '').trim().replace(/\s+/g, ' ');
+  const clave = claveDeNombre(limpio);
+  if (!limpio || !FORMA_CLAVE.test(clave)) throw badRequest('El nombre de la raza tiene que empezar con una letra');
+  const todas = await listarRazas(db);
+  if (todas.some((r) => r.clave === clave || normalizarTexto(r.nombre) === normalizarTexto(limpio))) throw badRequest(`Ya existe la raza ${limpio}`);
+  const orden = Math.max(0, ...todas.map((r) => r.orden)) + 10;
+  const raza = await db.raza.create({ data: { clave, nombre: limpio, orden }, select: { clave: true, nombre: true, orden: true } });
+  nombres.set(raza.clave, raza.nombre);
+  return raza;
+}
+
+// Una raza que existe (al crear o editar una categoría); si no, 400.
+export async function exigirRaza(clave, db = prisma) {
+  if (clave === undefined || clave === null) return;
+  if (!(await db.raza.findUnique({ where: { clave }, select: { clave: true } }))) throw badRequest('Esa raza no existe');
+}
+
+// El filtro ?raza= (o el de un evento): RAZA o una raza que existe; si no, 400.
+export async function exigirFiltroRaza(filtro, db = prisma) {
+  if (!filtro || filtro === FILTRO_RAZA) return;
+  await exigirRaza(filtro, db);
+}
+
+// Las razas de base (las mismas que inserta la migración razas_tabla): por si
+// una base quedó sin ellas (los tests vacían todas las tablas).
+export async function asegurarRazas(db = prisma) {
+  await db.raza.createMany({
+    data: [
+      { clave: GENERAL, nombre: 'General', orden: 0 },
+      { clave: 'WAGYU', nombre: 'Wagyu', orden: 10 },
+    ],
+    skipDuplicates: true,
+  });
+}
 
 // La de una categoría nueva, por su nombre: "Vacas de cría Wagyu" → WAGYU.
-// La migración raza_de_categoria aplica la misma regla en SQL.
-export function razaPorNombre(nombre) {
-  return /\bwagyu\b/.test(normalizarTexto(nombre)) ? 'WAGYU' : 'GENERAL';
+// Busca el nombre de cada raza (que no sea General) como palabra del nombre.
+export async function razaPorNombre(nombre, db = prisma) {
+  const texto = ` ${normalizarTexto(nombre).replace(/[^a-z0-9]+/g, ' ')} `;
+  const razas = await listarRazas(db);
+  const suya = razas.find((r) => r.clave !== GENERAL && texto.includes(` ${normalizarTexto(r.nombre).replace(/[^a-z0-9]+/g, ' ').trim()} `));
+  return suya?.clave ?? GENERAL;
 }
 
 // categoriaId → raza, de todas las categorías.
@@ -45,8 +104,9 @@ export async function categoriasDeRaza(raza, db = prisma) {
 // Las cabezas y el valor de cada raza (siempre todas, en el orden de RAZAS),
 // para la tarjeta "Wagyu | General" del Resumen.
 //   items: [{ raza, cabezas, valorUsd, valorCompleto }] (uno por línea o fila)
-export function porRaza(items) {
-  return RAZAS.map(({ clave, nombre }) => {
+//   razas: la lista de listarRazas().
+export function porRaza(items, razas) {
+  return razas.map(({ clave, nombre }) => {
     const suyos = items.filter((i) => i.raza === clave);
     return {
       raza: clave,
@@ -102,7 +162,7 @@ export async function controlarRazas(db, { potreroId, lineas, anteriorId = null 
     const entra = mezcla.razas.find((r) => r !== habia[0]);
     throw new HttpError(400, `En ${nombre} hay ${nombreRaza(habia[0])}: no se pueden juntar con ${nombreRaza(entra)}`, 'RAZAS_JUNTAS');
   }
-  throw new HttpError(400, `Wagyu y General no pueden estar juntos en ${nombre}`, 'RAZAS_JUNTAS');
+  throw new HttpError(400, `Razas distintas no pueden estar juntas en ${nombre}`, 'RAZAS_JUNTAS');
 }
 
 // Un animal no cambia de raza: un Wagyu no pasa a una categoría General (ni al

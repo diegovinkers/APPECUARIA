@@ -170,3 +170,6 @@ export const completarPartida = (loteId, partidaId, datos) => api.patch(`/pecuar
 export const anotarAparte = (loteId, datos) => api.post(`/pecuaria/lotes/${loteId}/apartes`, datos);
 export const anularAparte = (id) => api.post(`/pecuaria/apartes/${id}/anular`);
 export const getOpcionesCategoria = () => api.get('/pecuaria/categorias/opciones');
+// Las razas (05/12): salen de los datos; se agregan en Configuración.
+export const getRazas = () => api.get('/pecuaria/razas');
+export const crearRaza = (nombre) => api.post('/pecuaria/razas', { nombre });

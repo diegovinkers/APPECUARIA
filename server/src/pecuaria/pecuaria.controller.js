@@ -25,7 +25,7 @@ import { hoyISO } from './importaciones.service.js';
 import { completarPartida } from './partidas.completar.js';
 import { OPCIONES_GRUPO } from './mezcla.js';
 import { LINEAS_DICOSE } from './dicose.js';
-import { RAZAS } from './razas.js';
+import { crearRaza, exigirFiltroRaza, listarRazas } from './razas.js';
 import { anotarAparte, anularAparte } from './apartes.js';
 
 // Las claves que vinieron en el body: son las que se comparan para auditar.
@@ -103,9 +103,10 @@ function grupoDe(req) {
 }
 
 // ?raza= del Resumen (04/12): WAGYU, GENERAL o null (todas).
-function razaDe(req) {
+async function razaDe(req) {
   const r = razaSchema.safeParse(req.query);
   if (!r.success) throw badRequest(r.error.issues[0].message);
+  await exigirFiltroRaza(r.data.raza);
   return r.data.raza;
 }
 
@@ -309,7 +310,7 @@ export async function putUso(req, res) {
 // Todas las estancias que el usuario puede ver, sumadas.
 export async function getResumenTodas(req, res) {
   const grupo = grupoDe(req);
-  res.json(await resumenTodas(filtroGrupo(req.user, grupo), grupo, { raza: razaDe(req) }));
+  res.json(await resumenTodas(filtroGrupo(req.user, grupo), grupo, { raza: await razaDe(req) }));
 }
 
 // --- Operaciones (diseño 2026-11-30-operaciones §6.10) ---
@@ -331,6 +332,7 @@ export async function postSalidaRapida(req, res) {
 export async function getOperaciones(req, res) {
   const filtros = filtrosOperacionesSchema.safeParse(req.query);
   if (!filtros.success) throw badRequest(filtros.error.issues[0].message);
+  await exigirFiltroRaza(filtros.data.raza);
   res.json(await operaciones.listarOperaciones(filtroDelGrupo(req), filtros.data));
 }
 
@@ -366,16 +368,16 @@ export async function getMangas(req, res) {
 // --- Feedlot: el análisis por corral ---
 
 export async function getFeedlot(req, res) {
-  res.json(await feedlot.feedlotCampo(req.params.campoId, { raza: razaDe(req) }));
+  res.json(await feedlot.feedlotCampo(req.params.campoId, { raza: await razaDe(req) }));
 }
 
 // Todos los feedlots del usuario.
 export async function getFeedlots(req, res) {
-  res.json(await feedlot.feedlotsTodos(filtroGrupo(req.user, 'feedlots'), { raza: razaDe(req) }));
+  res.json(await feedlot.feedlotsTodos(filtroGrupo(req.user, 'feedlots'), { raza: await razaDe(req) }));
 }
 
 export async function getResumen(req, res) {
-  res.json(await resumenCampo(req.params.campoId, { raza: razaDe(req) }));
+  res.json(await resumenCampo(req.params.campoId, { raza: await razaDe(req) }));
 }
 
 // --- Lotes y movimientos ---
@@ -401,13 +403,25 @@ export async function postAnularAparte(req, res) {
   res.json({ ok: true });
 }
 
+// Las razas (05/12, de la tabla raza): General primero.
+export async function getRazas(req, res) {
+  res.json(await listarRazas());
+}
+
+export async function postRaza(req, res) {
+  const raza = await crearRaza(req.body);
+  await registrar(req, { accion: ACCION.RAZA_CREADA, entidad: 'raza', entidadId: raza.clave, detalle: { clave: raza.clave, nombre: raza.nombre } });
+  res.status(201).json(raza);
+}
+
 // Para los selectores de Configuración → Categorías (fase 2).
-export function getOpcionesCategoria(req, res) {
+export async function getOpcionesCategoria(req, res) {
+  const razas = await listarRazas();
   res.json({
     grupos: OPCIONES_GRUPO.map(([clave, nombre]) => ({ clave, nombre })),
     lineasDicose: LINEAS_DICOSE.map(([clave, nombre]) => ({ clave, nombre })),
-    // La lista de razas (04/12): General y Wagyu.
-    razas: RAZAS,
+    // La lista de razas (04/12; de la tabla desde el 05/12).
+    razas,
   });
 }
 
@@ -480,6 +494,7 @@ export async function postRevertirEvento(req, res) {
 export async function getMovimientos(req, res) {
   const filtros = filtrosMovimientosSchema.safeParse(req.query);
   if (!filtros.success) throw badRequest(filtros.error.issues[0].message);
+  await exigirFiltroRaza(filtros.data.raza);
   res.json(await movimientos.listar(req.params.campoId, filtros.data));
 }
 
@@ -487,6 +502,7 @@ export async function getMovimientos(req, res) {
 export async function getMovimientosTodas(req, res) {
   const filtros = filtrosMovimientosSchema.safeParse(req.query);
   if (!filtros.success) throw badRequest(filtros.error.issues[0].message);
+  await exigirFiltroRaza(filtros.data.raza);
   res.json(await movimientos.listarTodas(filtroDelGrupo(req), filtros.data));
 }
 
@@ -583,21 +599,22 @@ export async function postAnularGrupoEventos(req, res) {
 
 // --- Procesos (diseño docs/superpowers/specs/2026-11-20-procesos-design.md) ---
 
-const filtrosProcesos = (req) => {
+const filtrosProcesos = async (req) => {
   const filtros = filtrosProcesosSchema.safeParse(req.query);
   if (!filtros.success) throw badRequest(filtros.error.issues[0].message);
+  await exigirFiltroRaza(filtros.data.raza);
   return filtros.data;
 };
 
 // Los de todas las estancias del usuario (o del grupo de arriba).
 export async function getProcesosTodas(req, res) {
-  res.json(await procesos.listar(filtroDelGrupo(req), filtrosProcesos(req)));
+  res.json(await procesos.listar(filtroDelGrupo(req), await filtrosProcesos(req)));
 }
 
 export async function getProcesos(req, res) {
   const campoId = parseId(req.params.campoId);
   if (!campoId) throw notFound('Campo no encontrado');
-  res.json(await procesos.listar({ id: campoId }, filtrosProcesos(req)));
+  res.json(await procesos.listar({ id: campoId }, await filtrosProcesos(req)));
 }
 
 export async function getProceso(req, res) {

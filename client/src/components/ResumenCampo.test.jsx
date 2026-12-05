@@ -186,6 +186,15 @@ describe('General | Raza (04/12)', () => {
     expect(elegidas).toEqual(['WAGYU']);
   });
 
+  it('los colores del filtro de arriba (05/12): General ocre, Raza azul; la elegida, pintada', () => {
+    montar({ raza: 'WAGYU' });
+    const [general, raza] = botones();
+    expect([general.dataset.tono, raza.dataset.tono]).toEqual(['general', 'raza']);
+    expect(raza.className).toContain('bg-raza');
+    expect(general.className).not.toContain('bg-general');
+    expect(general.querySelector('span').className).toContain('bg-general');
+  });
+
   it('con una elegida: marcada, la otra apagada; tocarla de nuevo vuelve a todo', () => {
     const elegidas = montar({ raza: 'WAGYU' });
     const [general, raza] = botones();
@@ -207,7 +216,7 @@ describe('General | Raza (04/12)', () => {
   it('el cartel "Solo Raza · Ver todo"', () => {
     let vuelta = 0;
     act(() => root.render(<SoloRaza raza="WAGYU" onVerTodo={() => vuelta++} />));
-    expect(contenedor.textContent).toBe('Solo RazaVer todo');
+    expect(contenedor.textContent).toBe('Solo RazaVer todos');
     act(() => contenedor.querySelector('button').click());
     expect(vuelta).toBe(1);
     act(() => root.render(<SoloRaza raza={null} onVerTodo={() => {}} />));

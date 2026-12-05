@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { VALORES_ALTURA } from './pasto.js';
 import { MM_MAXIMO } from './lluvia.js';
 import { CLAVES_DICOSE } from './dicose.js';
-import { CLAVES_RAZA, FILTROS_RAZA } from './razas.js';
+import { FORMA_CLAVE } from './razas.js';
 
 // Texto opcional: "", "   ", null o ausente se guardan como null.
 const textoOpcional = (max, mensaje) =>
@@ -114,7 +114,12 @@ const precioPor = z.enum(['KG', 'CABEZA'], { error: 'El precio es por KG o por C
 const grupoManejo = z.enum(['VIENTRES', 'ENGORDE_HEMBRAS', 'RECRIA', 'DESTETADOS', 'ENGORDE_MACHOS', 'TOROS'], { error: 'Ese grupo de manejo no existe' }).nullable();
 const lineaDicose = z.enum(CLAVES_DICOSE, { error: 'Esa línea de DICOSE no existe' }).nullable();
 // La raza (04/12): nunca vacía.
-const raza = z.enum(CLAVES_RAZA, { error: 'Esa raza no existe' });
+const raza = z.string({ error: 'Esa raza no existe' }).regex(FORMA_CLAVE, 'Esa raza no existe');
+
+// Una raza nueva (05/12): solo el nombre; la clave sale de él.
+export const crearRazaSchema = z.object({
+  nombre: nombre(60, 'de la raza'),
+});
 
 export const crearCategoriaSchema = z.object({
   nombre: nombre(60, 'de la categoría'),
@@ -627,7 +632,7 @@ export const eventoSchema = z.object({
   // El filtro de raza de la app (04/12): en la estancia, una categoría o
   // potreros enteros, solo los lotes de esa raza (lo que no se ve no se toca).
   // RAZA: todo lo que no es General.
-  raza: z.enum(FILTROS_RAZA, { error: 'Esa raza no existe' }).optional(),
+  raza: raza.optional(),
   // Lo común a toda la carga (el producto de la vacuna, la ración).
   datos: z.looseObject({}, { error: 'Los datos tienen que ser un objeto' }).optional(),
   // Lo de cada lote: { loteId, cabezas?, pesoPromedioKg?, pesadas?, contadas?, motivo?, prenadas?, vacias? }.
@@ -657,7 +662,7 @@ const fechaEnUrl = z
 
 // ?raza= (04/12): WAGYU o GENERAL; vacío o sin él, todas.
 const razaEnUrl = z
-  .preprocess((v) => (v === '' ? undefined : v), z.enum(FILTROS_RAZA, { error: 'Esa raza no existe' }).optional())
+  .preprocess((v) => (v === '' ? undefined : v), raza.optional())
   .transform((v) => v ?? null);
 export const razaSchema = z.object({ raza: razaEnUrl });
 

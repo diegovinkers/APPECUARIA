@@ -13,7 +13,7 @@ import { parametrosCarga } from './stock.service.js';
 import { fechaISO } from './importaciones.service.js';
 import { resumenFeedlotCampo, resumenFeedlots } from './feedlot.service.js';
 import { esManga } from './manga.js';
-import { coincideRaza, porRaza } from './razas.js';
+import { coincideRaza, listarRazas, porRaza } from './razas.js';
 
 // MANGA: el área común de la estancia (diseño 2026-11-30-operaciones §5.1).
 // Suma al Total y al valor; no a la carga por hectárea ni a los potreros.
@@ -151,7 +151,7 @@ async function resumen(where, raza = null) {
     tipo: 'ESTANCIA',
     columnas: COLUMNAS_ESTANCIA,
     raza,
-    razas: porRaza(deTodasLasRazas),
+    razas: porRaza(deTodasLasRazas, await listarRazas()),
     fecha: fechaISO(fecha),
     valor: { usd: todo.valorUsd, completo: todo.valorCompleto },
     kgPorUg: kg.kgPorUg,

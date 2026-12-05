@@ -16,6 +16,8 @@ import {
   postAparte,
   postAnularAparte,
   getOpcionesCategoria,
+  getRazas,
+  postRaza,
   getMovimientos,
   getMovimientosTodas,
   getParametros,
@@ -95,6 +97,7 @@ import {
   confirmarImportacionSchema,
   crearCampoSchema,
   crearCategoriaSchema,
+  crearRazaSchema,
   crearCausaSchema,
   crearPotreroSchema,
   crearTipoSchema,
@@ -197,6 +200,10 @@ router.get('/categorias', ver, categoriasController.list);
 router.get('/categorias/opciones', ver, getOpcionesCategoria);
 router.post('/categorias', configurar, validateBody(crearCategoriaSchema), categoriasController.create);
 router.patch('/categorias/:id', configurar, validateBody(editarCategoriaSchema), categoriasController.update);
+
+// Las razas (05/12): salen de los datos; se agregan en Configuración.
+router.get('/razas', ver, getRazas);
+router.post('/razas', configurar, validateBody(crearRazaSchema), postRaza);
 
 // Catálogo del "libro del rodeo".
 router.get('/tipos-movimiento', ver, tiposMovimientoController.list);

@@ -26,7 +26,7 @@
 // revertir un movimiento): se anulan juntos los del mismo potrero de esa
 // carga y otra versión deja el stock como estaba.
 import { nombreEtapa } from './historial.js';
-import { coincideRaza } from './razas.js';
+import { coincideRaza, exigirFiltroRaza } from './razas.js';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../db.js';
 import { badRequest, conflict, notFound, parseId } from '../errors.js';
@@ -131,6 +131,7 @@ async function resolverLotes(db, tipo, body) {
   }
 
   // El sexo y la raza de cada categoría.
+  await exigirFiltroRaza(body.raza, db);
   const cats = await db.categoria.findMany({ where: { id: { in: [...new Set(candidatos.map((c) => c.linea.categoriaId))] } }, select: { id: true, sexo: true, raza: true } });
   const sexos = new Map(cats.map((c) => [c.id, c.sexo]));
   const razas = new Map(cats.map((c) => [c.id, c.raza]));

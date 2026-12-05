@@ -1283,7 +1283,7 @@ async function categoriaSinSexo(tx, nombre = CATEGORIA_SIN_SEXO, despuesDe = 'Te
   const vecina = await tx.categoria.findFirst({ where: { nombre: despuesDe }, select: { orden: true } });
   const ultima = await tx.categoria.aggregate({ _max: { orden: true } });
   return tx.categoria.create({
-    data: { nombre, sexo: null, grupoManejo: grupoDeManejo(nombre), lineaDicose: lineaDicosePorNombre(nombre), raza: razaPorNombre(nombre), orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 },
+    data: { nombre, sexo: null, grupoManejo: grupoDeManejo(nombre), lineaDicose: lineaDicosePorNombre(nombre), raza: await razaPorNombre(nombre, tx), orden: vecina ? vecina.orden + 1 : (ultima._max.orden ?? 0) + 10 },
   });
 }
 const categoriaWagyu = async (tx) => {

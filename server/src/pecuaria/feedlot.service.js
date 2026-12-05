@@ -26,7 +26,7 @@ import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { findCampo } from './lugares.repository.js';
 import { parametrosCarga } from './stock.service.js';
 import { ultimasPesadas } from './eventos.service.js';
-import { coincideRaza, porRaza, razasDeCategorias } from './razas.js';
+import { coincideRaza, listarRazas, porRaza, razasDeCategorias } from './razas.js';
 
 // Valores de CIGAM (TEA4SISTMANEJO), si el parámetro no está cargado.
 export const GMD_POR_DEFECTO = 1.5;
@@ -530,7 +530,7 @@ const etapasDe = (analisis) => ({ adaptacionDias: analisis.adaptacionDias, engor
 async function conRaza(analisis, raza) {
   const razas = await razasDeCategorias();
   const filas = analisis.filas.map((f) => ({ ...f, raza: razas.get(f.categoriaId) ?? 'GENERAL' }));
-  const division = porRaza(filas);
+  const division = porRaza(filas, await listarRazas());
   if (!raza) return { analisis: { ...analisis, filas }, razas: division };
   const suyas = filas.filter((f) => coincideRaza(f.raza, raza));
   const totales = {

@@ -39,7 +39,7 @@ import {
 import { sugerencias } from './procesos.sugerencias.js';
 import { avisosDeMezcla, grupoDeManejo } from './mezcla.js';
 import { lineaDicosePorNombre } from './dicose.js';
-import { razaPorNombre } from './razas.js';
+import { coincideRaza, razaPorNombre } from './razas.js';
 import { aplicar, revertirEventoEn } from './movimientos.service.js';
 import { esManga, mangaDe } from './manga.js';
 import { abrirOperacion, actualizarEstado, bloquearOperacion, controlarDeshacer, deshacerPasos, pasosVigentes, siguientePaso } from './operaciones.service.js';
@@ -2365,7 +2365,7 @@ export async function listar(campos, { estado = 'ABIERTO', campania, etapa, desd
     if (etapa && e !== etapa) continue;
     // El filtro de raza (04/12): un proceso aparece si tuvo lotes de esa raza,
     // y cuenta solo esos (en embriones: General las receptoras, Wagyu las crías).
-    const deRaza = (pl) => !raza || pl.lote.categoria?.raza === raza;
+    const deRaza = (pl) => coincideRaza(pl.lote.categoria?.raza, raza);
     if (raza && !p.lotes.some(deRaza)) continue;
     const activos = p.lotes.filter((pl) => pl.lote.activo && pl.hasta == null && deRaza(pl));
     const cabezas = await cabezasDeHoy(

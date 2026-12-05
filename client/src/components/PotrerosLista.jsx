@@ -10,7 +10,7 @@ import Icono from './Icono';
 import { filtrarBusqueda, textosPotrero } from './busqueda';
 import { EsqueletoTabla } from './Esqueleto';
 import { cerrarTecladoConEnter } from '../hooks/useTeclado';
-import { conRaza, marcaRaza, nombreFiltro, potrerosConRaza, textoRaza } from './razas';
+import { ESTILO_TONO, conRaza, marcaRaza, nombreFiltro, potrerosConRaza, textoRaza } from './razas';
 import { useRaza } from '../context/RazaContext';
 
 const ordenNatural = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
@@ -587,7 +587,7 @@ export function MarcaRaza({ lotes }) {
   const marca = marcaRaza(lotes);
   if (!marca) return null;
   return (
-    <span className="shrink-0 rounded bg-trigo-100 px-1 text-[11px] font-semibold leading-4 text-trigo-600 ring-1 ring-inset ring-trigo-300 md:hidden" title="Wagyu" data-testid="marca-raza">
+    <span className={`shrink-0 rounded border px-1 text-[11px] font-semibold leading-4 md:hidden ${ESTILO_TONO.raza}`} title="De raza" data-testid="marca-raza">
       {marca}
     </span>
   );
@@ -598,7 +598,7 @@ function TextoRaza({ lotes }) {
   const texto = textoRaza(lotes);
   if (!texto) return <span className="text-suelo-400">—</span>;
   return (
-    <span className={`block truncate ${texto === 'General' ? 'text-suelo-600' : 'font-medium text-trigo-600'}`} title={texto}>
+    <span className={`inline-block max-w-full truncate rounded border px-1.5 text-xs font-medium leading-5 ${ESTILO_TONO[texto === 'General' ? 'general' : 'raza']}`} title={texto}>
       {texto}
     </span>
   );

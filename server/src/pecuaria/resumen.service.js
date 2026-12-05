@@ -13,7 +13,7 @@ import { parametrosCarga } from './stock.service.js';
 import { fechaISO } from './importaciones.service.js';
 import { resumenFeedlotCampo, resumenFeedlots } from './feedlot.service.js';
 import { esManga } from './manga.js';
-import { porRaza } from './razas.js';
+import { coincideRaza, porRaza } from './razas.js';
 
 // MANGA: el área común de la estancia (diseño 2026-11-30-operaciones §5.1).
 // Suma al Total y al valor; no a la carga por hectárea ni a los potreros.
@@ -111,7 +111,7 @@ async function resumen(where, raza = null) {
     }
     // Con una raza elegida, solo cuentan sus líneas, y un potrero sin
     // animales de esa raza no cuenta (ni sus hectáreas para la carga).
-    const lineas = raza ? todas.filter((l) => l.raza === raza) : todas;
+    const lineas = raza ? todas.filter((l) => coincideRaza(l.raza, raza)) : todas;
     if (raza && !lineas.some((l) => l.cabezas > 0)) continue;
 
     const c = porCampo.get(p.campoId) ?? { potreros: 0, cabezas: 0, hectareas: 0, valorUsd: 0, valorCompleto: true };

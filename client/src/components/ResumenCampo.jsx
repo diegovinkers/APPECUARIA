@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { BotonOjo, Plata } from './Plata';
 import { formatNumero, formatUsd, formatUsdCorto } from './pecuaria';
-import { hayDeRaza, nombreFiltro } from './razas';
+import { ESTILO_TONO, GENERAL, TODAS_DE_RAZA, estiloRaza, filtrosRaza, hayDeRaza, nombreFiltro, tonoDeRaza } from './razas';
 import Icono from './Icono';
 
 const NOMBRE_GRUPO = { CN: 'CN', VERDEO: 'Verdeos', CORRAL: 'Corral', OTRO: 'Otro' };
@@ -84,33 +84,43 @@ export function Cabecera({ cabezas, detalle, valor, children }) {
 //   raza: la elegida o null; onElegir(raza | null)
 export function DivisionRaza({ razas, raza, onElegir }) {
   if (!hayDeRaza(razas) && !raza) return null;
-  // General primero (izquierda) y después la de raza (derecha).
-  const orden = [...(razas ?? [])].sort((a, b) => (b.raza === 'GENERAL') - (a.raza === 'GENERAL'));
+  // Dos mitades (05/12): General a la izquierda y Raza (todas las que no son
+  // General juntas) a la derecha, con los colores del botón de arriba.
+  const lista = razas ?? [];
+  const suma = (rs) => ({
+    cabezas: rs.reduce((s, r) => s + (r.cabezas ?? 0), 0),
+    valorUsd: rs.reduce((s, r) => s + (r.valorUsd ?? 0), 0),
+  });
+  const valorRaza = filtrosRaza().find((f) => f.tono === 'raza' && !f.sub)?.valor ?? TODAS_DE_RAZA;
+  const mitades = [
+    { clave: GENERAL, valor: GENERAL, tono: 'general', texto: 'General', ...suma(lista.filter((r) => r.raza === GENERAL)), elegida: raza === GENERAL },
+    { clave: 'RAZA', valor: valorRaza, tono: 'raza', texto: 'Raza', ...suma(lista.filter((r) => r.raza !== GENERAL)), elegida: Boolean(raza) && raza !== GENERAL },
+  ];
   return (
     <div className="grid grid-cols-2 border-t border-suelo-200" role="group" aria-label="Por raza" data-testid="division-raza">
-      {orden.map((r, i) => {
-        const elegida = raza === r.raza;
-        const apagada = raza && !elegida;
+      {mitades.map((m, i) => {
+        const apagada = raza && !m.elegida;
         return (
           <button
-            key={r.raza}
+            key={m.clave}
             type="button"
-            onClick={() => onElegir(elegida ? null : r.raza)}
-            aria-pressed={elegida}
-            title={elegida ? 'Ver todo' : `Ver solo ${nombreFiltro(r.raza)}`}
+            onClick={() => onElegir(m.elegida ? null : m.valor)}
+            aria-pressed={m.elegida}
+            data-tono={m.tono}
+            title={m.elegida ? 'Ver todos' : `Ver solo ${m.texto}`}
             className={`min-w-0 px-4 py-3 text-left transition-colors sm:px-5 ${i > 0 ? 'border-l border-suelo-200' : ''} ${
-              elegida ? 'bg-campo-50 ring-2 ring-inset ring-campo-500' : apagada ? 'opacity-50 hover:opacity-80' : 'hover:bg-campo-50'
+              m.elegida ? `${ESTILO_TONO[m.tono]} border-y-0 border-r-0` : apagada ? 'opacity-50 hover:opacity-80' : 'hover:bg-suelo-200/40'
             }`}
           >
-            <span className={`block text-xs font-semibold uppercase tracking-wider ${r.raza === 'GENERAL' ? 'text-suelo-600' : 'text-trigo-600'}`}>{nombreFiltro(r.raza)}</span>
-            <span className="mt-0.5 block text-2xl font-bold leading-tight tabular-nums">{formatNumero(r.cabezas)}</span>
-            <span className="block text-xs text-suelo-600">
+            <span className={`inline-block rounded border px-1.5 text-[11px] font-semibold uppercase leading-5 tracking-wider ${ESTILO_TONO[m.tono]}`}>{m.texto}</span>
+            <span className="mt-0.5 block text-2xl font-bold leading-tight tabular-nums">{formatNumero(m.cabezas)}</span>
+            <span className={`block text-xs ${m.elegida ? 'opacity-85' : 'text-suelo-600'}`}>
               cabezas
-              {r.valorUsd > 0 && (
+              {m.valorUsd > 0 && (
                 <>
                   {' · '}
                   <span className="whitespace-nowrap">
-                    <Plata>USD {formatUsdCorto(r.valorUsd)}</Plata>
+                    <Plata>USD {formatUsdCorto(m.valorUsd)}</Plata>
                   </span>
                 </>
               )}
@@ -123,15 +133,16 @@ export function DivisionRaza({ razas, raza, onElegir }) {
 }
 
 // Con una raza elegida, el cartel de arriba de todo: que nadie se olvide de
-// que está viendo una parte. "✕ Ver todo" vuelve a todo.
+// que está viendo una parte. "✕ Ver todos" vuelve a todo. Con el color del
+// filtro (ocre General, azul Raza).
 export function SoloRaza({ raza, onVerTodo }) {
   if (!raza) return null;
   return (
-    <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-trigo-300 bg-trigo-100 px-3 py-2 text-sm" role="status" data-testid="solo-raza">
-      <span className="font-semibold text-suelo-900">Solo {nombreFiltro(raza)}</span>
-      <button type="button" onClick={onVerTodo} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-campo-700 hover:bg-campo-50">
+    <div className={`mb-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${estiloRaza(raza)}`} role="status" data-testid="solo-raza" data-tono={tonoDeRaza(raza)}>
+      <span className="font-semibold">Solo {nombreFiltro(raza)}</span>
+      <button type="button" onClick={onVerTodo} className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium hover:bg-white/10">
         <Icono nombre="cerrar" className="h-3.5 w-3.5" />
-        Ver todo
+        Ver todos
       </button>
     </div>
   );

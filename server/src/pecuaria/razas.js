@@ -13,6 +13,15 @@ export const RAZAS = [
   { clave: 'WAGYU', nombre: 'Wagyu' },
 ];
 export const CLAVES_RAZA = RAZAS.map((r) => r.clave);
+export const GENERAL = 'GENERAL';
+// El filtro "Raza" cuando hay más de una raza que no es General (05/12): todo
+// lo que no es General. Con una sola raza, el filtro manda su clave (WAGYU).
+export const FILTRO_RAZA = 'RAZA';
+export const FILTROS_RAZA = [...CLAVES_RAZA, FILTRO_RAZA];
+// ¿Una raza entra en el filtro? Sin filtro, todas.
+export const coincideRaza = (raza, filtro) => !filtro || (filtro === FILTRO_RAZA ? (raza ?? GENERAL) !== GENERAL : (raza ?? GENERAL) === filtro);
+// El filtro para una consulta de categorías (where: { raza: ... }).
+export const whereRaza = (filtro) => (filtro === FILTRO_RAZA ? { not: GENERAL } : filtro);
 export const nombreRaza = (clave) => RAZAS.find((r) => r.clave === clave)?.nombre ?? clave;
 
 // La de una categoría nueva, por su nombre: "Vacas de cría Wagyu" → WAGYU.
@@ -29,7 +38,7 @@ export async function razasDeCategorias(db = prisma) {
 
 // Los ids de las categorías de una raza (para filtrar listas por categoría).
 export async function categoriasDeRaza(raza, db = prisma) {
-  const filas = await db.categoria.findMany({ where: { raza }, select: { id: true } });
+  const filas = await db.categoria.findMany({ where: { raza: whereRaza(raza) }, select: { id: true } });
   return filas.map((c) => c.id);
 }
 
@@ -132,5 +141,8 @@ export async function potrerosMezclados(db = prisma) {
 //   potrero: hectáreas y área (lo que pide calcularPotrero); lineas: con raza.
 export function cuentasPorRaza(potrero, lineas, kg) {
   const presentes = [...new Set(lineas.filter((l) => l.cabezas > 0).map((l) => l.raza))];
-  return Object.fromEntries(presentes.map((r) => [r, calcularPotrero({ ...potrero, lineas: lineas.filter((l) => l.raza === r) }, kg)]));
+  const cuentas = Object.fromEntries(presentes.map((r) => [r, calcularPotrero({ ...potrero, lineas: lineas.filter((l) => l.raza === r) }, kg)]));
+  // Todo lo de raza junto, para el filtro "Raza" con más de una raza.
+  if (presentes.some((r) => r !== GENERAL)) cuentas[FILTRO_RAZA] = calcularPotrero({ ...potrero, lineas: lineas.filter((l) => coincideRaza(l.raza, FILTRO_RAZA)) }, kg);
+  return cuentas;
 }

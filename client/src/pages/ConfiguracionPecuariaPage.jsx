@@ -17,7 +17,7 @@ import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, inputClass } from '../components/ui';
 import { Causas, TiposMovimiento } from '../components/LibroRodeoConfig';
 import { ConfigProcesos, ConfigToros } from '../components/ProcesosConfig';
-import { RAZAS } from '../components/razas';
+import { razasConocidas } from '../components/razas';
 
 const GRUPOS = [
   ['CN', 'CN (campo natural)'],
@@ -374,7 +374,7 @@ function Categoria({ categoria: c, guardar, opciones = { grupos: [], lineasDicos
               onChange={(e) => guardar(() => editarCategoria(c.id, { raza: e.target.value }), `${c.nombre}: raza cambiada.`)}
               className={selectClass}
             >
-              {(opciones.razas ?? RAZAS).map((r) => (
+              {(opciones.razas ?? razasConocidas()).map((r) => (
                 <option key={r.clave} value={r.clave}>
                   Raza: {r.nombre}
                 </option>

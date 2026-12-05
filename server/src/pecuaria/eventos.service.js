@@ -26,6 +26,7 @@
 // revertir un movimiento): se anulan juntos los del mismo potrero de esa
 // carga y otra versión deja el stock como estaba.
 import { nombreEtapa } from './historial.js';
+import { coincideRaza } from './razas.js';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../db.js';
 import { badRequest, conflict, notFound, parseId } from '../errors.js';
@@ -138,7 +139,7 @@ async function resolverLotes(db, tipo, body) {
   for (const c of candidatos) {
     // Con el filtro de raza (04/12), los atajos solo toman los lotes de esa
     // raza: los otros no se ven en la pantalla, así que no se tocan.
-    if (body.raza && nivel !== 'LOTE' && razas.get(c.linea.categoriaId) !== body.raza) continue;
+    if (body.raza && nivel !== 'LOTE' && !coincideRaza(razas.get(c.linea.categoriaId), body.raza)) continue;
     if (sexoCorresponde(tipo, sexos.get(c.linea.categoriaId))) {
       elegidos.push(c);
     } else if (nivel === 'LOTE') {

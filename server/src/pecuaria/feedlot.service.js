@@ -26,7 +26,7 @@ import { aFecha, fechaISO, hoyISO } from './importaciones.service.js';
 import { findCampo } from './lugares.repository.js';
 import { parametrosCarga } from './stock.service.js';
 import { ultimasPesadas } from './eventos.service.js';
-import { porRaza, razasDeCategorias } from './razas.js';
+import { coincideRaza, porRaza, razasDeCategorias } from './razas.js';
 
 // Valores de CIGAM (TEA4SISTMANEJO), si el parámetro no está cargado.
 export const GMD_POR_DEFECTO = 1.5;
@@ -475,7 +475,7 @@ async function analizar(where, raza = null) {
   const hoy = hoyISO();
   const [todos, p, parametros] = await Promise.all([cargarCorrales(where), parametrosFeedlot(), parametrosCarga()]);
   const corrales = raza
-    ? todos.map((c) => ({ ...c, lineas: c.lineas.filter((l) => l.raza === raza) })).filter((c) => c.lineas.some((l) => l.cabezas > 0))
+    ? todos.map((c) => ({ ...c, lineas: c.lineas.filter((l) => coincideRaza(l.raza, raza)) })).filter((c) => c.lineas.some((l) => l.cabezas > 0))
     : todos;
   const analisis = analisisFeedlot({ corrales, hoy, gmdKg: p.gmdKg, cicloDias: p.cicloDias, parametros });
   return { ...analisis, adaptacionDias: p.adaptacionDias, engordeDias: p.engordeDias, ventas: await ultimasVentas(where.campoId, hoy, p.gmdKg) };
@@ -532,7 +532,7 @@ async function conRaza(analisis, raza) {
   const filas = analisis.filas.map((f) => ({ ...f, raza: razas.get(f.categoriaId) ?? 'GENERAL' }));
   const division = porRaza(filas);
   if (!raza) return { analisis: { ...analisis, filas }, razas: division };
-  const suyas = filas.filter((f) => f.raza === raza);
+  const suyas = filas.filter((f) => coincideRaza(f.raza, raza));
   const totales = {
     ...analisis.totales,
     valorUsd: r2(suyas.reduce((s, f) => s + (f.valorUsd ?? 0), 0)),

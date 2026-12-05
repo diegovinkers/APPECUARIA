@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useEstancia } from '../context/EstanciaContext';
 import { useTema } from '../context/TemaContext';
 import { useRaza } from '../context/RazaContext';
-import { FILTROS_RAZA, filtroDeRaza } from './razas';
+import { ESTILO_TONO, filtroDeRaza, filtrosRaza } from './razas';
 import { FEEDLOTS, TODAS, separarGrupos } from '../navegacion/grupos';
 import { menuPara, puede } from '../navegacion/menu';
 import HojaRegistrar from './HojaRegistrar';
@@ -55,7 +55,7 @@ export function SelectorEstancia() {
   const { campos, campoId, todas, campo, grupo, setCampoId } = useEstancia();
   if (!campos?.length) return null;
   if (campos.length === 1) {
-    return <span className="truncate rounded-full bg-white/15 px-3 py-1 text-sm">{campo?.nombre}</span>;
+    return <span className="min-w-0 max-w-[30vw] truncate rounded-full bg-white/15 px-2.5 py-1 text-xs lg:max-w-[14rem] lg:text-sm">{campo?.nombre}</span>;
   }
   const { estancias, feedlots } = separarGrupos(campos);
   const opciones = (lista, todos, texto) => (
@@ -74,7 +74,7 @@ export function SelectorEstancia() {
       value={valor}
       onChange={(e) => setCampoId([TODAS, FEEDLOTS].includes(e.target.value) ? e.target.value : Number(e.target.value))}
       aria-label="Estancia"
-      className="min-w-0 max-w-[45vw] truncate rounded-full border-0 bg-white/15 px-3 py-1 text-sm text-white outline-none focus:ring-2 focus:ring-trigo-400 [&_option]:text-suelo-900 [&_optgroup]:text-suelo-900"
+      className="min-w-0 max-w-[30vw] truncate rounded-full border-0 bg-white/15 px-2.5 py-1 text-xs text-white lg:max-w-[14rem] lg:text-sm outline-none focus:ring-2 focus:ring-trigo-400 [&_option]:text-suelo-900 [&_optgroup]:text-suelo-900"
     >
       {feedlots.length === 0 ? (
         opciones(estancias, TODAS, 'Todas las estancias')
@@ -122,17 +122,16 @@ export function SelectorTema() {
   );
 }
 
-// El filtro de raza de toda la app (04/12, pedido de Diego): un cuadrado con
-// la letra de lo que se está viendo, T (Todo), G (General) o R (Raza). Tocarlo
-// abre la lista para elegir. Va donde estaba el botón claro / oscuro (que
-// quedó en el menú ☰: "Pantalla"); en la compu, al lado del selector de
-// estancias y más ancho, con la palabra. Con G o R se pinta de trigo, para que
-// se note que hay un filtro puesto.
-export function BotonRaza({ ancho = false, className = '' }) {
-  const { raza, setRaza } = useRaza();
+// El filtro de raza de toda la app (04/12; rehecho el 05/12): la palabra
+// entera de lo que se está viendo, Todos / General / Raza, con su color (verde
+// = Todos, ocre = General, azul = Raza; index.css). Tocarlo abre la lista. El
+// mismo color va en la tarjeta del Resumen, los avisos y las etiquetas.
+export function BotonRaza({ className = '' }) {
+  const { raza, setRaza, razas } = useRaza();
   const [abierto, setAbierto] = useState(false);
   const caja = useRef(null);
-  const actual = filtroDeRaza(raza);
+  const opciones = filtrosRaza(razas ?? undefined);
+  const actual = opciones.find((f) => f.valor === (raza ?? null)) ?? filtroDeRaza(raza);
 
   useEffect(() => {
     if (!abierto) return undefined;
@@ -148,9 +147,8 @@ export function BotonRaza({ ancho = false, className = '' }) {
     };
   }, [abierto]);
 
-  const color = raza ? 'bg-trigo-500 text-trigo-900 hover:bg-trigo-400' : 'bg-white/15 text-white hover:bg-white/25';
   return (
-    <div ref={caja} className={`relative shrink-0 ${className}`} data-testid={ancho ? 'boton-raza-compu' : 'boton-raza'}>
+    <div ref={caja} className={`relative shrink-0 ${className}`} data-testid="boton-raza">
       <button
         type="button"
         onClick={() => setAbierto((a) => !a)}
@@ -158,10 +156,11 @@ export function BotonRaza({ ancho = false, className = '' }) {
         aria-expanded={abierto}
         aria-label={`Raza: ${actual.texto}. Cambiar`}
         title={`Mostrando: ${actual.texto}`}
-        className={`flex h-8 items-center justify-center rounded-md text-sm font-bold ${color} ${ancho ? 'gap-1.5 px-2.5' : 'w-8'}`}
+        data-tono={actual.tono}
+        className={`flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-semibold lg:px-2.5 lg:text-sm ${ESTILO_TONO[actual.tono]}`}
       >
-        <span aria-hidden="true">{actual.letra}</span>
-        {ancho && <span className="font-medium">{actual.texto}</span>}
+        {actual.texto}
+        <span aria-hidden="true" className="text-[10px] opacity-75">▾</span>
       </button>
       {abierto && (
         <div
@@ -170,11 +169,11 @@ export function BotonRaza({ ancho = false, className = '' }) {
           className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-60 rounded-xl border border-suelo-200 bg-superficie p-1.5 text-suelo-900 shadow-xl lg:left-0 lg:right-auto"
         >
           <p className="px-2.5 pb-1 pt-0.5 text-xs text-suelo-500">Qué ganado ver en toda la app</p>
-          {FILTROS_RAZA.map((f) => {
+          {opciones.map((f) => {
             const elegido = f.valor === (raza ?? null);
             return (
               <button
-                key={f.letra}
+                key={f.valor ?? 'todos'}
                 type="button"
                 role="menuitemradio"
                 aria-checked={elegido}
@@ -182,18 +181,14 @@ export function BotonRaza({ ancho = false, className = '' }) {
                   setRaza(f.valor);
                   setAbierto(false);
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left ${elegido ? 'bg-campo-100' : 'hover:bg-suelo-200/70'}`}
+                className={`flex w-full items-center gap-2.5 rounded-lg py-2 pr-2.5 text-left ${f.sub ? 'pl-6' : 'pl-2.5'} ${elegido ? 'bg-suelo-200/70' : 'hover:bg-suelo-200/70'}`}
               >
-                <span
-                  aria-hidden="true"
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sm font-bold ${
-                    elegido ? (f.valor ? 'bg-trigo-500 text-trigo-900' : 'bg-boton text-white') : 'bg-suelo-200 text-suelo-700'
-                  }`}
-                >
-                  {f.letra}
-                </span>
+                <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded border ${ESTILO_TONO[f.tono]}`} />
                 <span className="min-w-0">
-                  <span className={`block text-sm ${elegido ? 'font-semibold text-campo-700' : 'font-medium'}`}>{f.texto}</span>
+                  <span className={`block text-sm ${elegido ? 'font-semibold' : 'font-medium'}`}>
+                    {f.texto}
+                    {elegido && <span className="ml-1 text-campo-700">✓</span>}
+                  </span>
                   <span className="block text-xs text-suelo-500">{f.ayuda}</span>
                 </span>
               </button>
@@ -529,7 +524,7 @@ function MarcoInterno() {
         </Link>
         <SelectorEstancia />
         {/* En la compu, el filtro de raza va al lado de las estancias, con la palabra. */}
-        {conPecuaria && <BotonRaza ancho className="hidden lg:block" />}
+        {conPecuaria && <BotonRaza className="hidden lg:block" />}
         <nav aria-label="Principal" className="ml-3 hidden items-center gap-1 lg:flex">
           {menu.principal.map((item) => (
             <NavLink key={item.clave} to={item.ruta} className={linkArriba}>

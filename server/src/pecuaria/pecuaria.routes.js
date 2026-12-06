@@ -16,6 +16,8 @@ import {
   postAparte,
   postAnularAparte,
   getOpcionesCategoria,
+  getRazas,
+  postRaza,
   getMovimientos,
   getMovimientosTodas,
   getParametros,
@@ -30,6 +32,8 @@ import {
   getMangas,
   getResumen,
   getResumenTodas,
+  getEvolucion,
+  getEvolucionTodas,
   getDestinosEntreCampos,
   getFeedlot,
   getFeedlots,
@@ -95,6 +99,7 @@ import {
   confirmarImportacionSchema,
   crearCampoSchema,
   crearCategoriaSchema,
+  crearRazaSchema,
   crearCausaSchema,
   crearPotreroSchema,
   crearTipoSchema,
@@ -198,6 +203,10 @@ router.get('/categorias/opciones', ver, getOpcionesCategoria);
 router.post('/categorias', configurar, validateBody(crearCategoriaSchema), categoriasController.create);
 router.patch('/categorias/:id', configurar, validateBody(editarCategoriaSchema), categoriasController.update);
 
+// Las razas (05/12): salen de los datos; se agregan en Configuración.
+router.get('/razas', ver, getRazas);
+router.post('/razas', configurar, validateBody(crearRazaSchema), postRaza);
+
 // Catálogo del "libro del rodeo".
 router.get('/tipos-movimiento', ver, tiposMovimientoController.list);
 router.post('/tipos-movimiento', configurar, validateBody(crearTipoSchema), tiposMovimientoController.create);
@@ -221,6 +230,8 @@ router.get('/campos/:campoId/resumen', ver, alcance('campo', 'campoId'), getResu
 // Todas sus estancias juntas (cada uno, las que tiene). Con ?grupo=feedlots,
 // todos sus feedlots (no se mezclan con las estancias).
 router.get('/resumen', ver, getResumenTodas);
+router.get('/campos/:campoId/evolucion', ver, alcance('campo', 'campoId'), getEvolucion);
+router.get('/evolucion', ver, getEvolucionTodas);
 router.get('/campos/:campoId/manga', ver, alcance('campo', 'campoId'), getManga);
 router.get('/manga', ver, getMangas);
 router.get('/potreros', ver, listPotrerosTodas);

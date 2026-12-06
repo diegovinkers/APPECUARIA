@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useEstancia } from '../context/EstanciaContext';
 import { useTema } from '../context/TemaContext';
 import { useRaza } from '../context/RazaContext';
-import { FILTROS_RAZA, filtroDeRaza } from './razas';
+import { ESTILO_TONO, filtroDeRaza, filtrosRaza } from './razas';
 import { FEEDLOTS, TODAS, separarGrupos } from '../navegacion/grupos';
 import { menuPara, puede } from '../navegacion/menu';
 import HojaRegistrar from './HojaRegistrar';
@@ -55,7 +55,7 @@ export function SelectorEstancia() {
   const { campos, campoId, todas, campo, grupo, setCampoId } = useEstancia();
   if (!campos?.length) return null;
   if (campos.length === 1) {
-    return <span className="truncate rounded-full bg-white/15 px-3 py-1 text-sm">{campo?.nombre}</span>;
+    return <span className="min-w-0 max-w-[30vw] truncate rounded-full bg-white/15 px-2.5 py-1 text-xs lg:max-w-[14rem] lg:text-sm">{campo?.nombre}</span>;
   }
   const { estancias, feedlots } = separarGrupos(campos);
   const opciones = (lista, todos, texto) => (
@@ -74,7 +74,7 @@ export function SelectorEstancia() {
       value={valor}
       onChange={(e) => setCampoId([TODAS, FEEDLOTS].includes(e.target.value) ? e.target.value : Number(e.target.value))}
       aria-label="Estancia"
-      className="min-w-0 max-w-[45vw] truncate rounded-full border-0 bg-white/15 px-3 py-1 text-sm text-white outline-none focus:ring-2 focus:ring-trigo-400 [&_option]:text-suelo-900 [&_optgroup]:text-suelo-900"
+      className="min-w-0 max-w-[30vw] truncate rounded-full border-0 bg-white/15 px-2.5 py-1 text-xs text-white lg:max-w-[14rem] lg:text-sm outline-none focus:ring-2 focus:ring-trigo-400 [&_option]:text-suelo-900 [&_optgroup]:text-suelo-900"
     >
       {feedlots.length === 0 ? (
         opciones(estancias, TODAS, 'Todas las estancias')
@@ -122,17 +122,16 @@ export function SelectorTema() {
   );
 }
 
-// El filtro de raza de toda la app (04/12, pedido de Diego): un cuadrado con
-// la letra de lo que se está viendo, T (Todo), G (General) o R (Raza). Tocarlo
-// abre la lista para elegir. Va donde estaba el botón claro / oscuro (que
-// quedó en el menú ☰: "Pantalla"); en la compu, al lado del selector de
-// estancias y más ancho, con la palabra. Con G o R se pinta de trigo, para que
-// se note que hay un filtro puesto.
-export function BotonRaza({ ancho = false, className = '' }) {
-  const { raza, setRaza } = useRaza();
+// El filtro de raza de toda la app (04/12; rehecho el 05/12): la palabra
+// entera de lo que se está viendo, Todos / General / Raza, con su color (verde
+// = Todos, ocre = General, azul = Raza; index.css). Tocarlo abre la lista. El
+// mismo color va en la tarjeta del Resumen, los avisos y las etiquetas.
+export function BotonRaza({ compu = false, className = '' }) {
+  const { raza, setRaza, razas } = useRaza();
   const [abierto, setAbierto] = useState(false);
   const caja = useRef(null);
-  const actual = filtroDeRaza(raza);
+  const opciones = filtrosRaza(razas ?? undefined);
+  const actual = opciones.find((f) => f.valor === (raza ?? null)) ?? filtroDeRaza(raza);
 
   useEffect(() => {
     if (!abierto) return undefined;
@@ -148,9 +147,8 @@ export function BotonRaza({ ancho = false, className = '' }) {
     };
   }, [abierto]);
 
-  const color = raza ? 'bg-trigo-500 text-trigo-900 hover:bg-trigo-400' : 'bg-white/15 text-white hover:bg-white/25';
   return (
-    <div ref={caja} className={`relative shrink-0 ${className}`} data-testid={ancho ? 'boton-raza-compu' : 'boton-raza'}>
+    <div ref={caja} className={`relative shrink-0 ${className}`} data-testid={compu ? 'boton-raza-compu' : 'boton-raza'}>
       <button
         type="button"
         onClick={() => setAbierto((a) => !a)}
@@ -158,10 +156,11 @@ export function BotonRaza({ ancho = false, className = '' }) {
         aria-expanded={abierto}
         aria-label={`Raza: ${actual.texto}. Cambiar`}
         title={`Mostrando: ${actual.texto}`}
-        className={`flex h-8 items-center justify-center rounded-md text-sm font-bold ${color} ${ancho ? 'gap-1.5 px-2.5' : 'w-8'}`}
+        data-tono={actual.tono}
+        className={`flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-semibold lg:px-2.5 lg:text-sm ${ESTILO_TONO[actual.tono]}`}
       >
-        <span aria-hidden="true">{actual.letra}</span>
-        {ancho && <span className="font-medium">{actual.texto}</span>}
+        {actual.texto}
+        <span aria-hidden="true" className="text-[10px] opacity-75">▾</span>
       </button>
       {abierto && (
         <div
@@ -170,11 +169,11 @@ export function BotonRaza({ ancho = false, className = '' }) {
           className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-60 rounded-xl border border-suelo-200 bg-superficie p-1.5 text-suelo-900 shadow-xl lg:left-0 lg:right-auto"
         >
           <p className="px-2.5 pb-1 pt-0.5 text-xs text-suelo-500">Qué ganado ver en toda la app</p>
-          {FILTROS_RAZA.map((f) => {
+          {opciones.map((f) => {
             const elegido = f.valor === (raza ?? null);
             return (
               <button
-                key={f.letra}
+                key={f.valor ?? 'todos'}
                 type="button"
                 role="menuitemradio"
                 aria-checked={elegido}
@@ -182,18 +181,14 @@ export function BotonRaza({ ancho = false, className = '' }) {
                   setRaza(f.valor);
                   setAbierto(false);
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left ${elegido ? 'bg-campo-100' : 'hover:bg-suelo-200/70'}`}
+                className={`flex w-full items-center gap-2.5 rounded-lg py-2 pr-2.5 text-left ${f.sub ? 'pl-6' : 'pl-2.5'} ${elegido ? 'bg-suelo-200/70' : 'hover:bg-suelo-200/70'}`}
               >
-                <span
-                  aria-hidden="true"
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sm font-bold ${
-                    elegido ? (f.valor ? 'bg-trigo-500 text-trigo-900' : 'bg-boton text-white') : 'bg-suelo-200 text-suelo-700'
-                  }`}
-                >
-                  {f.letra}
-                </span>
+                <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded border ${ESTILO_TONO[f.tono]}`} />
                 <span className="min-w-0">
-                  <span className={`block text-sm ${elegido ? 'font-semibold text-campo-700' : 'font-medium'}`}>{f.texto}</span>
+                  <span className={`block text-sm ${elegido ? 'font-semibold' : 'font-medium'}`}>
+                    {f.texto}
+                    {elegido && <span className="ml-1 text-campo-700">✓</span>}
+                  </span>
                   <span className="block text-xs text-suelo-500">{f.ayuda}</span>
                 </span>
               </button>
@@ -511,7 +506,7 @@ function MarcoInterno() {
   const linkArriba = ({ isActive }) =>
     `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-white/20 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'}`;
   const linkAbajo = ({ isActive }) =>
-    `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${isActive ? 'font-semibold text-campo-600' : 'text-suelo-500'}`;
+    `flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2.5 text-[13px] leading-tight ${isActive ? 'font-semibold text-campo-600' : 'text-suelo-500'}`;
 
   return (
     // La app ocupa justo la pantalla: arriba la barra, abajo (celular) la barra
@@ -529,7 +524,7 @@ function MarcoInterno() {
         </Link>
         <SelectorEstancia />
         {/* En la compu, el filtro de raza va al lado de las estancias, con la palabra. */}
-        {conPecuaria && <BotonRaza ancho className="hidden lg:block" />}
+        {conPecuaria && <BotonRaza compu className="hidden lg:block" />}
         <nav aria-label="Principal" className="ml-3 hidden items-center gap-1 lg:flex">
           {menu.principal.map((item) => (
             <NavLink key={item.clave} to={item.ruta} className={linkArriba}>
@@ -549,8 +544,8 @@ function MarcoInterno() {
         )}
         {/* En el celular, el filtro de raza (T / G / R) va donde estaba el botón
             claro / oscuro (04/12; el tema quedó en el menú ☰). Después, las
-            iniciales (compu) y, último, el ☰. El asistente se abre con la
-            pestañita del borde derecho (30/11). */}
+            iniciales (compu) y, último, el ☰. El asistente se abre con el
+            botón redondo de abajo a la derecha (05/12). */}
         {conPecuaria && <BotonRaza className="lg:hidden" />}
         <AvatarUsuario user={user} />
         <button
@@ -602,7 +597,7 @@ function MarcoInterno() {
           </div>
           <DestinoFiltros />
         </aside>
-        {/* pb-5: que el "+" de la barra de abajo (sobresale) no tape lo último. */}
+        {/* pb-5: que el botón del asistente (flota arriba del "+") no tape lo último. */}
         <div
           ref={refContenido}
           onPointerDown={() => barras && setBarras(false)}
@@ -633,20 +628,21 @@ function MarcoInterno() {
         </button>
       )}
 
-      {/* El asistente: la pestañita del borde derecho (30/11, pedido de Diego: como
-          la flechita de los filtros, del otro lado). En el celular y en la compu;
-          no se ve con el cajón abierto ni con el teclado. */}
+      {/* El asistente (05/12, pedido de Diego): un botón redondo abajo a la
+          derecha, en el celular justo arriba del "+" (al alcance del pulgar
+          derecho); en la compu, en la esquina. Reemplaza a la pestañita del
+          borde. Deslizar desde el borde derecho lo sigue abriendo. No se ve con
+          el cajón abierto, con el teclado ni con las barras escondidas. */}
       {conAsistente && !asistenteAbierto && (
         <button
           type="button"
           onClick={() => setAsistenteAbierto(true)}
           aria-label="Abrir el asistente"
           title="Asistente"
-          className="fixed right-0 top-1/2 z-20 flex h-14 w-6 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-l-lg bg-boton/90 text-white shadow-md hover:bg-boton teclado:hidden"
-          data-testid="pestana-asistente"
+          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-3.5 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-boton/90 text-white shadow-lg ring-2 ring-superficie hover:bg-boton lg:bottom-6 lg:right-6 lg:h-12 lg:w-12 teclado:hidden ${barras ? '' : 'acostado:hidden'}`}
+          data-testid="boton-asistente"
         >
-          <Icono nombre="izquierda" className="h-3.5 w-3.5" />
-          <span className="text-[10px] font-bold leading-none">IA</span>
+          <Icono nombre="asistente" className="h-5 w-5" />
         </button>
       )}
 
@@ -668,33 +664,30 @@ function MarcoInterno() {
         className={`relative z-30 flex shrink-0 items-end border-t border-suelo-200 bg-superficie pb-[env(safe-area-inset-bottom)] lg:hidden teclado:hidden ${barras ? '' : 'acostado:hidden'}`}
         data-testid="barra-abajo"
       >
-        {menu.principal.slice(0, 2).map((item) => (
+        {/* 05/12 (pedido de Diego): todas las secciones a la izquierda y el
+            "+" en la punta derecha, bajo el pulgar de la mano derecha. Así
+            las secciones tienen más lugar (ícono y letra más grandes). */}
+        {menu.principal.map((item) => (
           <NavLink key={item.clave} to={item.ruta} className={linkAbajo}>
-            <Icono nombre={item.icono} className="h-6 w-6" />
-            {item.texto}
+            <Icono nombre={item.icono} className="h-7 w-7" />
+            <span className="max-w-full truncate px-0.5">{item.texto}</span>
           </NavLink>
         ))}
         {menu.registrar.length > 0 && (
-          <div className="flex flex-1 justify-center">
+          <div className="flex shrink-0 items-center self-stretch pl-1 pr-3">
             <button
               type="button"
               onClick={() => setRegistrarAbierto(true)}
               aria-label="Registrar"
-              className="-mt-5 mb-1 flex h-14 w-14 items-center justify-center rounded-full bg-trigo-500 text-trigo-900 shadow-md ring-4 ring-superficie"
+              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-trigo-500 text-trigo-900 shadow-md active:bg-trigo-400"
             >
-              <Icono nombre="mas" className="h-7 w-7" />
+              <Icono nombre="mas" className="h-8 w-8" />
             </button>
           </div>
         )}
-        {menu.principal.slice(2).map((item) => (
-          <NavLink key={item.clave} to={item.ruta} className={linkAbajo}>
-            <Icono nombre={item.icono} className="h-6 w-6" />
-            {item.texto}
-          </NavLink>
-        ))}
         {menu.registrar.length === 0 && (
           <button type="button" onClick={() => setMenuAbierto(true)} className={linkAbajo({ isActive: false })}>
-            <Icono nombre="menu" className="h-6 w-6" />
+            <Icono nombre="menu" className="h-7 w-7" />
             Menú
           </button>
         )}

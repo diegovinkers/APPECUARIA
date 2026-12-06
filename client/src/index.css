@@ -70,6 +70,33 @@
   --color-boton: #2e5e3a;
   --color-boton-hover: #254c2f;
   --color-barra: #2e5e3a;
+
+  /* El filtro de raza (05/12): un color por opción, el mismo en la barra de
+     arriba, la tarjeta del Resumen, los avisos y las etiquetas. Verde = Todos
+     (azul + amarillo: la suma de los dos), ocre = General, azul = Raza.
+     Fondo / texto / borde fino. Contraste del texto: Todos 4,9:1, General
+     5,9:1, Raza 7:1. El verde de Todos es más claro que la barra (#2e5e3a) y
+     su borde se ve sobre ella (4,2:1). Iguales en el modo oscuro. */
+  --color-todos: #357a4f;
+  --color-todos-texto: #f4fbf6;
+  --color-todos-borde: #8fd0a3;
+  --color-general: #5c4b1e;
+  --color-general-texto: #f3d67a;
+  --color-general-borde: #a8873a;
+  --color-raza: #2b4c6f;
+  --color-raza-texto: #d3e6fa;
+  --color-raza-borde: #5a8cc0;
+
+  /* Los grupos de uso en los gráficos del Resumen (05/12): una tinta por
+     grupo, siempre la misma (CN verde, Verdeos azul, Corral amarillo, Otro
+     violeta, Manga rosa). Validadas para daltónicos en este orden, en claro y
+     en oscuro; amarillo y rosa quedan bajos de contraste sobre blanco, por eso
+     siempre van con su nombre y su número al lado. */
+  --color-grupo-cn: #008a17;
+  --color-grupo-verdeo: #257de0;
+  --color-grupo-corral: #f2a600;
+  --color-grupo-otro: #6a4ce2;
+  --color-grupo-manga: #ee7fac;
 }
 
 /* Modo oscuro "noche de campo" (23/11). Mismas familias que el claro, con la
@@ -133,6 +160,12 @@
   --color-sky-900: #bae6fd;
   --color-violet-800: #c4b5fd;
   --color-lime-800: #bef264;
+
+  --color-grupo-cn: #0aac23;
+  --color-grupo-verdeo: #338ced;
+  --color-grupo-corral: #d28e05;
+  --color-grupo-otro: #9887ef;
+  --color-grupo-manga: #e24d8b;
 }
 
 body {

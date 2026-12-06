@@ -18,6 +18,8 @@ export function useTestDatabase() {
       WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
     const tables = rows.map((r) => `"public"."${r.tablename}"`).join(', ');
     await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
+    // Las razas de base (05/12): las crea la migración y el TRUNCATE las borra.
+    await prisma.$executeRawUnsafe(`INSERT INTO raza (clave, nombre, orden) VALUES ('GENERAL', 'General', 0), ('WAGYU', 'Wagyu', 10)`);
   });
   afterAll(() => prisma.$disconnect());
 }

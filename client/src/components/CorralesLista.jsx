@@ -8,6 +8,7 @@ import { BarraBuscar, Chip, Select, categoriasCortas } from './PotrerosLista';
 import { textoSalida } from './FeedlotAnalisis';
 import { filtrarBusqueda, textosPotrero } from './busqueda';
 import { useRaza } from '../context/RazaContext';
+import { coincideRaza } from './razas';
 
 // La tabla de Corrales (feedlot, fase 1, 25/11; docs/FEEDLOT.md §4). En un
 // feedlot las hectáreas no dicen nada: se mira cuánto hace que entraron, cuánto
@@ -172,7 +173,7 @@ export default function CorralesLista({ potreros, todas = false }) {
       const d = fl(p);
       // El filtro de raza de arriba (04/12): solo los corrales con esa raza
       // (un corral nunca tiene las dos, así que sus datos son de esa raza).
-      if (raza && !lotes.some((l) => l.cabezas > 0 && (l.raza ?? 'GENERAL') === raza)) return false;
+      if (raza && !lotes.some((l) => l.cabezas > 0 && coincideRaza(l.raza, raza))) return false;
       if (f.etapa && d?.etapa !== f.etapa) return false;
       if (f.salida === 'atrasados' && !d?.atrasado) return false;
       if (f.salida === '30' && !(d && !d.atrasado && d.diasParaSalida != null && d.diasParaSalida <= 30)) return false;

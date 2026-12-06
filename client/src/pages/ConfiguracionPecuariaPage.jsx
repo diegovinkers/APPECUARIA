@@ -8,6 +8,7 @@ import {
   getCategorias,
   getCausas,
   getOpcionesCategoria,
+  crearRaza,
   getParametros,
   getTiposMovimiento,
   getUsosSuelo,
@@ -17,7 +18,8 @@ import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, inputClass } from '../components/ui';
 import { Causas, TiposMovimiento } from '../components/LibroRodeoConfig';
 import { ConfigProcesos, ConfigToros } from '../components/ProcesosConfig';
-import { RAZAS } from '../components/razas';
+import { ESTILO_TONO, GENERAL, razasConocidas } from '../components/razas';
+import { useRaza } from '../context/RazaContext';
 
 const GRUPOS = [
   ['CN', 'CN (campo natural)'],
@@ -248,6 +250,8 @@ export default function ConfiguracionPecuariaPage() {
         />
       </section>
 
+      <Razas razas={opciones.razas ?? razasConocidas()} guardar={guardar} />
+
       <section className="mb-8">
         <h2 className="mb-1 text-lg font-semibold">Categorías</h2>
         <p className="mb-3 text-sm text-suelo-600">
@@ -374,7 +378,7 @@ function Categoria({ categoria: c, guardar, opciones = { grupos: [], lineasDicos
               onChange={(e) => guardar(() => editarCategoria(c.id, { raza: e.target.value }), `${c.nombre}: raza cambiada.`)}
               className={selectClass}
             >
-              {(opciones.razas ?? RAZAS).map((r) => (
+              {(opciones.razas ?? razasConocidas()).map((r) => (
                 <option key={r.clave} value={r.clave}>
                   Raza: {r.nombre}
                 </option>
@@ -435,6 +439,46 @@ function Categoria({ categoria: c, guardar, opciones = { grupos: [], lineasDicos
         </label>
       </div>
     </li>
+  );
+}
+
+// Las razas (05/12): salen de los datos. General es la general; las demás
+// son "de raza" (el filtro Raza de arriba las junta; con más de una, se puede
+// elegir cada una). Se agregan acá; no se borran (las usan las categorías).
+function Razas({ razas, guardar }) {
+  const { recargarRazas } = useRaza();
+  const [nombre, setNombre] = useState('');
+  return (
+    <section className="mb-8" aria-label="Razas">
+      <h2 className="mb-1 text-lg font-semibold">Razas</h2>
+      <p className="mb-3 text-sm text-suelo-600">
+        General es todo lo que no es de raza. Cada categoría tiene su raza (abajo, en Categorías). Una categoría nueva toma la raza si su nombre la dice
+        (por ejemplo "Vacas Wagyu").
+      </p>
+      <ul className="flex flex-wrap gap-2">
+        {razas.map((r) => (
+          <li key={r.clave} className={`rounded border px-2 py-0.5 text-sm font-medium ${ESTILO_TONO[r.clave === GENERAL ? 'general' : 'raza']}`}>
+            {r.nombre}
+          </li>
+        ))}
+      </ul>
+      <form
+        className="mt-3 flex gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const limpio = nombre.trim();
+          if (await guardar(() => crearRaza(limpio), `Raza "${limpio}" agregada.`)) {
+            setNombre('');
+            recargarRazas();
+          }
+        }}
+      >
+        <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre de la raza nueva" aria-label="Raza nueva" className={inputClass} />
+        <button type="submit" className={boton} disabled={!nombre.trim()}>
+          Agregar
+        </button>
+      </form>
+    </section>
   );
 }
 

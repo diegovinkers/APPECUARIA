@@ -1,21 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import { categoriasDeRaza, conRaza, mangaDeRaza, filtroDeRaza, motivoRaza, paraElegir, razasDelPotrero, hayDeRaza, marcaRaza, nombreFiltro, nombreRaza, potrerosConRaza, razaValida, stockDeRaza, textoRaza } from './razas';
+import { categoriasDeRaza, coincideRaza, conRaza, filtrosRaza, mangaDeRaza, filtroDeRaza, razaSegunLista, motivoRaza, paraElegir, razasDelPotrero, hayDeRaza, marcaRaza, nombreFiltro, nombreRaza, potrerosConRaza, razaValida, stockDeRaza, textoRaza } from './razas';
 
 const lote = (raza, cabezas) => ({ loteId: cabezas, raza, cabezas });
 
 describe('razas (04/12)', () => {
-  it('lo guardado: una raza que existe o null (todo)', () => {
+  it('lo guardado: con forma de raza o null (todos); con la lista, solo las que existen', () => {
     expect(razaValida('WAGYU')).toBe('WAGYU');
-    expect(razaValida('ANGUS')).toBeNull();
+    expect(razaValida('cualquier cosa')).toBeNull();
     expect(razaValida(null)).toBeNull();
+    expect(razaSegunLista('ANGUS')).toBeNull();
+    expect(razaSegunLista('WAGYU')).toBe('WAGYU');
+    // RAZA con una sola raza de raza es esa raza.
+    expect(razaSegunLista('RAZA')).toBe('WAGYU');
     expect(nombreRaza('GENERAL')).toBe('General');
   });
 
-  it('el filtro de toda la app: T (Todo), G (General) y R (Raza)', () => {
-    expect([null, 'GENERAL', 'WAGYU'].map((r) => filtroDeRaza(r).letra)).toEqual(['T', 'G', 'R']);
-    expect(filtroDeRaza('').letra).toBe('T');
+  it('el filtro de toda la app: Todos (verde), General (ocre) y Raza (azul)', () => {
+    expect([null, 'GENERAL', 'WAGYU'].map((r) => filtroDeRaza(r).texto)).toEqual(['Todos', 'General', 'Raza']);
+    expect([null, 'GENERAL', 'WAGYU'].map((r) => filtroDeRaza(r).tono)).toEqual(['todos', 'general', 'raza']);
+    expect(filtroDeRaza('').texto).toBe('Todos');
     expect(nombreFiltro('WAGYU')).toBe('Raza');
     expect(nombreFiltro('GENERAL')).toBe('General');
+  });
+
+  it('con una segunda raza (ficticia): Raza = las dos, y cada una suelta', () => {
+    const lista = [
+      { clave: 'GENERAL', nombre: 'General' },
+      { clave: 'WAGYU', nombre: 'Wagyu' },
+      { clave: 'RAZA_PRUEBA', nombre: 'Raza Prueba' },
+    ];
+    expect(filtrosRaza(lista).map((f) => [f.valor, f.texto, f.tono])).toEqual([
+      [null, 'Todos', 'todos'],
+      ['GENERAL', 'General', 'general'],
+      ['RAZA', 'Raza', 'raza'],
+      ['WAGYU', 'Wagyu', 'raza'],
+      ['RAZA_PRUEBA', 'Raza Prueba', 'raza'],
+    ]);
+    expect(coincideRaza('RAZA_PRUEBA', 'RAZA')).toBe(true);
+    expect(coincideRaza('GENERAL', 'RAZA')).toBe(false);
+    expect(razaSegunLista('RAZA', lista)).toBe('RAZA');
+    const lotes = [lote('GENERAL', 10), lote('WAGYU', 5), lote('RAZA_PRUEBA', 3)];
+    expect(stockDeRaza({ lotes, porRaza: { RAZA: { cabezas: 8 } } }, 'RAZA')).toMatchObject({ cabezas: 8, ocultos: 1 });
+    expect(categoriasDeRaza([{ raza: 'GENERAL' }, { raza: 'WAGYU' }, { raza: 'RAZA_PRUEBA' }], 'RAZA')).toHaveLength(2);
   });
 
   it('stockDeRaza: la ficha (lineas) con una raza elegida, y cuántos lotes no se ven', () => {

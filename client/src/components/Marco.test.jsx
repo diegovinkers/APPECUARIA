@@ -114,11 +114,11 @@ afterEach(() => {
 });
 
 describe('Marco: barras y panel', () => {
-  it('la barra de abajo: Resumen · Potreros · + · Operaciones · Historial (Historial a la derecha de todo, fase 5 del diseño)', () => {
+  it('la barra de abajo: Resumen · Potreros · Operaciones · Historial y el + en la punta derecha (05/12, bajo el pulgar)', () => {
     montar();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
     const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
-    expect(partes).toEqual(['Resumen', 'Potreros', 'Registrar', 'Operaciones', 'Historial']);
+    expect(partes).toEqual(['Resumen', 'Potreros', 'Operaciones', 'Historial', 'Registrar']);
   });
 
   it('el superadmin ve Usuarios en el menú; el capataz no', () => {
@@ -159,10 +159,10 @@ describe('Marco: barras y panel', () => {
       ...header.querySelectorAll('select, [data-testid^="boton-raza"], [data-testid="boton-tema"], [data-testid="boton-asistente"], [data-testid="avatar-usuario"], button[aria-label="Menú"]'),
     ].map((el) => el.getAttribute('data-testid') ?? el.getAttribute('aria-label'));
     expect(orden).toEqual(['Estancia', 'boton-raza-compu', 'boton-raza', 'avatar-usuario', 'Menú']);
-    // El de la compu (con la palabra) solo en la compu; el cuadrado, solo en el celular.
+    // El de la compu solo en la compu; el del celular, solo en el celular (los dos con la palabra).
     expect(header.querySelector('[data-testid="boton-raza-compu"]').className).toContain('hidden lg:block');
     expect(header.querySelector('[data-testid="boton-raza"]').className).toContain('lg:hidden');
-    expect(header.querySelector('[data-testid="boton-raza-compu"]').textContent).toBe('TTodo');
+    expect(header.querySelector('[data-testid="boton-raza-compu"]').textContent).toBe('Todos▾');
     const avatar = header.querySelector('[data-testid="avatar-usuario"]');
     expect(avatar.textContent).toBe('SU');
     expect(avatar.getAttribute('href')).toBe('/profile');
@@ -184,13 +184,16 @@ describe('Marco: barras y panel', () => {
     expect(fila.textContent).toContain('Mi perfil');
   });
 
-  it('la pestañita del borde derecho abre el asistente y se esconde mientras está abierto; Escape lo cierra (30/11)', async () => {
+  it('el botón redondo de abajo a la derecha abre el asistente y se esconde mientras está abierto; Escape lo cierra (05/12)', async () => {
     montar();
     const panel = () => contenedor.querySelector('[data-testid="panel-asistente"]');
-    const pestana = () => contenedor.querySelector('[data-testid="pestana-asistente"]');
+    const pestana = () => contenedor.querySelector('[data-testid="boton-asistente"]');
+    expect(contenedor.querySelector('[data-testid="pestana-asistente"]')).toBeNull();
     expect(panel().className).toContain('translate-x-full');
     expect(pestana().getAttribute('aria-label')).toBe('Abrir el asistente');
-    expect(pestana().className).toContain('right-0');
+    // En el celular, arriba del "+"; en la compu, en la esquina.
+    expect(pestana().className).toContain('right-3.5');
+    expect(pestana().className).toContain('lg:bottom-6');
     expect(pestana().className).not.toContain('lg:hidden');
     click(pestana());
     await act(async () => {});
@@ -221,10 +224,10 @@ describe('Marco: barras y panel', () => {
     expect(panel().className).toContain('translate-x-0');
   });
 
-  it('sin permiso de ver Pecuaria no hay pestañita del asistente', () => {
+  it('sin permiso de ver Pecuaria no hay botón del asistente', () => {
     estado.user = { nombre: 'Nadie', esSuperadmin: false, roles: [], permisos: [] };
     montar();
-    expect(contenedor.querySelector('[data-testid="pestana-asistente"]')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="boton-asistente"]')).toBeNull();
   });
 
   it('tirar hacia abajo con el dedo y soltar vuelve a armar la pantalla (como Instagram, 27/11)', async () => {

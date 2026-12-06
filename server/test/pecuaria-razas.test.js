@@ -2,7 +2,7 @@
 // Resumen, en la lista de potreros, en la ficha y en Historial.
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
-import { RAZAS, nombreRaza, porRaza, razaPorNombre } from '../src/pecuaria/razas.js';
+import { coincideRaza, listarRazas, nombreRaza, porRaza, razaPorNombre } from '../src/pecuaria/razas.js';
 import { useTestDatabase } from './helpers.js';
 import { dia, hoy, numeroDeLote, prepararCampo } from './pecuaria-helpers.js';
 import { sumarDias } from '../src/pecuaria/feedlot.service.js';
@@ -12,26 +12,37 @@ useTestDatabase();
 const API = '/api/pecuaria';
 
 describe('razas.js (puro)', () => {
-  it('la raza sale del nombre: lo que dice "Wagyu" es Wagyu, lo demás General', () => {
-    expect(razaPorNombre('Vacas de cría Wagyu')).toBe('WAGYU');
-    expect(razaPorNombre('TERNEROS/AS WAGYU')).toBe('WAGYU');
-    expect(razaPorNombre('Toros puros Wagyu 1-2')).toBe('WAGYU');
-    expect(razaPorNombre('Vacas de cría')).toBe('GENERAL');
+  it('la raza sale del nombre: lo que dice "Wagyu" es Wagyu, lo demás General', async () => {
+    expect(await razaPorNombre('Vacas de cría Wagyu')).toBe('WAGYU');
+    expect(await razaPorNombre('TERNEROS/AS WAGYU')).toBe('WAGYU');
+    expect(await razaPorNombre('Toros puros Wagyu 1-2')).toBe('WAGYU');
+    expect(await razaPorNombre('Vacas de cría')).toBe('GENERAL');
     // Una palabra entera, no un pedazo.
-    expect(razaPorNombre('Wagyuno')).toBe('GENERAL');
+    expect(await razaPorNombre('Wagyuno')).toBe('GENERAL');
   });
 
-  it('las razas van en orden, con su nombre', () => {
-    expect(RAZAS.map((r) => r.clave)).toEqual(['GENERAL', 'WAGYU']);
+  it('las razas salen de la tabla, en orden, con su nombre', async () => {
+    expect((await listarRazas()).map((r) => r.clave)).toEqual(['GENERAL', 'WAGYU']);
     expect(nombreRaza('WAGYU')).toBe('Wagyu');
   });
 
-  it('porRaza suma las cabezas y el valor de cada una, siempre las dos', () => {
+  it('el filtro RAZA es todo lo que no es General', () => {
+    expect(coincideRaza('WAGYU', 'RAZA')).toBe(true);
+    expect(coincideRaza('RAZA_PRUEBA', 'RAZA')).toBe(true);
+    expect(coincideRaza('GENERAL', 'RAZA')).toBe(false);
+    expect(coincideRaza('WAGYU', 'GENERAL')).toBe(false);
+    expect(coincideRaza('WAGYU', null)).toBe(true);
+  });
+
+  it('porRaza suma las cabezas y el valor de cada una, siempre las dos', async () => {
     expect(
-      porRaza([
-        { raza: 'WAGYU', cabezas: 10, valorUsd: 1000.5, valorCompleto: true },
-        { raza: 'WAGYU', cabezas: 5, valorUsd: 0, valorCompleto: false },
-      ]),
+      porRaza(
+        [
+          { raza: 'WAGYU', cabezas: 10, valorUsd: 1000.5, valorCompleto: true },
+          { raza: 'WAGYU', cabezas: 5, valorUsd: 0, valorCompleto: false },
+        ],
+        await listarRazas(),
+      ),
     ).toEqual([
       { raza: 'GENERAL', nombre: 'General', cabezas: 0, valorUsd: 0, valorCompleto: true },
       { raza: 'WAGYU', nombre: 'Wagyu', cabezas: 15, valorUsd: 1000.5, valorCompleto: false },
@@ -69,9 +80,9 @@ describe('la raza de las categorías (Configuración)', () => {
     const categorias = (await agent.get(`${API}/categorias`).expect(200)).body;
     expect(new Set(categorias.map((c) => c.raza))).toEqual(new Set(['GENERAL']));
     const opciones = (await agent.get(`${API}/categorias/opciones`).expect(200)).body;
-    expect(opciones.razas).toEqual([
-      { clave: 'GENERAL', nombre: 'General' },
-      { clave: 'WAGYU', nombre: 'Wagyu' },
+    expect(opciones.razas.map((r) => [r.clave, r.nombre])).toEqual([
+      ['GENERAL', 'General'],
+      ['WAGYU', 'Wagyu'],
     ]);
   });
 });
@@ -143,7 +154,7 @@ describe('el Resumen por raza', () => {
   it('una raza que no existe da 400', async () => {
     const { agent, campo } = await preparar();
     const { body } = await agent.get(`${API}/campos/${campo.id}/resumen`).query({ raza: 'ANGUS' }).expect(400);
-    expect(body.errors[0]).toBe('La raza tiene que ser WAGYU o GENERAL');
+    expect(body.errors[0]).toBe('Esa raza no existe');
     // Vacía es lo mismo que sin raza.
     expect((await agent.get(`${API}/campos/${campo.id}/resumen?raza=`).expect(200)).body.totales.total).toBe(200);
   });
@@ -178,7 +189,8 @@ describe('la raza en Potreros, en la ficha y en Historial', () => {
     ]);
     // Las cuentas de cada raza que hay, para la fila con el filtro Raza.
     expect(a.stock.cabezas).toBe(130);
-    expect(Object.keys(a.stock.porRaza).sort()).toEqual(['GENERAL', 'WAGYU']);
+    // RAZA: todo lo de raza junto (el filtro Raza con más de una raza).
+    expect(Object.keys(a.stock.porRaza).sort()).toEqual(['GENERAL', 'RAZA', 'WAGYU']);
     expect(a.stock.porRaza.WAGYU).toMatchObject({ cabezas: 30, kilos: 15000, kilosCompletos: true, cabHa: 0.3, kgPvHa: 150 });
     expect(a.stock.porRaza.GENERAL).toMatchObject({ cabezas: 100, cabHa: 1 });
     expect(Object.keys(lista.find((p) => p.nombre === 'B').stock.porRaza)).toEqual(['GENERAL']);
@@ -256,5 +268,37 @@ describe('el Resumen de un feedlot por raza', () => {
     const todos = (await agent.get(`${API}/resumen`).query({ grupo: 'feedlots', raza: 'GENERAL' }).expect(200)).body;
     expect(todos.estancias.map((e) => [e.sigla, e.cabezas])).toEqual([['FX', 80]]);
     expect(todos.totales.total).toBe(80);
+  });
+});
+
+// Escalable (05/12): las razas salen de los datos. Una segunda raza ficticia
+// ("Raza Prueba") se agrega desde la API, sin tocar código.
+describe('una segunda raza (ficticia)', () => {
+  it('se agrega, las categorías la toman del nombre y el filtro RAZA junta las dos de raza', async () => {
+    const { agent, campo, cat: cats, potrero } = await preparar();
+    const nueva = (await agent.post(`${API}/razas`).send({ nombre: 'Raza Prueba' }).expect(201)).body;
+    expect(nueva).toMatchObject({ clave: 'RAZA_PRUEBA', nombre: 'Raza Prueba' });
+    expect((await prisma.auditoria.findFirst({ where: { accion: 'RAZA_CREADA' } }))?.entidadId).toBe('RAZA_PRUEBA');
+    // No se repite.
+    await agent.post(`${API}/razas`).send({ nombre: 'raza prueba' }).expect(400);
+    expect((await agent.get(`${API}/razas`).expect(200)).body.map((r) => r.clave)).toEqual(['GENERAL', 'WAGYU', 'RAZA_PRUEBA']);
+
+    const cat = (await agent.post(`${API}/categorias`).send({ nombre: 'Vacas Raza Prueba' }).expect(201)).body;
+    expect(cat.raza).toBe('RAZA_PRUEBA');
+    cats['Vacas Raza Prueba'] = cat.id;
+    await potrero('E', { hectareas: 20, usoNombre: 'Campo natural', lotes: [['E prueba', 'Vacas Raza Prueba', 10, 400]] });
+
+    const todo = await resumen(agent, campo);
+    expect(todo.razas.map((r) => [r.raza, r.cabezas])).toEqual([
+      ['GENERAL', 150],
+      ['WAGYU', 50],
+      ['RAZA_PRUEBA', 10],
+    ]);
+    // RAZA: todo lo que no es General (Wagyu + Raza Prueba).
+    expect((await resumen(agent, campo, 'RAZA')).totales.total).toBe(60);
+    expect((await resumen(agent, campo, 'RAZA_PRUEBA')).totales.total).toBe(10);
+    expect((await resumen(agent, campo, 'GENERAL')).totales.total).toBe(150);
+    // Una que no existe sigue dando 400.
+    await agent.get(`${API}/campos/${campo.id}/resumen`).query({ raza: 'ANGUS' }).expect(400);
   });
 });

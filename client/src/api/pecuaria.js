@@ -59,6 +59,10 @@ export const getResumen = (campoId, { raza } = {}) => api.get(`/pecuaria/campos/
 // Todas las estancias del usuario, sumadas (con una fila por estancia). Con
 // grupo 'feedlots', los feedlots.
 export const getResumenTodas = (grupo = 'estancias', { raza } = {}) => api.get('/pecuaria/resumen', { params: { grupo, ...conRaza(raza) } });
+// La evolución de cabezas y valor en el tiempo (05/12): de una estancia o de
+// todas las del usuario.
+export const getEvolucion = (campoId, { raza } = {}) => api.get(`/pecuaria/campos/${campoId}/evolucion`, { params: conRaza(raza) });
+export const getEvolucionTodas = (grupo = 'estancias', { raza } = {}) => api.get('/pecuaria/evolucion', { params: { grupo, ...conRaza(raza) } });
 // El análisis del feedlot, corral por corral: uno, o todos los del usuario.
 export const getFeedlot = (campoId, { raza } = {}) => api.get(`/pecuaria/campos/${campoId}/feedlot`, { params: conRaza(raza) });
 export const getFeedlots = ({ raza } = {}) => api.get('/pecuaria/feedlots', { params: conRaza(raza) });
@@ -170,3 +174,6 @@ export const completarPartida = (loteId, partidaId, datos) => api.patch(`/pecuar
 export const anotarAparte = (loteId, datos) => api.post(`/pecuaria/lotes/${loteId}/apartes`, datos);
 export const anularAparte = (id) => api.post(`/pecuaria/apartes/${id}/anular`);
 export const getOpcionesCategoria = () => api.get('/pecuaria/categorias/opciones');
+// Las razas (05/12): salen de los datos; se agregan en Configuración.
+export const getRazas = () => api.get('/pecuaria/razas');
+export const crearRaza = (nombre) => api.post('/pecuaria/razas', { nombre });

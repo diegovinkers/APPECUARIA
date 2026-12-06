@@ -18,7 +18,7 @@ import { envolverLoYaCargado } from '../pecuaria/operaciones.migracion.js';
 import { rellenarPartidas } from '../pecuaria/partidas.migracion.js';
 import { grupoDeManejo } from '../pecuaria/mezcla.js';
 import { lineaDicosePorNombre } from '../pecuaria/dicose.js';
-import { razaPorNombre } from '../pecuaria/razas.js';
+import { asegurarRazas, razaPorNombre } from '../pecuaria/razas.js';
 
 export class SeedError extends Error {}
 
@@ -42,6 +42,8 @@ export async function seedPecuaria(prisma, log = console.log) {
     }
     log(`Usos de suelo creados: ${USOS_SUELO.length}`);
   }
+  // Las razas de base (05/12): la migración las crea; esto, por si faltan.
+  await asegurarRazas(prisma);
   if ((await prisma.categoria.count()) === 0) {
     for (const [i, categoria] of CATEGORIAS.entries()) {
       await prisma.categoria.create({
@@ -51,7 +53,7 @@ export async function seedPecuaria(prisma, log = console.log) {
           // Fase 2: el grupo de manejo y la línea de DICOSE de arranque.
           grupoManejo: grupoDeManejo(categoria.nombre),
           lineaDicose: lineaDicosePorNombre(categoria.nombre),
-          raza: razaPorNombre(categoria.nombre),
+          raza: await razaPorNombre(categoria.nombre),
           orden: (i + 1) * 10,
           alias: { create: textosAlias(categoria).map((texto) => ({ texto })) },
         },

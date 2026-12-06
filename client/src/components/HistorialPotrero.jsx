@@ -118,8 +118,8 @@ export default function HistorialPotrero({ filas, potreroId, hoy = new Date().to
           {filas.length ? 'No hay filas con este filtro.' : 'Todavía no hay movimientos ni eventos.'}
         </p>
       ) : (
-        // En el celular, lugar a la derecha para la pestañita IA (no tapa cab/ha).
-        <div className="mr-7 overflow-hidden rounded-lg border border-suelo-300 bg-superficie md:mr-0" data-testid="tabla-historial">
+        // El asistente ya no es una pestañita a media altura (05/12): la tabla usa todo el ancho.
+        <div className="overflow-hidden rounded-lg border border-suelo-300 bg-superficie" data-testid="tabla-historial">
           <table className="w-full table-fixed border-separate border-spacing-0 text-left text-[15px] md:table-auto">
             <thead className="text-xs text-suelo-600">
               <tr>

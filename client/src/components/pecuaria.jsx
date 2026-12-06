@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { GENERAL, nombreRaza } from './razas';
 // Piezas visuales de Pecuaria, pensadas primero para el celular.
 
 export const formatNumero = (n, decimales = 0) =>
@@ -40,7 +41,11 @@ export function cabezasPorCategoria(lotes = []) {
   const porCategoria = new Map();
   // Lo Wagyu se nota sin exagerar (04/12): las categorías Wagyu ya lo dicen en
   // el nombre; si alguna no, va "(W)".
-  const nombre = (l) => (l.raza === 'WAGYU' && !/wagyu/i.test(l.categoria) ? `${l.categoria} (W)` : l.categoria);
+  const nombre = (l) => {
+    if (!l.raza || l.raza === GENERAL) return l.categoria;
+    const raza = nombreRaza(l.raza);
+    return l.categoria.toLowerCase().includes(raza.toLowerCase()) ? l.categoria : `${l.categoria} (${raza.charAt(0).toUpperCase()})`;
+  };
   for (const l of lotes) if (l.cabezas > 0) porCategoria.set(nombre(l), (porCategoria.get(nombre(l)) ?? 0) + l.cabezas);
   if (!porCategoria.size) return 'vacío';
   return [...porCategoria]

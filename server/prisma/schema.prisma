@@ -443,8 +443,10 @@ model Categoria {
   lineaDicose      String?      @map("linea_dicose") @db.VarChar(30)
   /// La raza (04/12/2026): aparte del nombre, para ver Wagyu y General por
   /// separado. Nunca vacía; por defecto General. Sale del nombre al crearla
-  /// (razas.js) y se cambia en Configuración.
-  raza             Raza         @default(GENERAL)
+  /// (razas.js) y se cambia en Configuración. Desde el 05/12 es la clave de
+  /// una fila de la tabla raza (las razas salen de los datos).
+  raza             String       @default("GENERAL") @db.VarChar(30)
+  razaDatos        Raza         @relation(fields: [raza], references: [clave], onUpdate: Cascade)
 
   alias          CategoriaAlias[]
   lineasStock    VersionStockLinea[]
@@ -457,11 +459,17 @@ model Categoria {
 }
 
 /// Igual que UsoSueloAlias, para las categorías.
-/// Las razas (04/12/2026). Por ahora solo Wagyu se separa; el resto es
-/// General. Más razas: un valor nuevo acá y en razas.js.
-enum Raza {
-  GENERAL
-  WAGYU
+/// Las razas (04/12/2026; tabla desde el 05/12). GENERAL es la general y
+/// todas las demás son "de raza" (hoy, Wagyu). Se agregan en Configuración →
+/// Razas; no se borran (una categoría las usa).
+model Raza {
+  clave      String      @id @db.VarChar(30)
+  nombre     String      @unique @db.VarChar(60)
+  orden      Int         @default(0)
+  creadoEn   DateTime    @default(now()) @map("creado_en")
+  categorias Categoria[]
+
+  @@map("raza")
 }
 
 /// Grupos de manejo (decisión de Diego, 02/12): qué no se suele mezclar.

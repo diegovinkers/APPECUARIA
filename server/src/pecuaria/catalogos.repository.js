@@ -8,16 +8,17 @@ import { normalizarTexto } from './normalizar.js';
 import { deducirSexo } from './sexo.js';
 import { grupoDeManejo } from './mezcla.js';
 import { lineaDicosePorNombre } from './dicose.js';
-import { potrerosQueSeMezclarian, razaPorNombre } from './razas.js';
+import { exigirRaza, nombreRaza, potrerosQueSeMezclarian, razaPorNombre } from './razas.js';
 
 // Lo que una categoría nueva toma de su nombre si no viene elegido. Lo usan
 // la Configuración, el seed y los procesos (Terneros/as).
-export function deLaCategoria(nombre, data = {}) {
+export async function deLaCategoria(nombre, data = {}) {
+  await exigirRaza(data.raza);
   return {
     sexo: data.sexo === undefined ? deducirSexo(nombre) : data.sexo,
     grupoManejo: data.grupoManejo === undefined ? grupoDeManejo(nombre) : data.grupoManejo,
     lineaDicose: data.lineaDicose === undefined ? lineaDicosePorNombre(nombre) : data.lineaDicose,
-    raza: data.raza === undefined ? razaPorNombre(nombre) : data.raza,
+    raza: data.raza === undefined ? await razaPorNombre(nombre) : data.raza,
   };
 }
 
@@ -64,7 +65,7 @@ function catalogoConAlias({ modelo, aliasModelo, fk, etiqueta, campos, alCrear =
     },
 
     async create({ alias = [], ...datos }) {
-      const data = alCrear(datos);
+      const data = await alCrear(datos);
       const lista = textos([data.nombre, ...alias]);
       await assertAliasLibres(lista);
       try {
@@ -126,13 +127,14 @@ export const categorias = catalogoConAlias({
   campos: ['especie', 'sexo', 'idCategoriaCigam', 'pesoPromedioKg', 'precioUsd', 'precioPor', 'grupoManejo', 'lineaDicose', 'raza'],
   // Lo que no viene sale del nombre: el sexo ("Terneras" → HEMBRA), el grupo
   // de manejo, la línea de DICOSE (fase 2) y la raza ("… Wagyu" → WAGYU).
-  alCrear: (data) => ({ ...data, ...deLaCategoria(data.nombre, data) }),
+  alCrear: async (data) => ({ ...data, ...(await deLaCategoria(data.nombre, data)) }),
   // Cambiar la raza (04/12): no, si algún potrero quedaría con Wagyu y General.
   antesDeEditar: async (antes, data) => {
     if (!data.raza || data.raza === antes.raza) return;
+    await exigirRaza(data.raza);
     const potreros = await potrerosQueSeMezclarian(prisma, antes.id, data.raza);
     if (potreros.length) {
-      throw badRequest(`Cambiar la raza de ${antes.nombre} juntaría Wagyu y General en ${potreros.join(', ')}: primero separalos`);
+      throw badRequest(`Cambiar la raza de ${antes.nombre} juntaría ${nombreRaza(data.raza)} y ${nombreRaza(antes.raza)} en ${potreros.join(', ')}: primero separalos`);
     }
   },
 });

@@ -22,7 +22,7 @@ import { hace, textoDescanso, textoMomento } from '../components/pasto';
 import { rutaLluvia, rutaPasto } from '../navegacion/menu';
 import { mesesDeLluvia, textoComparacion, textoMm, textoSemanasSinDato } from '../components/lluvia';
 import { EsqueletoFicha } from '../components/Esqueleto';
-import { nombreFiltro, nombreRaza, stockDeRaza } from '../components/razas';
+import { ESTILO_TONO, nombreFiltro, nombreRaza, stockDeRaza } from '../components/razas';
 import { useRaza } from '../context/RazaContext';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
@@ -211,7 +211,7 @@ export default function PotreroPage() {
       <section className="mt-3" data-testid="lotes-hoy">
         <h2 className="mb-1.5 text-sm font-semibold text-suelo-700">Lotes hoy</h2>
         {stock?.lineas.length > 0 ? (
-          <div className="mr-7 overflow-hidden rounded-lg border border-suelo-200 bg-superficie md:mr-0">
+          <div className="overflow-hidden rounded-lg border border-suelo-200 bg-superficie">
             <table className="w-full text-sm">
               <thead className="bg-suelo-100 text-xs text-suelo-600">
                 <tr>
@@ -707,7 +707,7 @@ function NumerosHoy({ stock }) {
   const peso = stock.cabezas && stock.kilosCompletos && stock.kilos != null ? stock.kilos / stock.cabezas : null;
   const celda = 'flex min-w-0 flex-col items-center rounded-md bg-superficie px-1 py-1';
   return (
-    <div className={`mr-7 mt-2 grid ${stock.valorUsd > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 text-center md:mr-0`} data-testid="numeros-hoy">
+    <div className={`mt-2 grid ${stock.valorUsd > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 text-center`} data-testid="numeros-hoy">
       <div className={celda}>
         <strong className="truncate text-base tabular-nums leading-tight">{formatNumero(stock.cabezas)}</strong>{' '}
         <span className="text-xs text-suelo-500">cab</span>
@@ -748,7 +748,7 @@ function LoteFila({ linea: l, esCorral }) {
         </Link>
         {/* La raza (04/12): solo se marca Wagyu, como la [W] de Potreros. */}
         {l.raza && l.raza !== 'GENERAL' && (
-          <span className="ml-1.5 rounded bg-trigo-100 px-1 text-[11px] font-semibold text-trigo-600 ring-1 ring-inset ring-trigo-300" data-testid="raza-lote">
+          <span className={`ml-1.5 rounded border px-1 text-[11px] font-semibold ${ESTILO_TONO.raza}`} data-testid="raza-lote">
             {nombreRaza(l.raza)}
           </span>
         )}

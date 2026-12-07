@@ -77,6 +77,10 @@ describe('los nombres (columna Movimiento)', () => {
     expect(nombreOperacion({ tipo: 'MANGA', eventos: [], movimientos: [], cantidadLotes: 1 })).toBe('Cambio de potrero');
     expect(nombreOperacion({ tipo: 'ENTRE_CAMPOS', destinoTraslado: 'Estancia Río', eventos: [], movimientos: [] })).toBe('Traslado a Estancia Río');
     expect(nombreOperacion({ tipo: 'MANGA', eventos: [], movimientos: ['Venta o faena'] })).toBe('Venta o faena');
+    // Al feedlot / Sacar a campo (07/12): el título con el motivo, sin repetir "Al feedlot".
+    expect(nombreOperacion({ tipo: 'FEEDLOT', titulo: 'Al feedlot · Engorde / terminación', eventos: [], movimientos: ['Al feedlot'] })).toBe('Al feedlot · Engorde / terminación');
+    expect(nombreOperacion({ tipo: 'FEEDLOT', titulo: 'Sacar a campo · Recría', eventos: ['Pesada'], movimientos: ['Sacar a campo'] })).toBe('Sacar a campo · Recría · Pesada');
+    expect(nombreMovimiento({ modo: 'ENTERO', tipo: { clave: 'SALIDA_FEEDLOT', nombre: 'Sacar a campo' } })).toBe('Sacar a campo');
   });
 });
 

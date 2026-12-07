@@ -15,6 +15,8 @@ const TRAZOS = {
   potreros: 'M4 21V7l2-3 2 3v14M16 21V7l2-3 2 3v14M8 9h8M8 15h8',
   movimientos: 'M7 10h14l-4-4M17 14H3l4 4',
   registro: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M9 8h6M9 12h6M9 16h4',
+  // Un corral (feedlot, 07/12): la cerca.
+  feedlot: 'M3 9h18M3 15h18M5 5v14M12 5v14M19 5v14',
   traslado: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M5 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   multiple: 'M4 6h12l-3-3M20 12H8l3 3M4 18h12l-3-3',
   pecuaria: 'M12 10a6 6 0 0 0-6-6H3v2a6 6 0 0 0 6 6h3M12 14a6 6 0 0 1 6-6h3v1a6 6 0 0 1-6 6h-3M12 20V10',
@@ -52,6 +54,8 @@ const TRAZOS = {
   embriones: 'M5 12a7 7 0 1 0 14 0 7 7 0 1 0-14 0M8.5 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M11.5 15a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   tratamiento: 'M4 7h16v12H4zM9 7V5h6v2M12 10v6M9 13h6',
   check: 'M5 12l5 5L20 7',
+  // Objetivos y tareas (06/12): una tablilla con un tilde.
+  tareas: 'M9 3h6v3H9zM8 4.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-2M9 14l2 2 4-4',
   // Pasto de los potreros (26/11): unas matas de pasto sobre el suelo.
   lluvia: 'M7 16a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a3.5 3.5 0 0 1 0 7M8 19l-1 2M12 19l-1 2M16 19l-1 2',
   pasto: 'M3 20h18M6 20c0-4-1-7-3-9M8 20c0-5 1-9 4-12M12 20c0-6 1-10 0-14M16 20c0-4 1-7 4-9M14 20c1-5 3-8 6-10',

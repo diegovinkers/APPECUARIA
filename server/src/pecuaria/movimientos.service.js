@@ -37,6 +37,7 @@ import { comoPedido, composicionDelLote } from './partidas.js';
 import { conAparte, lineaConPartidas, partidasDeLinea, textoSale } from './partidas.vista.js';
 import { anularApartesDeMovimientos, apartesDelMovimiento, apartesVigentes, historialApartes } from './apartes.js';
 import { controlarCorrigeA } from './corrige.js';
+import { DIRECCION, TIPO_DE_DIRECCION, direccionEntre, direccionEntreIds, usarFeedlot } from './feedlot.pareja.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const potreroSelect = { id: true, nombre: true, campoId: true, tipo: true, hectareas: true, hectareasAConfirmar: true, areaUtilizable: true };
@@ -135,7 +136,9 @@ export async function otroLoteJunto(db, foto, lote) {
 // interno: lo pide un proceso (sus cargas tienen sus propias reglas de juntar y
 // separar): no se aplican las reglas de grupos del "+" (plan 2026-12-02-lotes-grupos).
 // controlMezcla: false en un múltiple (lo controla al final, separanLotes).
-async function planificar(db, pedido, { entreCampos = false, manga = null, aplicando = false, interno = false, controlMezcla = true } = {}) {
+// feedlot: { direccion } (Al feedlot o Sacar a campo, feedlot.movimientos.js):
+// cruza de una estancia a su feedlot o al revés, como entre campos.
+async function planificar(db, pedido, { entreCampos = false, feedlot = null, manga = null, aplicando = false, interno = false, controlMezcla = true } = {}) {
   let body = pedido;
   const { loteOrigenId, cabezas: m, destinoPotreroId } = body;
   let { modo } = body;
@@ -166,21 +169,33 @@ async function planificar(db, pedido, { entreCampos = false, manga = null, aplic
     const mezcla = await mezclaDeProcesoAlLlegar(db, lote.id, destino.id);
     if (mezcla) throw badRequest(mezcla);
   }
-  if (entreCampos) {
+  const cruza = entreCampos || feedlot != null;
+  if (cruza) {
     if (destino.campoId === origen.campoId) {
       throw badRequest('El destino tiene que ser de otro campo: para moverlos dentro del mismo, usá "Mover entre potreros"');
     }
     if (modo !== 'NUEVO' && modo !== 'ENTERO') throw badRequest('Entre campos se forma un lote nuevo o se lleva el lote entero');
+    // Entre una estancia y su feedlot, solo con Al feedlot o Sacar a campo
+    // (diseño 2026-12-07-feedlot-y-campo); y esos, solo entre los dos.
+    const direccion = await direccionEntreIds(db, origen.campoId, destino.campoId);
+    if (feedlot && direccion !== feedlot.direccion) {
+      throw badRequest(
+        feedlot.direccion === DIRECCION.ENTRADA ? 'El destino tiene que ser un corral del feedlot de esta estancia' : 'El destino tiene que ser un potrero de la estancia de este feedlot',
+      );
+    }
+    if (!feedlot && direccion) throw badRequest(usarFeedlot(direccion, await db.campo.findUnique({ where: { id: destino.campoId }, select: { nombre: true } })));
   } else if (destino.campoId !== origen.campoId) {
+    const direccion = await direccionEntreIds(db, origen.campoId, destino.campoId);
+    if (direccion) throw badRequest(usarFeedlot(direccion, await db.campo.findUnique({ where: { id: destino.campoId }, select: { nombre: true } })));
     throw badRequest('El potrero de destino es de otro campo: usá "Mover entre campos"');
   }
   const mismoPotrero = destino.id === origen.id;
   const fotoDestino = mismoPotrero ? fotoOrigen : await fotoActual(db, destino.id);
   if (!interno && !body.parteFamilia) {
-    body = await reglasDeGrupos(db, body, { lote, origen, destino, fotoOrigen, fotoDestino, mismoPotrero, entreCampos, manga, n, controlMezcla });
+    body = await reglasDeGrupos(db, body, { lote, origen, destino, fotoOrigen, fotoDestino, mismoPotrero, entreCampos: cruza, manga, n, controlMezcla });
     modo = body.modo;
   }
-  const madres = body.destete ? await controlarDestete(db, body, { lote, origen, mismoPotrero, entreCampos }) : null;
+  const madres = body.destete ? await controlarDestete(db, body, { lote, origen, mismoPotrero, entreCampos: cruza }) : null;
 
   const dia = body.fecha ?? hoyISO();
   for (const [p, foto] of [[origen, fotoOrigen], [destino, fotoDestino]]) {
@@ -309,8 +324,11 @@ async function planificar(db, pedido, { entreCampos = false, manga = null, aplic
     dia,
     modo,
     entreCampos,
+    feedlot,
     madres,
     pesoMovidos: pm ?? null,
+    // Para el resultado del encierre (Sacar a campo): el peso que tenía el lote.
+    pesoLote: p ?? null,
     guia: entreCampos ? (body.guia ?? null) : null,
     cabezas: m,
     pesoPromedioKg: body.pesoPromedioKg ?? null,
@@ -369,7 +387,7 @@ async function avisosDeProceso(db, plan, body) {
 
 // R10 (reglas del campo): lo que queda junto en el potrero de destino después
 // de mover. Si se suman a un lote, toman su lugar (no se agregan aparte).
-async function avisosDeMezclaMover(db, plan) {
+export async function avisosDeMezclaMover(db, plan) {
   if (plan.mismoPotrero) return [];
   const ids = plan.fotoDestino.lineas.filter((l) => l.cabezas > 0).map((l) => l.loteId);
   const conProcesos = { procesos: { where: { hasta: null, proceso: { estado: 'ABIERTO' } }, select: { rol: true, proceso: { select: { id: true, nombre: true } } } } };
@@ -465,9 +483,10 @@ export async function aplicar(
   tx,
   body,
   usuarioId,
-  { entreCampos = false, eventoId = null, procesoId = null, registroId = null, paso = null, porManga = false, controlMezcla = true } = {},
+  { entreCampos = false, feedlot = null, eventoId = null, procesoId = null, registroId = null, paso = null, porManga = false, controlMezcla = true } = {},
 ) {
-  const plan = await planificar(tx, body, { entreCampos, manga: eventoId ? { operacionId: eventoId, porManga } : null, aplicando: true, interno: procesoId != null, controlMezcla });
+  // feedlot: { direccion, causaId, encierre? } (feedlot.movimientos.js).
+  const plan = await planificar(tx, body, { entreCampos, feedlot, manga: eventoId ? { operacionId: eventoId, porManga } : null, aplicando: true, interno: procesoId != null, controlMezcla });
   // El pedido como se hace (las reglas de grupos lo pueden cambiar).
   body = plan.pedido ?? body;
   const { lote, origen, destino, dia } = plan;
@@ -506,7 +525,7 @@ export async function aplicar(
       }
     }
   }
-  await entradaAlCorral(tx, plan, { entreCampos });
+  const encierre = await entradaAlCorral(tx, plan, { entreCampos, feedlot });
   if (plan.modo === 'ENTERO' || plan.modo === 'CATEGORIA') {
     // Entre campos, el lote entero pasa a la otra estancia. Con un apodo que
     // allá ya usa otro lote, se le suma "(2)" (el nombre es único por estancia).
@@ -538,7 +557,13 @@ export async function aplicar(
   const vOrigen = await crearVersion(tx, { ...comun, potreroId: origen.id, lineas: plan.lineasOrigen });
   const vDestino = plan.mismoPotrero ? vOrigen : await crearVersion(tx, { ...comun, potreroId: destino.id, lineas: plan.lineasDestino });
 
-  const tipo = entreCampos ? await tipoPorClave(tx, 'ENTRE_CAMPOS') : plan.madres ? await tipoPorClave(tx, 'DESTETE') : await tipoDeModo(tx, plan.modo);
+  const tipo = feedlot
+    ? await tipoPorClave(tx, TIPO_DE_DIRECCION[feedlot.direccion])
+    : entreCampos
+      ? await tipoPorClave(tx, 'ENTRE_CAMPOS')
+      : plan.madres
+        ? await tipoPorClave(tx, 'DESTETE')
+        : await tipoDeModo(tx, plan.modo);
   plan.movimiento = await tx.movimiento.create({
     data: {
       campoId: lote.campoId,
@@ -556,6 +581,8 @@ export async function aplicar(
       nota: plan.nota,
       // Entre campos: la otra estancia (así aparece también en su lista) y la guía.
       ...(entreCampos && { campoOtroId: destino.campoId, guia: plan.guia }),
+      // Al feedlot / Sacar a campo: el otro lado, el motivo y el encierre.
+      ...(feedlot && { campoOtroId: destino.campoId, causaId: feedlot.causaId, encierre: encierre ?? undefined }),
       // Destete: el lote de las madres.
       ...(plan.madres && { loteMadresId: plan.madres.id }),
       eventoId,
@@ -597,9 +624,30 @@ async function marcarOperacionDeLotes(tx, plan, eventoId) {
 // fecha del movimiento y el peso de los que llegan. Dentro del mismo campo
 // (de un corral a otro), una parte que forma un lote nuevo conserva la
 // entrada del lote del que salió: los animales entraron al feedlot ese día.
-async function entradaAlCorral(tx, plan, { entreCampos }) {
-  if (plan.destino.tipo !== 'CORRAL' || plan.mismoPotrero) return;
+// Al feedlot (diseño 2026-12-07-feedlot-y-campo): la entrada es siempre la de
+// hoy (una vuelta al corral empieza de cero); se guarda la de antes en el
+// movimiento, para revertir. Sacar a campo: el lote entero que sale deja su
+// entrada (queda en el resultado del encierre). Devuelve lo que va en
+// movimiento.encierre (o null).
+async function entradaAlCorral(tx, plan, { entreCampos, feedlot = null }) {
+  if (feedlot?.direccion === DIRECCION.SALIDA) {
+    if (plan.loteDestino.id !== plan.lote.id) return feedlot.encierre ?? null;
+    await tx.lote.update({ where: { id: plan.lote.id }, data: { fechaEntrada: null, pesoEntradaKg: null } });
+    return { ...feedlot.encierre, loteEntero: true };
+  }
+  if (plan.destino.tipo !== 'CORRAL' || plan.mismoPotrero) return null;
   const lote = await tx.lote.findUnique({ where: { id: plan.loteDestino.id }, select: { fechaEntrada: true, pesoEntradaKg: true } });
+  if (feedlot?.direccion === DIRECCION.ENTRADA) {
+    const fechaEntrada = aFecha(plan.dia);
+    const pesoEntradaKg = plan.pesoMovidos ?? null;
+    await tx.lote.update({ where: { id: plan.loteDestino.id }, data: { fechaEntrada, pesoEntradaKg } });
+    return {
+      fechaEntrada: plan.dia,
+      pesoEntradaKg: pesoEntradaKg == null ? null : Number(pesoEntradaKg),
+      // La entrada que tenía el lote (si es el mismo que entra), para revertir.
+      antes: plan.loteDestino.id === plan.lote.id ? { fechaEntrada: fechaISO(lote.fechaEntrada), pesoEntradaKg: lote.pesoEntradaKg == null ? null : Number(lote.pesoEntradaKg) } : null,
+    };
+  }
   const nuevoDeOtro = !entreCampos && plan.modo === 'NUEVO';
   const fecha = entreCampos ? aFecha(plan.dia) : nuevoDeOtro ? plan.lote.fechaEntrada : null;
   const peso = entreCampos ? (plan.pesoMovidos ?? null) : nuevoDeOtro ? plan.lote.pesoEntradaKg : null;
@@ -608,6 +656,7 @@ async function entradaAlCorral(tx, plan, { entreCampos }) {
     ...(lote.pesoEntradaKg == null && peso != null && { pesoEntradaKg: peso }),
   };
   if (Object.keys(data).length) await tx.lote.update({ where: { id: plan.loteDestino.id }, data });
+  return null;
 }
 
 // Lo que se audita de un paso.
@@ -726,9 +775,13 @@ export const datosOperacion = ({ id, tipo, titulo, estado }) => ({ id, tipo, tit
 // (filtro: filtroCampos de alcance.js; undefined = todas), cada potrero viene
 // completo, como en la lista de potreros: qué hay (categorías y cabezas) y su
 // uso, para elegir bien el destino. De las otras, solo el id y el nombre.
+// El feedlot de la propia estancia (o la estancia del propio feedlot) no se
+// ofrece: entre los dos se mueve con Al feedlot y Sacar a campo (diseño
+// 2026-12-07-feedlot-y-campo).
 export async function destinosEntreCampos(origenCampoId, filtro) {
+  const origen = await prisma.campo.findUnique({ where: { id: origenCampoId }, select: { id: true, tipo: true, estanciaId: true } });
   const donde = { activo: true, id: { not: origenCampoId } };
-  const campos = await prisma.campo.findMany({
+  const todos = await prisma.campo.findMany({
     where: donde,
     select: {
       id: true,
@@ -736,12 +789,14 @@ export async function destinosEntreCampos(origenCampoId, filtro) {
       nombre: true,
       // Con Manga (estancia o granja) se puede dejar ahí, sin potrero de destino.
       tipo: true,
+      estanciaId: true,
       potreros: { where: { activo: true, tipo: { not: 'MANGA' } }, select: { id: true, nombre: true }, orderBy: [{ orden: 'asc' }, { nombre: 'asc' }] },
     },
     orderBy: [{ orden: 'asc' }, { sigla: 'asc' }],
   });
+  const campos = todos.filter((c) => !direccionEntre(origen, c));
   const completos = new Map((await listPotrerosTodas({ ...donde, ...filtro })).map((p) => [p.id, p]));
-  return campos.map((c) => ({ ...c, potreros: c.potreros.map((p) => completos.get(p.id) ?? p) }));
+  return campos.map(({ estanciaId, ...c }) => ({ ...c, potreros: c.potreros.map((p) => completos.get(p.id) ?? p) }));
 }
 
 const campoDe = (db, id) => db.campo.findUnique({ where: { id }, select: { id: true, sigla: true, nombre: true } });
@@ -760,7 +815,7 @@ class Simulacion extends Error {
 // eligió el potrero de destino, de la Manga de destino a ese potrero. Queda
 // abierta mientras le queden animales en alguna de las dos Mangas.
 
-const campoSelect = { id: true, sigla: true, nombre: true, tipo: true };
+const campoSelect = { id: true, sigla: true, nombre: true, tipo: true, estanciaId: true };
 
 async function cadenaEntreCampos(tx, body, usuarioId) {
   const lote = await tx.lote.findUnique({
@@ -775,6 +830,8 @@ async function cadenaEntreCampos(tx, body, usuarioId) {
   const campoDestino = final?.campo ?? (body.campoDestinoId ? await tx.campo.findUnique({ where: { id: body.campoDestinoId }, select: campoSelect }) : null);
   if (!campoDestino) throw badRequest('Elegí la estancia de destino');
   if (campoDestino.id === lote.campoId) throw badRequest('El destino tiene que ser de otro campo: para moverlos dentro del mismo, usá "Mover entre potreros"');
+  const alFeedlot = direccionEntre(lote.campo, campoDestino);
+  if (alFeedlot) throw badRequest(usarFeedlot(alFeedlot, campoDestino));
   if (esManga(final)) final = null; // a la Manga de destino: quedan esperando ahí
   const mangaDestino = llevaManga(campoDestino) ? await mangaDe(tx, campoDestino.id) : null;
   if (!mangaDestino && !final) throw badRequest('Elegí el corral de destino');
@@ -1182,7 +1239,7 @@ async function estadoEventos(db, eventoIds) {
   return estado;
 }
 
-const AGRUPAN = new Set(['MULTIPLE', 'ENTRE_CAMPOS', 'PROCESO']);
+const AGRUPAN = new Set(['MULTIPLE', 'ENTRE_CAMPOS', 'FEEDLOT', 'PROCESO']);
 const seAgrupa = (ev) => AGRUPAN.has(ev.tipo) || (ev.tipo === 'REVERSION' && ev.revierteA != null && AGRUPAN.has(ev.revierteA.tipo));
 // Un movimiento suelto: sin operación (lo de antes de la fase 2) o de una SIMPLE.
 export const suelto = (m) => m.eventoId == null || m.evento?.tipo === 'SIMPLE';
@@ -1214,6 +1271,8 @@ export async function aItems(db, movimientos) {
     campo: m.campo ?? null,
     campoOtro: m.campoOtro ?? null,
     loteMadres: m.loteMadres ?? null,
+    // Al feedlot / Sacar a campo: la entrada al corral y, al salir, el resultado del encierre.
+    encierre: m.encierre ?? null,
     nota: m.nota,
     usuario: m.usuario?.nombre ?? null,
     creadoEn: m.creadoEn,
@@ -1403,6 +1462,18 @@ export async function deshacer(tx, m, usuarioId, eventoId = null, paso = null) {
     });
   }
 
+  // Al feedlot / Sacar a campo: el lote entero vuelve con la entrada que tenía.
+  if (m.encierre && m.loteOrigenId === m.loteDestinoId && m.loteOrigenId != null) {
+    const e = m.encierre;
+    const entrada = e.loteEntero ? { fechaEntrada: e.fechaEntrada, pesoEntradaKg: e.pesoEntradaKg } : (e.antes ?? null);
+    if (entrada) {
+      await tx.lote.update({
+        where: { id: m.loteOrigenId },
+        data: { fechaEntrada: entrada.fechaEntrada ? aFecha(entrada.fechaEntrada) : null, pesoEntradaKg: entrada.pesoEntradaKg ?? null },
+      });
+    }
+  }
+
   const fecha = aFecha(hoyISO());
   const nota = `Reversión del movimiento del ${fechaUY(fechaISO(m.fecha))}`;
   // Cada línea vuelve con la composición que tenía (desdeLineaId).
@@ -1513,7 +1584,7 @@ export async function revertir(id, usuarioId, { motivo = null } = {}) {
   };
 }
 
-const NOMBRE_EVENTO = { MULTIPLE: 'movimiento múltiple', ENTRE_CAMPOS: 'movimiento entre campos', REVERSION: 'reversión', PROCESO: 'proceso' };
+const NOMBRE_EVENTO = { MULTIPLE: 'movimiento múltiple', ENTRE_CAMPOS: 'movimiento entre campos', FEEDLOT: 'movimiento del feedlot', REVERSION: 'reversión', PROCESO: 'proceso' };
 
 // La estancia de un evento (para el control de alcance de la ruta).
 export async function campoDeEvento(id) {

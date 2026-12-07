@@ -34,6 +34,8 @@ export function EstanciaProvider({ children }) {
   const [campos, setCampos] = useState(null);
   const [seleccion, setSeleccion] = useState(leerGuardada);
   const [errors, setErrors] = useState([]);
+  // Sube cuando algo cambió los campos (Configuración → Feedlot): se piden de nuevo.
+  const [vuelta, setVuelta] = useState(0);
 
   useEffect(() => {
     if (!habilitado) {
@@ -46,7 +48,7 @@ export function EstanciaProvider({ children }) {
         setSeleccion((actual) => seleccionValida(actual, data));
       })
       .catch((error) => setErrors(getErrorMessages(error, 'No se pudieron cargar las estancias')));
-  }, [habilitado]);
+  }, [habilitado, vuelta]);
 
   // id de un campo, TODAS o FEEDLOTS.
   function setCampoId(valor) {
@@ -65,10 +67,14 @@ export function EstanciaProvider({ children }) {
     const grupo = seleccion === FEEDLOTS ? 'feedlots' : seleccion === TODAS ? 'estancias' : grupoDeCampo(campo);
     // Los campos del grupo elegido (lo que ofrece el "+" con "Todos").
     const camposDelGrupo = separarGrupos(campos ?? [])[grupo];
-    return { campos, campoId, todas, campo, grupo, esFeedlot: grupo === 'feedlots', camposDelGrupo, setCampoId, errors };
+    const recargarCampos = () => setVuelta((v) => v + 1);
+    return { campos, campoId, todas, campo, grupo, esFeedlot: grupo === 'feedlots', camposDelGrupo, setCampoId, recargarCampos, errors };
   }, [campos, seleccion, errors]);
   return <EstanciaContext.Provider value={value}>{children}</EstanciaContext.Provider>;
 }
+
+// Sin el proveedor (un test de una pantalla suelta), null en vez de error.
+export const useEstanciaOpcional = () => useContext(EstanciaContext);
 
 export function useEstancia() {
   const context = useContext(EstanciaContext);

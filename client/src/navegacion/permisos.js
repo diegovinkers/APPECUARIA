@@ -5,6 +5,10 @@ const GENERICO = { VER: 'Ver', CREAR: 'Crear', EDITAR: 'Editar', APROBAR: 'Aprob
 
 const POR_MODULO = {
   pecuaria: { VER: 'Ver', CREAR: 'Registrar', EDITAR: 'Importar y configurar', APROBAR: 'Aprobar', ANULAR: 'Revertir' },
+  // Vistas por rol (06/12).
+  'pecuaria-resumen': { VER: 'Ver el Resumen' },
+  'pecuaria-valor': { VER: 'Ver el valor en USD' },
+  tareas: { VER: 'Ver', CREAR: 'Crear y editar', EDITAR: 'Marcar hechas', ANULAR: 'Borrar' },
   usuarios: { VER: 'Ver', CREAR: 'Dar de alta', EDITAR: 'Roles, estancias y contraseñas', ANULAR: 'Activar y desactivar' },
   roles: { VER: 'Ver', CREAR: 'Crear', EDITAR: 'Editar', ANULAR: 'Borrar' },
   auditoria: { VER: 'Ver' },

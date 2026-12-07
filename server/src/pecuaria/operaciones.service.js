@@ -483,7 +483,8 @@ export async function anularUltimoPaso(id, usuarioId, { paso = null, motivo = nu
 const POR_PAGINA = 50;
 // Cerradas, solo las de varios pasos (decidido por Diego, 30/11): las
 // derechas de un paso y las reversiones se ven en Historial.
-const CERRADAS_QUE_SE_LISTAN = ['MANGA', 'ENTRE_CAMPOS', 'MULTIPLE'];
+// Al feedlot y Sacar a campo (07/12) también: son cosas distintas de mover.
+const CERRADAS_QUE_SE_LISTAN = ['MANGA', 'ENTRE_CAMPOS', 'MULTIPLE', 'FEEDLOT'];
 
 const incluirItem = {
   campo: { select: { id: true, sigla: true, nombre: true } },
@@ -573,6 +574,8 @@ export async function listarOperaciones(filtroCampos, { campoId, estado, desde, 
 // La clase de un movimiento (operaciones.js), para la ficha.
 function claseDe(m) {
   if (m.tipo?.clave === 'ENTRE_CAMPOS') return 'VIAJE';
+  if (m.tipo?.clave === 'ENTRADA_FEEDLOT') return 'AL_FEEDLOT';
+  if (m.tipo?.clave === 'SALIDA_FEEDLOT') return 'DEL_FEEDLOT';
   if (m.modo === 'ENTRADA') return 'ENTRADA';
   if (m.modo === 'SALIDA') return 'SALIDA';
   const aManga = esManga(m.potreroDestino);

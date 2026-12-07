@@ -9,19 +9,23 @@ import { ErrorList, Notice, inputClass } from '../../components/ui';
 import { formatFecha, formatNumero } from '../../components/pecuaria';
 import { EsqueletoFicha } from '../../components/Esqueleto';
 import { textoDesde } from '../../components/manga';
+import { useEstancia } from '../../context/EstanciaContext';
+import { esFamiliaVisible, rutaAlFeedlot, tienePareja } from '../../components/feedlotCampo';
 import ConfirmarConMotivo from '../../components/ConfirmarConMotivo';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
-const NOMBRE_TIPO = { SIMPLE: 'Derecho', MANGA: 'Por la Manga', MULTIPLE: 'Movimiento múltiple', ENTRE_CAMPOS: 'Entre campos', REVERSION: 'Reversión', PROCESO: 'Proceso' };
+const NOMBRE_TIPO = { SIMPLE: 'Derecho', MANGA: 'Por la Manga', MULTIPLE: 'Movimiento múltiple', ENTRE_CAMPOS: 'Entre campos', REVERSION: 'Reversión', PROCESO: 'Proceso', FEEDLOT: 'Estancia ↔ feedlot' };
 
 // Las acciones de un lote que está en la Manga: cada una lleva a la pantalla
 // de siempre, con el lote ya elegido (el paso va solo a esta operación, por
 // el lote). Diseño 2026-11-30-operaciones §7.2.
 //   viaje: el viaje a otra estancia, solo para quien ve todas (Diego, 01/12).
-export function accionesDelLote({ mangaId, campoId, loteId, viaje = true }) {
+//   feedlot: la estancia tiene feedlot (07/12): "Al feedlot", a un corral.
+export function accionesDelLote({ mangaId, campoId, loteId, viaje = true, feedlot = false }) {
   const acciones = [
     { clave: 'sacar', texto: 'Sacar a un potrero', ruta: `/pecuaria/mover?potrero=${mangaId}&lote=${loteId}` },
+    ...(feedlot ? [{ clave: 'feedlot', texto: 'Al feedlot', ruta: rutaAlFeedlot(loteId) }] : []),
     { clave: 'evento', texto: 'Anotar evento', ruta: `/pecuaria/eventos/nuevo?potrero=${mangaId}&lote=${loteId}` },
     { clave: 'categoria', texto: 'Cambiar categoría', ruta: `/pecuaria/mover?potrero=${mangaId}&lote=${loteId}&cambio=categoria` },
     { clave: 'salida', texto: 'Venta o muerte', ruta: `/pecuaria/registrar?efecto=SALE&potrero=${mangaId}&lote=${loteId}` },
@@ -40,6 +44,7 @@ export default function OperacionPage() {
   const puedo = usePuede();
   const { user } = useAuth();
   const todas = veTodas(user);
+  const { campos } = useEstancia();
   // Cada uno actúa en su estancia (Diego, 01/12); quien ve todas, en todas.
   const actuaEn = (campoId) => todas || (user?.campoIds ?? []).includes(campoId);
   const [op, setOp] = useState(null);
@@ -86,9 +91,11 @@ export default function OperacionPage() {
 
   const abierta = op.estado === 'ABIERTA';
   const registra = puedo('pecuaria:CREAR') && !op.revertida;
-  // Deshacer una operación que tocó más de una estancia: solo quien ve todas.
-  const variasEstancias = Boolean(op.campoDestino) || (op.camposDestino?.length ?? 0) > 0;
-  const anula = puedo('pecuaria:ANULAR') && (todas || !variasEstancias);
+  // Deshacer una operación que tocó más de una estancia: solo quien ve todas,
+  // o quien tiene una estancia y su feedlot (Al feedlot, Sacar a campo).
+  const idsOp = [op.campo?.id, op.campoDestino?.id, ...(op.camposDestino ?? []).map((c) => c.id)];
+  const variasEstancias = new Set(idsOp.filter((id) => id != null)).size > 1;
+  const anula = puedo('pecuaria:ANULAR') && (todas || !variasEstancias || esFamiliaVisible(campos, idsOp));
   const volverA = new Map((op.acciones?.salidas ?? []).map((s) => [s.loteId, s.volverA]));
   const estado = op.revertida ? 'revertida' : abierta ? 'abierta' : 'cerrada';
   const colorEstado = op.revertida ? 'bg-red-500/15 text-red-800' : abierta ? 'bg-trigo-100 text-trigo-600' : 'bg-suelo-200 text-suelo-700';
@@ -142,6 +149,7 @@ export default function OperacionPage() {
                     volverA={volverA.get(l.loteId) ?? null}
                     registra={registra && actuaEn(g.campo?.id)}
                     viaje={todas}
+                    feedlot={tienePareja(campos, (campos ?? []).find((c) => c.id === g.campo?.id))}
                     ocupado={ocupado}
                     onSalida={(datos, texto) => hacer(() => salidaRapida(op.id, { loteId: l.loteId, ...datos }), texto)}
                   />
@@ -238,7 +246,7 @@ export default function OperacionPage() {
 }
 
 // Un lote en la Manga: sus acciones y las tres salidas rápidas.
-function LoteEnManga({ lote: l, manga, volverA, registra, viaje, ocupado, onSalida }) {
+function LoteEnManga({ lote: l, manga, volverA, registra, viaje, feedlot, ocupado, onSalida }) {
   const [abierto, setAbierto] = useState(null); // null | 'NO_ESTA' | 'MURIO'
   const [cabezas, setCabezas] = useState('');
   const [motivo, setMotivo] = useState('');
@@ -280,7 +288,7 @@ function LoteEnManga({ lote: l, manga, volverA, registra, viaje, ocupado, onSali
       {registra && (
         <>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {accionesDelLote({ mangaId: manga.mangaId, campoId: manga.campo?.id, loteId: l.loteId, viaje }).map((a) => (
+            {accionesDelLote({ mangaId: manga.mangaId, campoId: manga.campo?.id, loteId: l.loteId, viaje, feedlot }).map((a) => (
               <Link key={a.clave} to={a.ruta} className={chico}>
                 {a.texto}
               </Link>

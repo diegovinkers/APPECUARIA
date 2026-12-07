@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // Sin user (null): ve el valor. El capataz no (06/12).
 const sesion = vi.hoisted(() => ({ user: null }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: sesion.user }) }));
-import CorralesLista, { ordenarCorrales, textoGmd, totalesCorrales } from './CorralesLista.jsx';
+// Al feedlot / Sacar a campo (07/12): la dirección del feedlot (null = sin estancia o sin permiso).
+const pareja = vi.hoisted(() => ({ dir: null }));
+vi.mock('../hooks/useFeedlotCampo', () => ({ default: () => () => pareja.dir }));
+import CorralesLista, { ordenarCorrales, rutaSacar, textoGmd, totalesCorrales } from './CorralesLista.jsx';
 import { ConPanel, textoCompu } from '../test-utils.jsx';
 import { RazaProvider } from '../context/RazaContext.jsx';
 
@@ -113,6 +116,7 @@ describe('la tabla de corrales', () => {
                 </ConPanel>
               }
             />
+            <Route path="/pecuaria/sacar-a-campo" element={<p data-testid="sacar-a-campo">sacar</p>} />
           </Routes>
         </MemoryRouter>,
       ),
@@ -221,5 +225,28 @@ describe('la tabla de corrales', () => {
     );
     expect(nombres()).toEqual(['C5']);
     localStorage.clear();
+  });
+
+  it('Sacar (07/12): solo en los corrales para salir o atrasados, y si el feedlot tiene estancia; lleva a Sacar a campo', () => {
+    montar(tres());
+    expect(contenedor.querySelector('[data-testid="boton-sacar"]')).toBeNull();
+    pareja.dir = 'SALIDA';
+    montar(tres());
+    const botones = [...contenedor.querySelectorAll('[data-testid="boton-sacar"]')];
+    // Solo C2 (atrasado, para salir); C1 está en engorde y C3 vacío.
+    expect(botones.length).toBe(1);
+    expect(botones[0].closest('tr').querySelector('td a').textContent).toBe('C2');
+    act(() => botones[0].click());
+    expect(contenedor.querySelector('[data-testid="sacar-a-campo"]')).not.toBeNull();
+    pareja.dir = null;
+  });
+});
+
+describe('Sacar: a dónde lleva', () => {
+  it('con un lote, a Sacar a campo con ese lote; con varios, a la ficha del corral (uno por lote)', () => {
+    expect(rutaSacar(corral(2, 'C2', datos()))).toBe('/pecuaria/sacar-a-campo?lote=2');
+    const dos = corral(4, 'C4', datos());
+    dos.stock.lotes.push({ loteId: 9, lote: 'L9', categoria: 'Terneros', cabezas: 10 });
+    expect(rutaSacar(dos)).toBe('/pecuaria/potreros/4');
   });
 });

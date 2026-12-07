@@ -14,7 +14,11 @@ export const SOLO_SUPERADMIN = 'superadmin';
 
 // Trabajo diario: barra de abajo en el celular, navbar en la compu.
 export const PRINCIPAL = [
-  { clave: 'resumen', texto: 'Resumen', ruta: '/pecuaria/resumen', icono: 'resumen', requiere: 'pecuaria:VER' },
+  // Vistas por rol (06/12): el Resumen es lo del dueño (y del encargado) y
+  // Tareas, lo del capataz (y del encargado). Quien ve los dos los tiene en un
+  // solo lugar de la barra de abajo, "Inicio" (INICIO), con pestañas arriba.
+  { clave: 'resumen', texto: 'Resumen', ruta: '/pecuaria/resumen', icono: 'resumen', requiere: 'pecuaria-resumen:VER' },
+  { clave: 'tareas', texto: 'Tareas', ruta: '/pecuaria/tareas', icono: 'tareas', requiere: 'tareas:VER' },
   { clave: 'potreros', texto: 'Potreros', ruta: '/pecuaria/potreros', icono: 'potreros', requiere: 'pecuaria:VER' },
   // Operaciones (01/12, operaciones fase 4): en el lugar de Procesos, que pasó
   // a ser su pestaña (/pecuaria/procesos redirige). Desde la fase 5 del diseño
@@ -112,6 +116,35 @@ export const REGISTRAR = [
     destino: (potreroId, loteId) => `/pecuaria/mover?potrero=${potreroId}&lote=${loteId}&cambio=categoria`,
     requiere: 'pecuaria:CREAR',
   },
+  // Al feedlot y Sacar a campo (07/12, diseño 2026-12-07-feedlot-y-campo):
+  // entre una estancia y su feedlot, con motivo. `pareja`: Al feedlot va en una
+  // estancia con feedlot; Sacar a campo, en un feedlot con estancia
+  // (accionesPara en components/feedlotCampo.js). La pantalla pregunta "¿Por
+  // la Manga o derecho?".
+  {
+    clave: 'alFeedlot',
+    texto: 'Al feedlot',
+    detalle: 'de un potrero a un corral, con el motivo',
+    seccion: 'mover',
+    icono: 'feedlot',
+    pide: 'lote',
+    pareja: 'estancia',
+    pregunta: '¿De qué potrero salen?',
+    destino: (potreroId, loteId) => `/pecuaria/al-feedlot?lote=${loteId}`,
+    requiere: 'pecuaria:CREAR',
+  },
+  {
+    clave: 'sacarACampo',
+    texto: 'Sacar a campo',
+    detalle: 'de un corral a un potrero de la estancia',
+    seccion: 'mover',
+    icono: 'pasto',
+    pide: 'lote',
+    pareja: 'feedlot',
+    pregunta: '¿De qué corral salen?',
+    destino: (potreroId, loteId) => `/pecuaria/sacar-a-campo?lote=${loteId}`,
+    requiere: 'pecuaria:CREAR',
+  },
   // El destete no va en el "+" (pedido de Diego, 24/11: es un evento): se
   // hace desde su proceso (Procesos → ficha → Destete).
   {
@@ -196,19 +229,42 @@ export function puede(user, requiere) {
   return (user.permisos ?? []).includes(requiere);
 }
 
-// ¿Ve el valor del ganado en USD? (06/12, mientras no esté la fase 3, donde
-// queda configurable por rol): lo ve quien configura Pecuaria (EDITAR: jefe,
-// encargado) y quien solo mira (Dirección, el dueño). El que registra sin
-// configurar (capataz) no lo ve. Solo es visual: la API todavía lo manda.
-export const veValor = (user) => !user || puede(user, 'pecuaria:EDITAR') || !puede(user, 'pecuaria:CREAR');
+// ¿Ve el valor del ganado en USD? (vistas por rol, 06/12): el permiso
+// "Pecuaria: valor en USD", que se marca por rol en Roles y permisos (de
+// arranque: Dirección, jefe y encargado sí; el capataz no). Solo es visual:
+// la API todavía lo manda.
+export const VER_VALOR = 'pecuaria-valor:VER';
+export const veValor = (user) => !user || puede(user, VER_VALOR);
 
 // ¿Ve todas las estancias? (la marca "Todas las estancias" de Usuarios).
 export const veTodas = (user) => Boolean(user?.esSuperadmin || user?.todasLasEstancias);
 
+// El lugar "Inicio" de la barra de abajo, para quien ve el Resumen y Tareas.
+export const INICIO = {
+  clave: 'inicio',
+  texto: 'Inicio',
+  ruta: '/pecuaria/resumen',
+  icono: 'resumen',
+  activoEn: ['/pecuaria/resumen', '/pecuaria/tareas'],
+};
+
+// La barra de abajo del celular no crece (06/12): el Resumen y Tareas, si van
+// los dos, comparten un lugar.
+function barraDeAbajo(principal) {
+  const claves = principal.map((i) => i.clave);
+  if (!claves.includes('resumen') || !claves.includes('tareas')) return principal;
+  return principal.filter((i) => i.clave !== 'tareas').map((i) => (i.clave === 'resumen' ? INICIO : i));
+}
+
+// ¿Ve el Resumen y Tareas? Entonces las dos páginas llevan las pestañas.
+export const veInicioDoble = (user) => puede(user, 'pecuaria-resumen:VER') && puede(user, 'tareas:VER');
+
 export function menuPara(user) {
   const visible = (item) => item.pronto || (puede(user, item.requiere) && (!item.soloTodas || veTodas(user)));
+  const principal = PRINCIPAL.filter(visible);
   return {
-    principal: PRINCIPAL.filter(visible),
+    principal,
+    abajo: barraDeAbajo(principal),
     panel: PANEL.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.some((i) => !i.pronto)),
     registrar: REGISTRAR.filter(visible),
     eventos: puede(user, EVENTOS.requiere) ? EVENTOS : null,
@@ -216,8 +272,9 @@ export function menuPara(user) {
   };
 }
 
-// A dónde va al entrar: la primera pantalla que puede usar (para Dirección o
-// un capataz, el Resumen; para un administrador sin Pecuaria, Usuarios).
+// A dónde va al entrar: la primera pantalla que puede usar (el dueño y el
+// encargado, el Resumen; el capataz, Tareas; un administrador sin Pecuaria,
+// Usuarios).
 export function inicioPara(user) {
   const m = menuPara(user);
   return m.principal[0]?.ruta ?? m.panel.flatMap((g) => g.items).find((i) => i.ruta)?.ruta ?? '/profile';

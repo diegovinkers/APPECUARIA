@@ -38,6 +38,9 @@ import {
   getFeedlot,
   getFeedlots,
   postEntreCampos,
+  getDestinosFeedlot,
+  postVistaPreviaFeedlot,
+  postFeedlot,
   postAnularEvento,
   postAnularGrupoEventos,
   postEvento,
@@ -118,6 +121,7 @@ import {
   cerrarProcesoSchema,
   asociarSchema,
   entreCamposSchema,
+  feedlotSchema,
   multipleSchema,
   loteSchema,
   partidaSchema,
@@ -154,6 +158,8 @@ import {
   alcanceMovimiento,
   alcanceOperacion,
   alcanceEnLaManga,
+  alcanceFeedlot,
+  alcanceConsulta,
   alcanceDeshacerOperacion,
   soloTodasEntreCampos,
   alcanceSubirPlanilla,
@@ -292,6 +298,11 @@ router.post('/movimientos/:id/revertir', revertir, alcance('movimiento'), valida
 router.get('/movimientos/entre-campos/destinos', registrar, soloTodasEntreCampos, getDestinosEntreCampos);
 router.post('/movimientos/entre-campos/vista-previa', registrar, soloTodasEntreCampos, validateBody(entreCamposSchema), postVistaPreviaEntreCampos);
 router.post('/movimientos/entre-campos', registrar, soloTodasEntreCampos, validateBody(entreCamposSchema), postEntreCampos);
+// Al feedlot y Sacar a campo (diseño 2026-12-07-feedlot-y-campo): entre una
+// estancia y su feedlot, para quien tiene las dos (no pide "todas").
+router.get('/movimientos/feedlot/destinos', registrar, alcanceConsulta('lote', 'lote'), getDestinosFeedlot);
+router.post('/movimientos/feedlot/vista-previa', registrar, validateBody(feedlotSchema), alcanceFeedlot, postVistaPreviaFeedlot);
+router.post('/movimientos/feedlot', registrar, envio('feedlot'), validateBody(feedlotSchema), alcanceFeedlot, postFeedlot);
 router.post('/movimientos/multiple/vista-previa', registrar, validateBody(multipleSchema), alcanceMultiple, postVistaPreviaMultiple);
 router.post('/movimientos/multiple', registrar, validateBody(multipleSchema), alcanceMultiple, postMultiple);
 router.post('/eventos/:id/revertir', revertir, alcanceEvento, validateBody(revertirSchema), postRevertirEvento);

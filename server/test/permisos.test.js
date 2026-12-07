@@ -9,6 +9,7 @@ import pecuariaRoutes from '../src/pecuaria/pecuaria.routes.js';
 import usersRoutes from '../src/users/users.routes.js';
 import rolesRoutes from '../src/roles/roles.routes.js';
 import asistenteRoutes from '../src/asistente/asistente.routes.js';
+import tareasRoutes from '../src/tareas/tareas.routes.js';
 import { BOB, PECUARIA_TODO, loggedAgent, rolConPermisos, superAgent, useTestDatabase, usuarioCon } from './helpers.js';
 import { dia, prepararCampo, numeroDeLote } from './pecuaria-helpers.js';
 
@@ -47,6 +48,7 @@ describe('cada ruta declara su permiso', () => {
     ['usuarios', usersRoutes],
     ['roles', rolesRoutes],
     ['asistente', asistenteRoutes],
+    ['tareas', tareasRoutes],
   ])('%s', (nombre, router) => {
     const rutas = router.stack.filter((capa) => capa.route);
     expect(rutas.length).toBeGreaterThan(0);
@@ -322,5 +324,11 @@ describe('roles y su matriz de permisos', () => {
     const { body } = await sa.get('/api/roles/catalogo').expect(200);
     expect(body.modulos.map((m) => m.clave)).toContain('pecuaria');
     expect(body.acciones).toEqual(['VER', 'CREAR', 'EDITAR', 'APROBAR', 'ANULAR']);
+    // Cada módulo trae sus acciones (06/12): el valor en USD es solo VER.
+    const de = (clave) => body.modulos.find((m) => m.clave === clave).acciones;
+    expect(de('pecuaria')).toEqual(['VER', 'CREAR', 'EDITAR', 'APROBAR', 'ANULAR']);
+    expect(de('pecuaria-valor')).toEqual(['VER']);
+    expect(de('pecuaria-resumen')).toEqual(['VER']);
+    expect(de('tareas')).toEqual(['VER', 'CREAR', 'EDITAR', 'ANULAR']);
   });
 });

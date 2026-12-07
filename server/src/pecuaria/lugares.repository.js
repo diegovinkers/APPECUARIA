@@ -10,6 +10,7 @@ import { llevaPasto } from './pasto.js';
 import { cabezasEnLaManga, crearManga, esManga, llevaManga } from './manga.js';
 import { COMPOSICION_SELECT, conAparte, partidasDeLinea } from './partidas.vista.js';
 import { apartesVigentes } from './apartes.js';
+import { controlarEstanciaDelFeedlot } from './feedlot.pareja.js';
 
 const isPrismaError = (error, code) => error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
 
@@ -20,6 +21,8 @@ const campoSelect = {
   sigla: true,
   nombre: true,
   tipo: true,
+  // Un feedlot: la estancia de la que es (diseño 2026-12-07-feedlot-y-campo).
+  estanciaId: true,
   idFazendaCigam: true,
   activo: true,
   orden: true,
@@ -51,6 +54,7 @@ export async function createCampo(data) {
   if (await prisma.campo.findUnique({ where: { sigla: data.sigla }, select: { id: true } })) {
     throw conflict(`Ya existe un campo con la sigla ${data.sigla}`);
   }
+  data = { ...data, ...(await controlarEstanciaDelFeedlot(prisma, data)) };
   // La estancia nace con su Manga (diseño 2026-11-30-operaciones §5.1).
   return guardarCampo(
     () =>
@@ -74,6 +78,11 @@ export async function updateCampo(id, data) {
   if (data.tipo === 'CONFINAMIENTO' && antes.tipo !== 'CONFINAMIENTO') {
     const cabezas = await cabezasEnLaManga(prisma, antes.id);
     if (cabezas > 0) throw badRequest(`La Manga de ${antes.sigla} tiene ${cabezas} cabezas: sacalas antes de pasarlo a feedlot`);
+  }
+  data = { ...data, ...(await controlarEstanciaDelFeedlot(prisma, data, antes)) };
+  // Una estancia que pasa a feedlot no puede tener feedlots propios.
+  if (data.tipo === 'CONFINAMIENTO' && antes.tipo !== 'CONFINAMIENTO' && (await prisma.campo.count({ where: { estanciaId: antes.id } }))) {
+    throw badRequest(`${antes.nombre} tiene feedlots propios: no puede pasar a feedlot`);
   }
   const despues = await guardarCampo(
     () =>

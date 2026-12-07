@@ -229,8 +229,8 @@ describe('Resumen para el dueño', () => {
     expect(por('linea-trigo')).toBeNull();
   });
 
-  it('Dirección (solo VER) sí ve el valor', async () => {
-    sesion.user = { esSuperadmin: false, permisos: ['pecuaria:VER', 'auditoria:VER'] };
+  it('Dirección, con el permiso del valor en USD, sí lo ve (06/12)', async () => {
+    sesion.user = { esSuperadmin: false, permisos: ['pecuaria:VER', 'pecuaria-resumen:VER', 'pecuaria-valor:VER'] };
     await montar();
     expect(contenedor.querySelector('button[aria-label="Mostrar los valores"]')).not.toBeNull();
   });

@@ -59,8 +59,8 @@ let root;
 
 const EG = { id: 1, sigla: 'EG', nombre: 'La Gateada' };
 const superadmin = { nombre: 'Superadmin', esSuperadmin: true, roles: [], permisos: [] };
-const capataz = { nombre: 'Capataz', esSuperadmin: false, roles: [{ nombre: 'Capataz' }], permisos: ['pecuaria:CREAR', 'pecuaria:VER'] };
-const direccion = { nombre: 'Dirección', esSuperadmin: false, roles: [{ nombre: 'Dirección' }], permisos: ['pecuaria:VER'] };
+const capataz = { nombre: 'Capataz', esSuperadmin: false, roles: [{ nombre: 'Capataz' }], permisos: ['pecuaria:CREAR', 'pecuaria:VER', 'tareas:EDITAR', 'tareas:VER'] };
+const direccion = { nombre: 'Dirección', esSuperadmin: false, roles: [{ nombre: 'Dirección' }], permisos: ['pecuaria:VER', 'pecuaria-resumen:VER', 'pecuaria-valor:VER'] };
 
 // Cuántas veces se armó la pantalla (tirar para actualizar la vuelve a armar).
 let montajes = 0;
@@ -118,7 +118,22 @@ describe('Marco: barras y panel', () => {
     montar();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
     const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
-    expect(partes).toEqual(['Resumen', 'Potreros', 'Operaciones', 'Historial', 'Registrar']);
+    // El superadmin ve el Resumen y Tareas: comparten "Inicio" (06/12).
+    expect(partes).toEqual(['Inicio', 'Potreros', 'Operaciones', 'Historial', 'Registrar']);
+  });
+
+  it('vistas por rol (06/12): el capataz tiene Tareas; "Inicio" queda marcado también en Tareas', () => {
+    estado.user = capataz;
+    montar('/pecuaria/tareas');
+    const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
+    expect([...abajo.children].map((el) => el.textContent.trim())[0]).toBe('Tareas');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    estado.user = superadmin;
+    montar('/pecuaria/tareas');
+    const inicio = [...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].find((a) => a.textContent.trim() === 'Inicio');
+    expect(inicio.getAttribute('href')).toBe('/pecuaria/resumen');
+    expect(inicio.className).toContain('font-semibold');
   });
 
   it('el superadmin ve Usuarios en el menú; el capataz no', () => {
@@ -430,7 +445,7 @@ describe('Marco: barras y panel', () => {
     const logo = contenedor.querySelector('header img[alt="Pecuaria"]');
     expect(logo.getAttribute('src')).toBe('/logo-pecuaria.png');
     expect(logo.className).toMatch(/bg-white/);
-    expect(logo.closest('a').getAttribute('href')).toBe('/pecuaria/resumen');
+    expect(logo.closest('a').getAttribute('href')).toBe('/');
     expect(logo.closest('a').textContent).toBe('SAPSAPecuaria');
   });
 

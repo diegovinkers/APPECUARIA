@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const estancia = vi.hoisted(() => ({ todas: false, grupo: 'estancias' }));
+const estancia = vi.hoisted(() => ({ todas: false, grupo: 'estancias', masCampos: [] }));
 const EJ = { id: 1, sigla: 'EJ', nombre: 'Estancia Ejemplo', tipo: 'ESTANCIA' };
 vi.mock('../../context/EstanciaContext', () => ({
   useEstancia: () => ({
@@ -16,7 +16,7 @@ vi.mock('../../context/EstanciaContext', () => ({
     todas: estancia.todas,
     grupo: estancia.grupo,
     esFeedlot: estancia.grupo === 'feedlots',
-    campos: [EJ],
+    campos: [EJ, ...estancia.masCampos],
     errors: [],
   }),
 }));
@@ -81,6 +81,7 @@ const click = (el) => act(async () => el.click());
 beforeEach(() => {
   estancia.todas = false;
   estancia.grupo = 'estancias';
+  estancia.masCampos = [];
   permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR'];
   permisos.todas = true;
   permisos.campoIds = [];
@@ -204,6 +205,13 @@ describe('la ficha de una operación', () => {
       ...accionesDelLote({ mangaId: 99, campoId: 1, loteId: 7 }).map((a) => [a.texto, a.ruta]),
     ]);
     expect(enlaces.at(-1)[1]).toBe('/pecuaria/mover-entre-campos?campo=1&potrero=99&lote=7');
+  });
+
+  it('Al feedlot (07/12): solo si la estancia tiene feedlot, después de "Sacar a un potrero"', () => {
+    expect(accionesDelLote({ mangaId: 99, campoId: 1, loteId: 7 }).map((a) => a.clave)).not.toContain('feedlot');
+    const con = accionesDelLote({ mangaId: 99, campoId: 1, loteId: 7, feedlot: true });
+    expect(con.map((a) => a.clave).slice(0, 2)).toEqual(['sacar', 'feedlot']);
+    expect(con[1]).toMatchObject({ texto: 'Al feedlot', ruta: '/pecuaria/al-feedlot?lote=7' });
   });
 
   it('volver a su potrero: confirma, manda la salida rápida y vuelve a cargar', async () => {
@@ -331,6 +339,17 @@ describe('la ficha de una operación', () => {
     expect(boton('Sacar a un potrero')).toBeUndefined();
     expect(boton('Anular el último paso')).toBeUndefined();
     expect(boton('Revertir toda la operación')).toBeUndefined();
+  });
+
+  it('una estancia y su feedlot (07/12): quien tiene los dos deshace sin ver todas', async () => {
+    permisos.todas = false;
+    permisos.campoIds = [1, 3];
+    estancia.masCampos = [{ id: 3, sigla: 'FE', nombre: 'Feedlot Ejemplo', tipo: 'CONFINAMIENTO', estanciaId: 1 }];
+    api.getOperacion.mockResolvedValue({ data: { ...FICHA, tipo: 'FEEDLOT', campoDestino: { id: 3, sigla: 'FE', nombre: 'Feedlot Ejemplo' } } });
+    await montar('/pecuaria/operaciones/45');
+    expect(boton('Anular el último paso')).toBeDefined();
+    expect(boton('Revertir toda la operación')).toBeDefined();
+    estancia.masCampos = [];
   });
 
   it('sin permiso de registrar ni de anular: solo mira', async () => {

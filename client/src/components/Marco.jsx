@@ -519,7 +519,7 @@ function MarcoInterno() {
       {/* En el celular entran logo, estancia, tema, iniciales y ☰ a 360 px: logo
           un poco más bajo y menos espacio entre cosas (24/11). */}
       <header className={`relative z-30 flex shrink-0 items-center gap-1.5 bg-barra px-3 py-2.5 text-white lg:gap-3 lg:px-4 ${barras ? '' : 'acostado:hidden'}`}>
-        <Link to="/pecuaria/resumen" className="flex shrink-0 items-center" aria-label="SAPSA, ir al inicio">
+        <Link to="/" className="flex shrink-0 items-center" aria-label="SAPSA, ir al inicio">
           <Marca />
         </Link>
         <SelectorEstancia />
@@ -672,8 +672,13 @@ function MarcoInterno() {
         {/* 05/12 (pedido de Diego): todas las secciones a la izquierda y el
             "+" en la punta derecha, bajo el pulgar de la mano derecha. Así
             las secciones tienen más lugar (ícono y letra más grandes). */}
-        {menu.principal.map((item) => (
-          <NavLink key={item.clave} to={item.ruta} className={linkAbajo}>
+        {/* Resumen y Tareas, si van los dos, comparten "Inicio" (06/12). */}
+        {menu.abajo.map((item) => (
+          <NavLink
+            key={item.clave}
+            to={item.ruta}
+            className={({ isActive }) => linkAbajo({ isActive: isActive || Boolean(item.activoEn?.some((r) => location.pathname.startsWith(r))) })}
+          >
             <Icono nombre={item.icono} className="h-7 w-7" />
             <span className="max-w-full truncate px-0.5">{item.texto}</span>
           </NavLink>

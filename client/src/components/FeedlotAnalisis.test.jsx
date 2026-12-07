@@ -188,3 +188,31 @@ describe('el feedlot con pesada (eventos, 20/11)', () => {
   });
 });
 
+describe('últimas salidas a campo (07/12)', () => {
+  it('el motivo, a dónde fueron y el resultado del encierre; sin salidas, lo dice', () => {
+    const salidas = [
+      {
+        movimientoId: 1,
+        fecha: '2026-11-05',
+        cabezas: 40,
+        corralId: 2,
+        corral: 'Corral 2',
+        campo: FX,
+        destino: { id: 91, nombre: '12', manga: false, campo: { sigla: 'EJ' } },
+        motivo: 'Terminó la recría',
+        encierre: { fechaSalida: '2026-11-05', dias: 85, pesoEntradaKg: 180, pesoSalidaKg: 290, estimado: false, kgGanados: 110, gmdKg: 1.29 },
+      },
+    ];
+    montar({}, { ...ANALISIS, salidasACampo: salidas });
+    const fila = contenedor.querySelector('[data-testid="fila-salida"]');
+    expect(fila.textContent).toContain('Terminó la recría');
+    expect(fila.textContent).toContain('12');
+    expect(fila.textContent).toContain('+110 kg · GMD 1,29');
+    expect(fila.textContent).toContain('85 días');
+    montar({}, { ...ANALISIS, salidasACampo: [] });
+    expect(contenedor.querySelector('[data-testid="ultimas-salidas"]').textContent).toContain('No salieron animales a campo en los últimos 90 días.');
+    // Un servidor viejo (sin el dato) no muestra la sección.
+    montar({}, ANALISIS);
+    expect(contenedor.querySelector('[data-testid="ultimas-salidas"]')).toBeNull();
+  });
+});

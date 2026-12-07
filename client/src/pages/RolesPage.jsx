@@ -185,7 +185,8 @@ function RolTarjeta({ rol, catalogo, puedeEditar, puedeBorrar, puedeMatriz, run 
             <fieldset key={m.clave} className="rounded-md bg-suelo-50 p-3">
               <legend className="px-1 text-sm font-medium">{m.nombre}</legend>
               <div className="flex flex-wrap gap-x-4 gap-y-2">
-                {catalogo.acciones.map((a) => {
+                {/* Cada módulo trae sus acciones (06/12: "valor en USD" es solo Ver). */}
+                {(m.acciones ?? catalogo.acciones).map((a) => {
                   const clave = `${m.clave}:${a}`;
                   return (
                     <label key={a} className="flex items-center gap-2 text-sm">

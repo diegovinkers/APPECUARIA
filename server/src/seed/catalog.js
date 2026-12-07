@@ -6,6 +6,11 @@
 // Los nombres de los cuatro primeros siguen a los módulos de CIGAM.
 export const MODULOS = [
   { clave: 'pecuaria', nombre: 'Pecuaria', orden: 5 },
+  // Vistas por rol (06/12, docs/superpowers/plans/2026-12-06-vistas-por-rol.md).
+  // `acciones`: un módulo que solo tiene algunas (la matriz muestra esas).
+  { clave: 'pecuaria-resumen', nombre: 'Pecuaria: Resumen del dueño', orden: 6, acciones: ['VER'] },
+  { clave: 'pecuaria-valor', nombre: 'Pecuaria: valor en USD', orden: 7, acciones: ['VER'] },
+  { clave: 'tareas', nombre: 'Objetivos y tareas', orden: 8, acciones: ['VER', 'CREAR', 'EDITAR', 'ANULAR'] },
   { clave: 'gestao-materiais', nombre: 'Gestão de Materiais', orden: 10 },
   { clave: 'compras', nombre: 'Compras', orden: 20 },
   { clave: 'recebimento', nombre: 'Recebimento/Pré Nota', orden: 30 },
@@ -21,26 +26,34 @@ const TODAS = ['VER', 'CREAR', 'EDITAR', 'APROBAR', 'ANULAR'];
 // Pecuaria (paso 3 del rediseño, DECISIONES §11): VER mirar, CREAR registrar,
 // ANULAR revertir, EDITAR importar la planilla y configurar. Qué estancias ve
 // cada uno no va en el rol: se asigna a cada usuario.
+// Lo que ve el encargado además de Pecuaria (06/12): lo del dueño (el Resumen
+// y el valor) y lo del capataz (objetivos y tareas, que además crea y borra).
+const ENCARGADO = {
+  'pecuaria-resumen': ['VER'],
+  'pecuaria-valor': ['VER'],
+  tareas: ['VER', 'CREAR', 'EDITAR', 'ANULAR'],
+};
+
 export const ROLES = [
   {
     nombre: 'Dirección',
     descripcion: 'Ve todo Pecuaria y la auditoría, sin cargar nada.',
-    permisos: { pecuaria: ['VER'], auditoria: ['VER'] },
+    permisos: { pecuaria: ['VER'], 'pecuaria-resumen': ['VER'], 'pecuaria-valor': ['VER'], auditoria: ['VER'] },
   },
   {
     nombre: 'Jefe pecuario',
     descripcion: 'Registra, revierte, importa y configura. Normalmente, con todas las estancias.',
-    permisos: { pecuaria: ['VER', 'CREAR', 'ANULAR', 'EDITAR'] },
+    permisos: { pecuaria: ['VER', 'CREAR', 'ANULAR', 'EDITAR'], ...ENCARGADO },
   },
   {
     nombre: 'Encargado de estancia',
     descripcion: 'Registra, revierte, importa y configura en su estancia.',
-    permisos: { pecuaria: ['VER', 'CREAR', 'ANULAR', 'EDITAR'] },
+    permisos: { pecuaria: ['VER', 'CREAR', 'ANULAR', 'EDITAR'], ...ENCARGADO },
   },
   {
     nombre: 'Capataz',
     descripcion: 'Ve y registra en su estancia, sin revertir, importar ni configurar.',
-    permisos: { pecuaria: ['VER', 'CREAR'] },
+    permisos: { pecuaria: ['VER', 'CREAR'], tareas: ['VER', 'EDITAR'] },
   },
   {
     nombre: 'Administrador',

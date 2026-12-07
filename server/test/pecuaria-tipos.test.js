@@ -34,8 +34,8 @@ describe('catálogo inicial (seed)', () => {
     const { agent } = await agente();
     const t = await porClave(agent);
 
-    // 30 desde la transferencia de embriones (26/11).
-    expect(Object.keys(t)).toHaveLength(30);
+    // 32 desde Al feedlot y Sacar a campo (07/12).
+    expect(Object.keys(t)).toHaveLength(32);
     const cigam = Object.fromEntries(Object.values(t).filter((x) => x.idTipoEventoCigam).map((x) => [x.nombre, x.idTipoEventoCigam]));
     expect(cigam).toEqual({
       'Caravaneo o señalada': '1',
@@ -58,6 +58,8 @@ describe('catálogo inicial (seed)', () => {
     expect(t.COMPRA).toMatchObject({ efecto: 'ENTRA', pideGuia: true });
     expect(t.NACIMIENTO).toMatchObject({ efecto: 'ENTRA', pideGuia: false });
     expect(t.TRASLADO_ENTRADA).toMatchObject({ efecto: 'ENTRA', pideGuia: true });
+    expect(t.ENTRADA_FEEDLOT).toMatchObject({ nombre: 'Al feedlot', efecto: 'MUEVE', pideCausa: true, pideGuia: false });
+    expect(t.SALIDA_FEEDLOT).toMatchObject({ nombre: 'Sacar a campo', efecto: 'MUEVE', pideCausa: true, pideGuia: false });
     expect(t.TRASLADO_SALIDA).toMatchObject({ efecto: 'SALE', pideGuia: true });
     expect(t.CAMBIO_CATEGORIA).toMatchObject({ efecto: 'CATEGORIA' });
     expect(t.SUMAR_LOTE).toMatchObject({ efecto: 'MUEVE', sistema: true });
@@ -79,7 +81,8 @@ describe('catálogo inicial (seed)', () => {
 
   it('crea las causas de CIGAM vinculadas a muerte y consumo', async () => {
     const { agent } = await agente();
-    const causas = (await agent.get(`${API}/causas`).expect(200)).body;
+    // Las del feedlot (07/12) se prueban en pecuaria-feedlot-campo.test.js.
+    const causas = (await agent.get(`${API}/causas`).expect(200)).body.filter((c) => !/^F[ES]-/.test(c.codigo));
     const t = await porClave(agent);
     expect(causas.map((c) => [c.codigo, c.nombre])).toEqual([
       ['CA-001', 'Cobra'],
@@ -125,7 +128,7 @@ describe('catálogo inicial (seed)', () => {
       data: { clave: 'SUMAR_LOTE', nombre: 'Sumar a otro lote', efecto: 'MUEVE', niveles: ['LOTE'] },
     });
     await seedPecuaria(prisma, quiet);
-    expect(await prisma.tipoMovimiento.count()).toBe(30);
+    expect(await prisma.tipoMovimiento.count()).toBe(32);
     // El que ya estaba no se toca.
     expect((await prisma.tipoMovimiento.findUnique({ where: { clave: 'SUMAR_LOTE' } })).niveles).toEqual(['LOTE']);
   });

@@ -469,6 +469,49 @@ async function ultimasVentas(campoId, hoy, gmdKg) {
   );
 }
 
+// "Últimas salidas a campo" (diseño 2026-12-07-feedlot-y-campo): las de los
+// últimos 90 días desde esos feedlots, sin las revertidas, con el motivo y el
+// resultado del encierre que quedó guardado al salir.
+async function ultimasSalidasACampo(campoId, hoy) {
+  const rows = await prisma.movimiento.findMany({
+    where: {
+      tipo: { clave: 'SALIDA_FEEDLOT' },
+      revertidoPor: { is: null },
+      potreroOrigen: { campoId },
+      fecha: { gte: aFecha(sumarDias(hoy, -DIAS_ULTIMAS_VENTAS)) },
+    },
+    select: {
+      id: true,
+      fecha: true,
+      cabezas: true,
+      encierre: true,
+      eventoId: true,
+      causa: { select: { id: true, nombre: true } },
+      categoriaOrigenId: true,
+      potreroOrigen: { select: { id: true, nombre: true, campo: { select: { id: true, sigla: true, nombre: true } } } },
+      potreroDestino: { select: { id: true, nombre: true, tipo: true, campo: { select: { id: true, sigla: true, nombre: true } } } },
+    },
+    orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
+    take: 200,
+  });
+  const ids = [...new Set(rows.map((m) => m.categoriaOrigenId).filter((c) => c != null))];
+  const categorias = new Map((await prisma.categoria.findMany({ where: { id: { in: ids } }, select: { id: true, nombre: true } })).map((c) => [c.id, c.nombre]));
+  return rows.map((m) => ({
+    movimientoId: m.id,
+    operacionId: m.eventoId,
+    fecha: fechaISO(m.fecha),
+    cabezas: m.cabezas,
+    corralId: m.potreroOrigen.id,
+    corral: m.potreroOrigen.nombre,
+    campo: m.potreroOrigen.campo,
+    // Adónde fueron (si fue por la Manga, la Manga de la estancia).
+    destino: { id: m.potreroDestino.id, nombre: m.potreroDestino.nombre, manga: m.potreroDestino.tipo === 'MANGA', campo: m.potreroDestino.campo },
+    categoria: categorias.get(m.categoriaOrigenId) ?? null,
+    motivo: m.causa?.nombre ?? null,
+    encierre: m.encierre ?? null,
+  }));
+}
+
 // raza (04/12): solo los lotes de esa raza; un corral sin ella no aparece
 // (ni como vacío).
 async function analizar(where, raza = null) {
@@ -478,7 +521,13 @@ async function analizar(where, raza = null) {
     ? todos.map((c) => ({ ...c, lineas: c.lineas.filter((l) => coincideRaza(l.raza, raza)) })).filter((c) => c.lineas.some((l) => l.cabezas > 0))
     : todos;
   const analisis = analisisFeedlot({ corrales, hoy, gmdKg: p.gmdKg, cicloDias: p.cicloDias, parametros });
-  return { ...analisis, adaptacionDias: p.adaptacionDias, engordeDias: p.engordeDias, ventas: await ultimasVentas(where.campoId, hoy, p.gmdKg) };
+  return {
+    ...analisis,
+    adaptacionDias: p.adaptacionDias,
+    engordeDias: p.engordeDias,
+    ventas: await ultimasVentas(where.campoId, hoy, p.gmdKg),
+    salidasACampo: await ultimasSalidasACampo(where.campoId, hoy),
+  };
 }
 
 async function campoFeedlot(campoId) {

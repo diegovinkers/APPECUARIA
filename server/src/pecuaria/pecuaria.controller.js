@@ -14,6 +14,7 @@ import { ACCION, cambios, registrar } from '../audit/audit.js';
 import { badRequest, notFound, parseId } from '../errors.js';
 import { filtrosMovimientosSchema, filtrosOperacionesSchema, filtrosProcesosSchema, grupoSchema, razaSchema } from './pecuaria.schema.js';
 import * as feedlot from './feedlot.service.js';
+import * as feedlotMovimientos from './feedlot.movimientos.js';
 import * as eventos from './eventos.service.js';
 import * as procesos from './procesos.service.js';
 import * as correcciones from './correcciones.service.js';
@@ -483,6 +484,25 @@ export async function postEntreCampos(req, res) {
   const { auditoria, operacionAuditoria, ...resultado } = await movimientos.registrarEntreCampos(req.body, req.user.id);
   await auditarOperacion(req, operacionAuditoria);
   await registrar(req, { accion: ACCION.MOVIMIENTO_ENTRE_CAMPOS, entidad: 'evento_movimiento', entidadId: resultado.evento.id, detalle: auditoria });
+  res.status(201).json(resultado);
+}
+
+// --- Al feedlot y Sacar a campo (diseño 2026-12-07-feedlot-y-campo) ---
+
+export async function getDestinosFeedlot(req, res) {
+  const lote = parseId(req.query.lote);
+  if (!lote) throw badRequest('Elegí el lote');
+  res.json(await feedlotMovimientos.destinosFeedlot(lote, filtroCampos(req.user)));
+}
+
+export async function postVistaPreviaFeedlot(req, res) {
+  res.json(await feedlotMovimientos.vistaPreviaFeedlot(req.body));
+}
+
+export async function postFeedlot(req, res) {
+  const { auditoria, operacionAuditoria, ...resultado } = await feedlotMovimientos.registrarFeedlot(req.body, req.user.id);
+  await auditarOperacion(req, operacionAuditoria);
+  await registrar(req, { accion: ACCION.MOVIMIENTO_FEEDLOT, entidad: 'evento_movimiento', entidadId: resultado.operacion.id, detalle: auditoria });
   res.status(201).json(resultado);
 }
 

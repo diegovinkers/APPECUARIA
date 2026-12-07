@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { EVENTOS, PANEL, PRINCIPAL, REGISTRAR, inicioPara, menuPara, puede, rutaEvento, veValor } from './menu.js';
+import { EVENTOS, PANEL, PRINCIPAL, REGISTRAR, inicioPara, menuPara, puede, rutaEvento, veInicioDoble, veValor } from './menu.js';
 
 const PECUARIA_TODO = ['pecuaria:ANULAR', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria:VER'];
 const superadmin = { nombre: 'Superadmin', esSuperadmin: true, roles: [], permisos: [] };
-const encargado = { nombre: 'Encargado', esSuperadmin: false, permisos: PECUARIA_TODO, todasLasEstancias: true };
-const capataz = { nombre: 'Capataz', esSuperadmin: false, permisos: ['pecuaria:CREAR', 'pecuaria:VER'] };
-const direccion = { nombre: 'Dirección', esSuperadmin: false, permisos: ['auditoria:VER', 'pecuaria:VER'] };
+// Como los roles del seed (vistas por rol, 06/12).
+const DUENO = ['pecuaria-resumen:VER', 'pecuaria-valor:VER'];
+const TAREAS_TODO = ['tareas:ANULAR', 'tareas:CREAR', 'tareas:EDITAR', 'tareas:VER'];
+const encargado = { nombre: 'Encargado', esSuperadmin: false, permisos: [...PECUARIA_TODO, ...DUENO, ...TAREAS_TODO], todasLasEstancias: true };
+const capataz = { nombre: 'Capataz', esSuperadmin: false, permisos: ['pecuaria:CREAR', 'pecuaria:VER', 'tareas:EDITAR', 'tareas:VER'] };
+const direccion = { nombre: 'Dirección', esSuperadmin: false, permisos: ['auditoria:VER', 'pecuaria:VER', ...DUENO] };
 const admin = { nombre: 'Admin', esSuperadmin: false, permisos: ['roles:VER', 'usuarios:CREAR', 'usuarios:EDITAR', 'usuarios:VER'] };
 const sinRol = { nombre: 'Sin rol', esSuperadmin: false, permisos: [] };
 const claves = (items) => items.map((i) => i.clave);
@@ -14,7 +17,9 @@ const panel = (user) => Object.fromEntries(menuPara(user).panel.map((g) => [g.gr
 describe('menuPara', () => {
   it('el superadmin ve todo: lo diario, el panel completo y todo el "+"', () => {
     const m = menuPara(superadmin);
-    expect(claves(m.principal)).toEqual(['resumen', 'potreros', 'operaciones', 'registro']);
+    expect(claves(m.principal)).toEqual(['resumen', 'tareas', 'potreros', 'operaciones', 'registro']);
+    // En la barra de abajo, el Resumen y Tareas comparten "Inicio" (06/12).
+    expect(claves(m.abajo)).toEqual(['inicio', 'potreros', 'operaciones', 'registro']);
     expect(panel(superadmin)).toEqual({
       Campo: ['pecuaria', 'parcelas'],
       Pecuaria: ['importar', 'configuracion'],
@@ -32,7 +37,9 @@ describe('menuPara', () => {
 
   it('el capataz: ve y registra, pero no importa ni configura', () => {
     expect(panel(capataz)).toEqual({ Campo: ['pecuaria', 'parcelas'] });
-    expect(claves(menuPara(capataz).principal)).toEqual(['resumen', 'potreros', 'operaciones', 'registro']);
+    // Su página es Tareas, no el Resumen (vistas por rol, 06/12).
+    expect(claves(menuPara(capataz).principal)).toEqual(['tareas', 'potreros', 'operaciones', 'registro']);
+    expect(claves(menuPara(capataz).abajo)).toEqual(['tareas', 'potreros', 'operaciones', 'registro']);
     // Mover entre campos, solo quien ve todas las estancias (Diego, 01/12).
     expect(claves(menuPara(capataz).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'entreCampos' && c !== 'correccion'));
   });
@@ -44,6 +51,7 @@ describe('menuPara', () => {
 
   it('Dirección: mira, sin el "+"', () => {
     expect(claves(menuPara(direccion).principal)).toEqual(['resumen', 'potreros', 'operaciones', 'registro']);
+    expect(claves(menuPara(direccion).abajo)).toEqual(['resumen', 'potreros', 'operaciones', 'registro']);
     expect(menuPara(direccion).registrar).toEqual([]);
   });
 
@@ -71,7 +79,11 @@ describe('menuPara', () => {
 
 describe('inicioPara', () => {
   it('la primera pantalla que puede usar', () => {
-    expect(inicioPara(capataz)).toBe('/pecuaria/resumen');
+    expect(inicioPara(direccion)).toBe('/pecuaria/resumen');
+    expect(inicioPara(encargado)).toBe('/pecuaria/resumen');
+    expect(inicioPara(capataz)).toBe('/pecuaria/tareas');
+    // Un rol de Pecuaria sin Resumen ni Tareas: Potreros.
+    expect(inicioPara({ ...sinRol, permisos: ['pecuaria:VER'] })).toBe('/pecuaria/potreros');
     expect(inicioPara(admin)).toBe('/users');
     expect(inicioPara(sinRol)).toBe('/profile');
   });
@@ -117,7 +129,7 @@ describe('la lista', () => {
 describe('el "+" ordenado y el botón Eventos (20/11)', () => {
   it('el "+" en el orden del boceto: mover arriba (el primero grande), entra y sale, y la corrección abajo', () => {
     const de = (seccion) => REGISTRAR.filter((a) => a.seccion === seccion).map((a) => a.texto);
-    expect(de('mover')).toEqual(['Mover de potrero', 'Cambio de categoría', 'Mover entre campos', 'Movimiento múltiple']);
+    expect(de('mover')).toEqual(['Mover de potrero', 'Cambio de categoría', 'Al feedlot', 'Sacar a campo', 'Mover entre campos', 'Movimiento múltiple']);
     expect(de('entra')).toEqual(['Nacimiento', 'Compra', 'Traslado']);
     expect(de('sale')).toEqual(['Venta', 'Muerte', 'Traslado', 'Consumo', 'Pérdida']);
     expect(de('otro')).toEqual(['Corrección de stock']);
@@ -139,12 +151,25 @@ describe('el "+" ordenado y el botón Eventos (20/11)', () => {
   });
 });
 
-describe('veValor (06/12, hasta la fase 3)', () => {
-  it('el capataz no ve el valor; Dirección, el encargado y el superadmin sí', () => {
+describe('vistas por rol (06/12)', () => {
+  it('el valor en USD es un permiso: el capataz no lo tiene; Dirección, el encargado y el superadmin sí', () => {
     expect(veValor(capataz)).toBe(false);
     expect(veValor(direccion)).toBe(true);
     expect(veValor(encargado)).toBe(true);
     expect(veValor(superadmin)).toBe(true);
     expect(veValor(null)).toBe(true);
+  });
+
+  it('solo el permiso decide: un capataz al que le marcan el valor lo ve', () => {
+    expect(veValor({ ...capataz, permisos: [...capataz.permisos, 'pecuaria-valor:VER'] })).toBe(true);
+    expect(veValor({ ...encargado, permisos: PECUARIA_TODO })).toBe(false);
+  });
+
+  it('las pestañas Resumen / Tareas, solo para quien ve las dos', () => {
+    expect(veInicioDoble(encargado)).toBe(true);
+    expect(veInicioDoble(superadmin)).toBe(true);
+    expect(veInicioDoble(capataz)).toBe(false);
+    expect(veInicioDoble(direccion)).toBe(false);
+    expect(menuPara(encargado).abajo[0]).toMatchObject({ texto: 'Inicio', ruta: '/pecuaria/resumen', activoEn: ['/pecuaria/resumen', '/pecuaria/tareas'] });
   });
 });

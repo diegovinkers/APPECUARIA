@@ -7,6 +7,7 @@
 // solo mover), el recorrido (de dónde salieron, si pasaron por la Manga, a
 // dónde llegaron), las estancias, los lotes, las cabezas y los pasos.
 import { etapaDePlantilla } from './procesos.plantillas.js';
+import { CLAVES_FEEDLOT } from './feedlot.pareja.js';
 
 const lugar = { select: { id: true, nombre: true, tipo: true, campoId: true, campo: { select: { sigla: true, nombre: true } } } };
 const esManga = (p) => p?.tipo === 'MANGA';
@@ -31,6 +32,8 @@ const sinRepetir = (lista, clave = (x) => x) => {
 function nombreDeMovimiento(m) {
   if (m.modo === 'ENTRADA' || m.modo === 'SALIDA') return m.tipo.nombre;
   if (m.modo === 'CATEGORIA') return 'Cambio de categoría';
+  // Al feedlot / Sacar a campo (diseño 2026-12-07-feedlot-y-campo).
+  if (CLAVES_FEEDLOT.includes(m.tipo?.clave)) return m.tipo.nombre;
   if (m.tipo?.clave === 'DESTETE') return m.tipo.nombre;
   return null;
 }

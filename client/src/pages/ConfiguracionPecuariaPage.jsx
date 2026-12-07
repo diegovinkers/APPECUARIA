@@ -20,6 +20,7 @@ import { Causas, TiposMovimiento } from '../components/LibroRodeoConfig';
 import { ConfigProcesos, ConfigToros } from '../components/ProcesosConfig';
 import { ESTILO_TONO, GENERAL, razasConocidas } from '../components/razas';
 import { useRaza } from '../context/RazaContext';
+import { FeedlotsDeEstancia } from '../components/FeedlotsDeEstancia';
 
 const GRUPOS = [
   ['CN', 'CN (campo natural)'],
@@ -204,6 +205,7 @@ export default function ConfiguracionPecuariaPage() {
           </button>
         </form>
         {etapasMal && <p className="mt-2 text-sm text-amber-800">{etapasMal}</p>}
+        <FeedlotsDeEstancia />
       </section>
 
       <section className="mb-8">

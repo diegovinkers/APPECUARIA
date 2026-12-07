@@ -38,6 +38,8 @@ const ROLES = [
 const CATALOGO = {
   modulos: [
     { clave: 'pecuaria', nombre: 'Pecuaria', esAdministracion: false },
+    // Vistas por rol (06/12): un módulo con solo algunas acciones.
+    { clave: 'pecuaria-valor', nombre: 'Pecuaria: valor en USD', esAdministracion: false, acciones: ['VER'] },
     { clave: 'usuarios', nombre: 'Usuarios', esAdministracion: true },
   ],
   acciones: ['VER', 'CREAR', 'EDITAR', 'APROBAR', 'ANULAR'],
@@ -89,6 +91,18 @@ describe('Roles y permisos', () => {
     act(() => revertir.querySelector('input').click());
     await act(async () => botones('Guardar permisos')[0].click());
     expect(api.setRolPermisos).toHaveBeenCalledWith(2, ['pecuaria:CREAR', 'pecuaria:VER', 'pecuaria:ANULAR']);
+  });
+
+  it('un módulo muestra solo sus acciones: "valor en USD" es solo Ver (06/12)', async () => {
+    estado.user = superadmin;
+    act(() => root.render(<RolesPage />));
+    await esperar();
+    act(() => botones('Permisos')[1].click());
+    const valor = [...contenedor.querySelectorAll('fieldset')].find((f) => f.querySelector('legend').textContent === 'Pecuaria: valor en USD');
+    expect([...valor.querySelectorAll('label')].map((l) => l.textContent)).toEqual(['Ver el valor en USD']);
+    act(() => valor.querySelector('input').click());
+    await act(async () => botones('Guardar permisos')[0].click());
+    expect(api.setRolPermisos).toHaveBeenCalledWith(2, ['pecuaria:CREAR', 'pecuaria:VER', 'pecuaria-valor:VER']);
   });
 
   it('quien solo ve roles no ve los botones de editar', async () => {

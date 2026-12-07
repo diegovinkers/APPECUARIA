@@ -627,15 +627,9 @@ function MarcoInterno() {
           }`}
           data-testid="flechita-filtros"
         >
-          {filtros.abierto ? (
-            <Icono nombre="izquierda" className="h-4 w-4" />
-          ) : (
-            <>
-              {/* Apunta hacia donde sale el panel: a la izquierda en el celular, a la derecha en la compu. */}
-              <Icono nombre="izquierda" className="h-4 w-4 lg:hidden" />
-              <Icono nombre="derecha" className="hidden h-4 w-4 lg:block" />
-            </>
-          )}
+          {/* Cerrada, el embudo de filtros en trazo fino (06/12, pedido de
+              Diego); abierta (solo en la compu), la flecha para cerrar. */}
+          {filtros.abierto ? <Icono nombre="izquierda" className="h-4 w-4" /> : <Icono nombre="filtro" className="h-4 w-4" grosor={1.3} />}
         </button>
       )}
 

@@ -364,6 +364,10 @@ describe('Marco: barras y panel', () => {
     // En el celular sale de la derecha, con la flechita en el borde derecho (06/12).
     expect(panel.className).toContain('right-0');
     expect(contenedor.querySelector('[data-testid="flechita-filtros"]').className).toMatch(/(^| )right-0 /);
+    // Con el símbolo de filtro, en trazo fino.
+    const icono = contenedor.querySelector('[data-testid="flechita-filtros"] svg');
+    expect(icono.getAttribute('data-icono')).toBe('filtro');
+    expect(Number(icono.getAttribute('stroke-width'))).toBeLessThan(1.8);
     click(boton('Abrir los filtros'));
     expect(contenedor.querySelector('aside[aria-label="Filtros"]').className).toContain('translate-x-0');
   });

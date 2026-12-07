@@ -4,6 +4,7 @@ import { celda } from './tabla';
 import { ConPlata, Plata, usePlata } from './Plata';
 import { useVeValor } from '../hooks/usePuede';
 import { Seccion } from './ResumenCampo';
+import { resultadoCorto, textoEncierre } from './feedlotCampo';
 
 // La vista del feedlot en el Resumen (pedido de Diego, 19/11): una tabla por
 // corral con los días de encierre, el peso estimado de hoy, la salida
@@ -141,6 +142,7 @@ export default function FeedlotAnalisis({ analisis, todas = false, onElegir }) {
       </p>
 
       <UltimasVentas ventas={analisis.ventas ?? []} todas={todas} hoy={analisis.hoy} />
+      {analisis.salidasACampo && <UltimasSalidas salidas={analisis.salidasACampo} todas={todas} hoy={analisis.hoy} />}
     </div>
   );
 }
@@ -220,6 +222,58 @@ function UltimasVentas({ ventas, todas, hoy }) {
         </div>
       )}
       <p className="mt-2 text-xs text-suelo-500">Ventas de los últimos 90 días, sin las revertidas. El precio se carga al registrar la salida.</p>
+    </Seccion>
+  );
+}
+
+// Las salidas a campo de los últimos 90 días (Sacar a campo, 07/12): el
+// motivo, a dónde fueron y el resultado del encierre.
+function UltimasSalidas({ salidas, todas, hoy }) {
+  return (
+    <Seccion titulo="Últimas salidas a campo" testid="ultimas-salidas">
+      {salidas.length === 0 ? (
+        <p className="text-sm text-suelo-600">No salieron animales a campo en los últimos 90 días.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-suelo-200 bg-superficie">
+          <table className="w-full text-xs tabular-nums sm:text-sm">
+            <thead className="bg-suelo-200/70 text-suelo-600">
+              <tr>
+                <th className={`${celda} text-left`}>Fecha</th>
+                <th className={`${celda} text-left`}>Corral</th>
+                <th className={`${celda} ${SOLO_COMPU} text-left`}>Motivo</th>
+                <th className={`${celda} text-right`}>Cab.</th>
+                <th className={`${celda} text-left`}>A</th>
+                <th className={`${celda} text-right`}>Resultado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-suelo-200">
+              {salidas.map((s) => (
+                <tr key={s.movimientoId} data-testid="fila-salida">
+                  <td className={`${celda} text-left`}>
+                    <span className="md:hidden">{formatDiaMes(s.fecha, hoy)}</span>
+                    <span className="hidden md:inline">{formatFecha(s.fecha)}</span>
+                  </td>
+                  <td className={`${celda} text-left`}>
+                    {nombreCorral(s, todas)}
+                    <span className={`${segunda} md:hidden`}>{s.motivo ?? '—'}</span>
+                  </td>
+                  <td className={`${celda} ${SOLO_COMPU} text-left`}>{s.motivo ?? '—'}</td>
+                  <td className={`${celda} text-right`}>{formatNumero(s.cabezas)}</td>
+                  <td className={`${celda} text-left`}>
+                    {s.destino.manga ? 'Manga' : s.destino.nombre}
+                    {s.destino.campo?.sigla && <span className={segunda}>{s.destino.campo.sigla}</span>}
+                  </td>
+                  <td className={`${celda} text-right`} title={textoEncierre(s.encierre) ?? undefined}>
+                    {resultadoCorto(s.encierre) ?? '—'}
+                    {s.encierre?.dias != null && <span className={segunda}>{formatNumero(s.encierre.dias)} días</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-suelo-500">Salidas a campo de los últimos 90 días, sin las revertidas. "≈" = sin peso de salida (estimado).</p>
     </Seccion>
   );
 }

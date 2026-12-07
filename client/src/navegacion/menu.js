@@ -116,6 +116,35 @@ export const REGISTRAR = [
     destino: (potreroId, loteId) => `/pecuaria/mover?potrero=${potreroId}&lote=${loteId}&cambio=categoria`,
     requiere: 'pecuaria:CREAR',
   },
+  // Al feedlot y Sacar a campo (07/12, diseño 2026-12-07-feedlot-y-campo):
+  // entre una estancia y su feedlot, con motivo. `pareja`: Al feedlot va en una
+  // estancia con feedlot; Sacar a campo, en un feedlot con estancia
+  // (accionesPara en components/feedlotCampo.js). La pantalla pregunta "¿Por
+  // la Manga o derecho?".
+  {
+    clave: 'alFeedlot',
+    texto: 'Al feedlot',
+    detalle: 'de un potrero a un corral, con el motivo',
+    seccion: 'mover',
+    icono: 'feedlot',
+    pide: 'lote',
+    pareja: 'estancia',
+    pregunta: '¿De qué potrero salen?',
+    destino: (potreroId, loteId) => `/pecuaria/al-feedlot?lote=${loteId}`,
+    requiere: 'pecuaria:CREAR',
+  },
+  {
+    clave: 'sacarACampo',
+    texto: 'Sacar a campo',
+    detalle: 'de un corral a un potrero de la estancia',
+    seccion: 'mover',
+    icono: 'pasto',
+    pide: 'lote',
+    pareja: 'feedlot',
+    pregunta: '¿De qué corral salen?',
+    destino: (potreroId, loteId) => `/pecuaria/sacar-a-campo?lote=${loteId}`,
+    requiere: 'pecuaria:CREAR',
+  },
   // El destete no va en el "+" (pedido de Diego, 24/11: es un evento): se
   // hace desde su proceso (Procesos → ficha → Destete).
   {

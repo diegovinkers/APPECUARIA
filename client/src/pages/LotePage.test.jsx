@@ -7,6 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({ getLote: vi.fn(), editarLote: vi.fn() }));
 vi.mock('../api/pecuaria', () => api);
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: ['pecuaria:VER', 'pecuaria:CREAR'] } }) }));
+// Al feedlot / Sacar a campo (07/12): la dirección según el campo (null = sin pareja).
+const pareja = vi.hoisted(() => ({ dir: null, campos: [] }));
+vi.mock('../hooks/useFeedlotCampo', () => ({
+  default: () => (campoId) => {
+    pareja.campos.push(campoId);
+    return pareja.dir;
+  },
+}));
 
 const { default: LotePage } = await import('./LotePage.jsx');
 const { RazaProvider } = await import('../context/RazaContext.jsx');
@@ -44,6 +52,27 @@ describe('la ficha del lote', () => {
     );
     await act(async () => {});
   };
+
+  it('Al feedlot / Sacar a campo (07/12): el botón según su campo; desde la Manga, solo al feedlot', async () => {
+    api.getLote.mockResolvedValue({ data: datos(null) });
+    await montar();
+    expect(contenedor.querySelector('[data-testid="boton-feedlot"]')).toBeNull();
+    try {
+      pareja.dir = 'SALIDA';
+      act(() => root.unmount());
+      root = createRoot(contenedor);
+      await montar();
+      expect(contenedor.querySelector('[data-testid="boton-feedlot"]').getAttribute('href')).toBe('/pecuaria/sacar-a-campo?lote=5');
+      pareja.dir = 'ENTRADA';
+      api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, potrero: { id: 9, nombre: 'Manga', tipo: 'MANGA' } } } });
+      act(() => root.unmount());
+      root = createRoot(contenedor);
+      await montar();
+      expect(contenedor.querySelector('[data-testid="boton-feedlot"]').textContent).toBe('Al feedlot →');
+    } finally {
+      pareja.dir = null;
+    }
+  });
 
   // El filtro de raza de arriba (04/12): un lote de la otra raza avisa.
   const montarConRaza = async (raza) => {
@@ -301,5 +330,41 @@ describe('los movimientos del lote', () => {
     await act(async () => {});
     expect(contenedor.textContent).toMatch(/Mismo lote/);
     expect(contenedor.textContent).toMatch(/26-07: 100 Terneras de 8\.1 a P 15/);
+  });
+
+  it('Sacar a campo (07/12): con su nombre, el motivo y el resultado del encierre (no "Entre campos")', async () => {
+    const m = {
+      id: 2,
+      fecha: '2026-12-07',
+      modo: 'ENTERO',
+      tipo: { clave: 'SALIDA_FEEDLOT', nombre: 'Sacar a campo' },
+      cabezas: 40,
+      categoriaOrigen: 'Terneros',
+      categoriaDestino: 'Terneros',
+      loteOrigen: { id: 5, nombre: '26-09' },
+      loteDestino: { id: 5, nombre: '26-09' },
+      potreroOrigen: { id: 1, nombre: 'C 3', campoId: 3 },
+      potreroDestino: { id: 2, nombre: '12', campoId: 1 },
+      campo: { id: 3, nombre: 'Feedlot Ejemplo' },
+      campoOtro: { id: 1, sigla: 'EJ', nombre: 'Estancia Ejemplo' },
+      causa: { codigo: 'FS-001', nombre: 'Terminó la recría' },
+      encierre: { fechaEntrada: '2026-09-13', pesoEntradaKg: 180, fechaSalida: '2026-12-07', dias: 85, pesoSalidaKg: 290, estimado: false, kgGanados: 110, gmdKg: 1.29 },
+    };
+    api.getLote.mockResolvedValue({ data: { ...datos(null), movimientos: [m] } });
+    act(() =>
+      root.render(
+        <MemoryRouter initialEntries={['/pecuaria/lotes/5']}>
+          <Routes>
+            <Route path="/pecuaria/lotes/:id" element={<LotePage />} />
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => {});
+    const t = contenedor.textContent;
+    expect(t).toContain('Sacar a campo');
+    expect(t).toContain('Motivo: Terminó la recría');
+    expect(t).toContain('+110 kg por cabeza · GMD 1,29 kg/día');
+    expect(t).not.toContain('Entre campos');
   });
 });

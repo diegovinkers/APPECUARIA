@@ -70,6 +70,9 @@ export function EstanciaProvider({ children }) {
   return <EstanciaContext.Provider value={value}>{children}</EstanciaContext.Provider>;
 }
 
+// Sin el proveedor (un test de una pantalla suelta), null en vez de error.
+export const useEstanciaOpcional = () => useContext(EstanciaContext);
+
 export function useEstancia() {
   const context = useContext(EstanciaContext);
   if (!context) throw new Error('useEstancia debe usarse dentro de <EstanciaProvider>');

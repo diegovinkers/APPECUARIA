@@ -129,7 +129,7 @@ describe('la lista', () => {
 describe('el "+" ordenado y el botón Eventos (20/11)', () => {
   it('el "+" en el orden del boceto: mover arriba (el primero grande), entra y sale, y la corrección abajo', () => {
     const de = (seccion) => REGISTRAR.filter((a) => a.seccion === seccion).map((a) => a.texto);
-    expect(de('mover')).toEqual(['Mover de potrero', 'Cambio de categoría', 'Mover entre campos', 'Movimiento múltiple']);
+    expect(de('mover')).toEqual(['Mover de potrero', 'Cambio de categoría', 'Al feedlot', 'Sacar a campo', 'Mover entre campos', 'Movimiento múltiple']);
     expect(de('entra')).toEqual(['Nacimiento', 'Compra', 'Traslado']);
     expect(de('sale')).toEqual(['Venta', 'Muerte', 'Traslado', 'Consumo', 'Pérdida']);
     expect(de('otro')).toEqual(['Corrección de stock']);

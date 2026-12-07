@@ -10,6 +10,8 @@ import { EsqueletoFicha } from '../components/Esqueleto';
 import { AparteLote, DeDondeSon } from '../components/PartidasLote';
 import { useAuth } from '../context/AuthContext';
 import { AvisoOtraRaza } from '../components/AvisoRaza';
+import useFeedlotCampo from '../hooks/useFeedlotCampo';
+import { NOMBRE as NOMBRE_FEEDLOT, rutaFeedlot } from '../components/feedlotCampo';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -184,6 +186,7 @@ export default function LotePage() {
   const puedo = usePuede();
   const { user } = useAuth();
   const location = useLocation();
+  const direccionFeedlot = useFeedlotCampo();
   const [datos, setDatos] = useState(null);
   const [errors, setErrors] = useState([]);
   // Lo que se acaba de anotar (un evento abierto desde acá).
@@ -248,6 +251,7 @@ export default function LotePage() {
   };
   // La entrada al corral se ve en un corral, o si ya tiene datos (un lote que salió del feedlot).
   const conEntrada = lote.potrero.tipo === 'CORRAL' || lote.fechaEntrada || lote.pesoEntradaKg != null;
+  const feedlot = direccionFeedlot(lote.campoId);
   return (
     <main className="w-full px-4 lg:px-6 py-6 sm:py-10">
       <div className="flex items-center justify-between gap-2">
@@ -299,6 +303,12 @@ export default function LotePage() {
             {actual.pesoPromedioKg ? ` · ${formatNumero(actual.pesoPromedioKg)} kg promedio` : ''}
             <span className="ml-2 text-xs text-suelo-500">al {formatFecha(actual.fecha)}</span>
           </p>
+          {/* Al feedlot / Sacar a campo (07/12): si su campo tiene pareja. Desde la Manga, solo al feedlot. */}
+          {lote.activo && feedlot && (feedlot === 'ENTRADA' || lote.potrero.tipo !== 'MANGA') && (
+            <Link to={rutaFeedlot(feedlot, lote.id)} className="rounded-md border border-campo-300 px-3 py-2 text-sm font-semibold text-campo-700 hover:bg-campo-50" data-testid="boton-feedlot">
+              {NOMBRE_FEEDLOT[feedlot]} →
+            </Link>
+          )}
           {(actual.partidasTexto || actual.aparteTexto) && (
             <p className="w-full text-sm text-suelo-600" data-testid="partidas-lote">
               {[actual.aparteTexto, actual.partidasTexto].filter(Boolean).join(' · ')}

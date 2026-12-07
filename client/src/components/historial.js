@@ -89,7 +89,8 @@ export function textoRecorrido(partes) {
 // Qué pasó, para la columna Movimiento.
 const NOMBRE_MODO = { SUMAR: 'Cambio de potrero', NUEVO: 'Cambio de potrero', ENTERO: 'Cambio de potrero', CATEGORIA: 'Cambio de categoría' };
 export function nombreMovimiento(m) {
-  if (m.modo === 'ENTRADA' || m.modo === 'SALIDA' || m.tipo?.clave === 'DESTETE') return m.tipo.nombre;
+  // Al feedlot / Sacar a campo (07/12) se llaman así.
+  if (m.modo === 'ENTRADA' || m.modo === 'SALIDA' || ['DESTETE', 'ENTRADA_FEEDLOT', 'SALIDA_FEEDLOT'].includes(m.tipo?.clave)) return m.tipo.nombre;
   if (m.tipo?.clave === 'ENTRE_CAMPOS') return 'Traslado';
   return NOMBRE_MODO[m.modo] ?? m.tipo?.nombre ?? 'Movimiento';
 }
@@ -103,6 +104,11 @@ export function nombresCortos(nombres) {
 // El nombre de una operación (resumen que manda el servidor, historial.js).
 export function nombreOperacion(op) {
   const traslado = op.tipo === 'ENTRE_CAMPOS' ? [`Traslado${op.destinoTraslado ? ` a ${op.destinoTraslado}` : ''}`] : [];
+  // Al feedlot / Sacar a campo (07/12): el título dice el motivo ("Al feedlot · Engorde").
+  if (op.tipo === 'FEEDLOT' && op.titulo) {
+    const resto = (op.movimientos ?? []).filter((n) => !op.titulo.startsWith(n));
+    return nombresCortos(unicos([op.titulo, ...(op.eventos ?? []), ...resto]));
+  }
   const nombres = unicos([...traslado, op.etapa, ...(op.eventos ?? []), ...(op.movimientos ?? [])]);
   if (nombres.length) return nombresCortos(nombres);
   return `Cambio de potrero${op.cantidadLotes > 1 ? ` (${op.cantidadLotes} lotes)` : ''}`;

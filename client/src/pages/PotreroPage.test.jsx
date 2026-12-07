@@ -26,6 +26,14 @@ const api = vi.hoisted(() => ({
 vi.mock('../api/pecuaria', () => api);
 const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria-valor:VER'], superadmin: false }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: permisos.superadmin, permisos: permisos.lista } }) }));
+// Al feedlot / Sacar a campo (07/12): la dirección según el campo (null = sin pareja).
+const pareja = vi.hoisted(() => ({ dir: null, campos: [] }));
+vi.mock('../hooks/useFeedlotCampo', () => ({
+  default: () => (campoId) => {
+    pareja.campos.push(campoId);
+    return pareja.dir;
+  },
+}));
 
 const { default: PotreroPage } = await import('./PotreroPage.jsx');
 
@@ -110,6 +118,28 @@ describe('la ficha del potrero', () => {
     await act(async () => {});
   };
   const texto = () => contenedor.textContent;
+
+  it('Al feedlot (07/12): cada lote lleva el botón si la estancia tiene feedlot; si no, nada', async () => {
+    await montar();
+    expect(contenedor.querySelector('[data-testid="boton-feedlot"]')).toBeNull();
+    pareja.dir = 'ENTRADA';
+    try {
+      act(() => root.unmount());
+      root = createRoot(contenedor);
+      await montar();
+      expect(pareja.campos.at(-1)).toBe(1);
+      const b = contenedor.querySelector('[data-testid="boton-feedlot"]');
+      expect(b.textContent).toBe('Al feedlot →');
+      expect(b.getAttribute('href')).toBe('/pecuaria/al-feedlot?lote=7');
+      pareja.dir = 'SALIDA';
+      act(() => root.unmount());
+      root = createRoot(contenedor);
+      await montar();
+      expect(contenedor.querySelector('[data-testid="boton-feedlot"]').getAttribute('href')).toBe('/pecuaria/sacar-a-campo?lote=7');
+    } finally {
+      pareja.dir = null;
+    }
+  });
 
   it('raza (04/12): los lotes Wagyu llevan su marca en "Lotes hoy"; los General, no', async () => {
     const wagyu = { ...linea, loteId: 8, familiaId: 8, lote: '26-08', categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 30 };

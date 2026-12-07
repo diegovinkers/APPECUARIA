@@ -13,6 +13,7 @@ import Icono from './Icono';
 import { filtrarBusqueda, textosPotrero } from './busqueda';
 import { EsqueletoLista } from './Esqueleto';
 import { cerrarTecladoConEnter } from '../hooks/useTeclado';
+import { accionVaEn, accionesPara } from './feedlotCampo';
 import {
   esManga,
   guardarPorManga,
@@ -269,6 +270,12 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, pro
     };
   }, [estancia.todas, estancia.campoId, estancia.esFeedlot, campoArriba]);
   const abiertas = useMemo(() => operacionesAbiertas(mangas), [mangas]);
+  // Al feedlot / Sacar a campo (07/12) solo donde hay pareja; en un feedlot,
+  // "Mover de potrero" se llama "Mover de corral".
+  const visibles = useMemo(
+    () => accionesPara(acciones, { campos: estancia.campos, campo: estancia.todas ? null : estancia.campo, camposDelGrupo: estancia.camposDelGrupo, esFeedlot: estancia.esFeedlot }),
+    [acciones, estancia.campos, estancia.todas, estancia.campo, estancia.camposDelGrupo, estancia.esFeedlot],
+  );
   const abiertasDelCampo = abiertas.filter((o) => o.campo?.id === campoId);
 
   useEffect(() => {
@@ -381,13 +388,13 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, pro
         )}
 
         {!accion && vista !== 'procesos' && <OperacionesAbiertas lista={abiertas} conEstancia={estancia.todas} onIr={(ruta) => navigate(ruta)} />}
-        {!accion && vista === 'mover' && <Acciones acciones={acciones} onElegir={(a) => (a.pide ? setAccion(a) : navigate(a.destino()))} />}
+        {!accion && vista === 'mover' && <Acciones acciones={visibles} onElegir={(a) => (a.pide ? setAccion(a) : navigate(a.destino()))} />}
         {!accion && vista === 'eventos' && <EventosDelMas contexto={contexto} onElegir={(ruta) => navigate(ruta)} />}
         {!accion && vista === 'procesos' && <ProcesosDelMas procesos={procesos} onElegir={(ruta) => navigate(ruta)} />}
 
         {pideEstancia && (
           <ul className="-mx-1 divide-y divide-suelo-200">
-            {(estancia.camposDelGrupo ?? estancia.campos ?? []).map((c) => (
+            {(estancia.camposDelGrupo ?? estancia.campos ?? []).filter((c) => !accion.pareja || accionVaEn(accion, estancia.campos, c)).map((c) => (
               <li key={c.id}>
                 <button type="button" onClick={() => setElegida(c)} className="w-full px-2 py-3 text-left font-medium hover:bg-suelo-100">
                   {c.nombre}

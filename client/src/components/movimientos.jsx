@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { formatFecha, formatNumero, textoVenta } from './pecuaria';
+import { COLOR as COLOR_FEEDLOT, esMovimientoFeedlot, textoEncierre } from './feedlotCampo';
 
 const TIPO = {
   SUMAR: ['Entre lotes', 'bg-campo-100 text-campo-700'],
@@ -33,16 +34,19 @@ function entreCampos(m) {
 // Lo que agregan las entradas, salidas y eventos: causa, guía, otro campo,
 // madres, y si es un paso de un movimiento múltiple o entre campos.
 function Extras({ m }) {
-  const deOtroCampo = m.campoOtro && m.potreroOrigen && m.potreroDestino;
+  // Al feedlot / Sacar a campo (07/12): el motivo y, al salir, el resultado.
+  const feedlot = esMovimientoFeedlot(m);
+  const deOtroCampo = !feedlot && m.campoOtro && m.potreroOrigen && m.potreroDestino;
   const partes = [
     // Operaciones (fase 4): "Parte de la Operación #45 · Vacunación".
     m.operacion && m.operacion.tipo !== 'SIMPLE'
       ? `Parte de la operación #${m.operacion.id}${m.operacion.titulo ? ` · ${m.operacion.titulo}` : ''}`
       : m.evento && `Parte de un ${NOMBRE_EVENTO[m.evento.tipo] ?? 'evento'} (#${m.evento.id}): se revierte entero, desde Movimientos`,
-    m.causa && `Causa: ${m.causa.codigo} · ${m.causa.nombre}`,
+    m.causa && (feedlot ? `Motivo: ${m.causa.nombre}` : `Causa: ${m.causa.codigo} · ${m.causa.nombre}`),
+    feedlot && textoEncierre(m.encierre),
     m.guia && `Guía ${m.guia}`,
     textoVenta(m) && `Venta: ${textoVenta(m)}`,
-    deOtroCampo ? entreCampos(m) : m.campoOtro && `${m.modo === 'ENTRADA' ? 'Desde' : 'Hacia'} ${m.campoOtro.sigla} (${m.campoOtro.nombre})`,
+    deOtroCampo ? entreCampos(m) : !feedlot && m.campoOtro && `${m.modo === 'ENTRADA' ? 'Desde' : 'Hacia'} ${m.campoOtro.sigla} (${m.campoOtro.nombre})`,
     m.loteMadres && `Madres: ${m.loteMadres.nombre}`,
   ].filter(Boolean);
   return partes.length ? <p className="mt-1 text-suelo-600">{partes.join(' · ')}</p> : null;
@@ -58,6 +62,8 @@ export function MovimientoItem({ m, onRevertir }) {
         ? [m.tipo.nombre, 'bg-red-500/15 text-red-700']
         : m.tipo?.clave === 'DESTETE'
           ? [m.tipo.nombre, 'bg-sky-500/15 text-sky-800']
+          : esMovimientoFeedlot(m)
+            ? [m.tipo.nombre, COLOR_FEEDLOT[m.tipo.clave]]
           : delMismoLote(m)
             ? ['Mismo lote', 'bg-campo-100 text-campo-700']
             : (TIPO[m.modo] ?? [m.modo, '']);

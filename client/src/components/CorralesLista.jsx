@@ -10,6 +10,8 @@ import { textoSalida } from './FeedlotAnalisis';
 import { filtrarBusqueda, textosPotrero } from './busqueda';
 import { useRaza } from '../context/RazaContext';
 import { coincideRaza } from './razas';
+import useFeedlotCampo from '../hooks/useFeedlotCampo';
+import { SALIDA, rutaSacarACampo } from './feedlotCampo';
 
 // La tabla de Corrales (feedlot, fase 1, 25/11; docs/FEEDLOT.md §4). En un
 // feedlot las hectáreas no dicen nada: se mira cuánto hace que entraron, cuánto
@@ -126,6 +128,7 @@ export default function CorralesLista({ potreros, todas = false }) {
   const navigate = useNavigate();
   // Quien no ve el valor (el capataz, 06/12): sin la columna Valor.
   const veo = useVeValor();
+  const direccionFeedlot = useFeedlotCampo();
   const columnas = veo ? COLUMNAS : COLUMNAS.filter((x) => x.c !== 'valor');
   const [params, setParams] = useSearchParams();
   const col = COLUMNAS.some((x) => x.c === params.get('orden')) ? params.get('orden') : 'corral';
@@ -258,7 +261,15 @@ export default function CorralesLista({ potreros, todas = false }) {
               </thead>
               <tbody>
                 {visibles.map((p, n) => (
-                  <CorralFila key={p.id} potrero={p} todas={todas} par={n % 2 === 1} conValor={veo} onAbrir={() => navigate(`/pecuaria/potreros/${p.id}`)} />
+                  <CorralFila
+                    key={p.id}
+                    potrero={p}
+                    todas={todas}
+                    par={n % 2 === 1}
+                    conValor={veo}
+                    onAbrir={() => navigate(`/pecuaria/potreros/${p.id}`)}
+                    onSacar={direccionFeedlot(p.campoId ?? p.campo?.id) === SALIDA ? (ruta) => navigate(ruta) : null}
+                  />
                 ))}
               </tbody>
               <tfoot className="acostado:hidden">
@@ -297,7 +308,14 @@ export default function CorralesLista({ potreros, todas = false }) {
 }
 
 // Una fila: tocarla abre la ficha del corral.
-function CorralFila({ potrero: p, todas, par, onAbrir, conValor = true }) {
+// "Sacar" (07/12): en los corrales para salir o atrasados, a Sacar a campo
+// (con un solo lote, ese; con varios, la ficha del corral, que tiene uno por lote).
+export function rutaSacar(p) {
+  const lotes = (p.stock?.lotes ?? []).filter((l) => l.cabezas > 0);
+  return lotes.length === 1 ? rutaSacarACampo(lotes[0].loteId) : `/pecuaria/potreros/${p.id}`;
+}
+
+function CorralFila({ potrero: p, todas, par, onAbrir, onSacar = null, conValor = true }) {
   const cabezas = p.stock?.cabezas ?? 0;
   const vacio = cabezas === 0;
   const d = fl(p);
@@ -314,6 +332,20 @@ function CorralFila({ potrero: p, todas, par, onAbrir, conValor = true }) {
             {p.nombre}
           </Link>
           {etapa && <span className={`hidden text-xs font-medium @min-[62rem]:inline ${d.etapa === 'PARA_SALIR' ? 'text-amber-800' : 'text-suelo-500'}`}>{etapa}</span>}
+          {onSacar && !vacio && (d?.atrasado || d?.etapa === 'PARA_SALIR') && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSacar(rutaSacar(p));
+              }}
+              className="shrink-0 rounded border border-amber-600 px-1.5 text-[11px] font-semibold leading-5 text-amber-900 hover:bg-amber-500/15"
+              title="Sacar a campo"
+              data-testid="boton-sacar"
+            >
+              Sacar
+            </button>
+          )}
         </div>
         {/* En el celular: lo que hay y la etapa, en renglones propios. */}
         <div className="mt-0.5 text-xs font-normal leading-4 text-suelo-600 @min-[62rem]:hidden" data-testid="linea-celular">

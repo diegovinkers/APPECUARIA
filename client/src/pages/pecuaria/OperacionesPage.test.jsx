@@ -206,6 +206,13 @@ describe('la ficha de una operación', () => {
     expect(enlaces.at(-1)[1]).toBe('/pecuaria/mover-entre-campos?campo=1&potrero=99&lote=7');
   });
 
+  it('Al feedlot (07/12): solo si la estancia tiene feedlot, después de "Sacar a un potrero"', () => {
+    expect(accionesDelLote({ mangaId: 99, campoId: 1, loteId: 7 }).map((a) => a.clave)).not.toContain('feedlot');
+    const con = accionesDelLote({ mangaId: 99, campoId: 1, loteId: 7, feedlot: true });
+    expect(con.map((a) => a.clave).slice(0, 2)).toEqual(['sacar', 'feedlot']);
+    expect(con[1]).toMatchObject({ texto: 'Al feedlot', ruta: '/pecuaria/al-feedlot?lote=7' });
+  });
+
   it('volver a su potrero: confirma, manda la salida rápida y vuelve a cargar', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     api.salidaRapida.mockResolvedValue({ data: {} });

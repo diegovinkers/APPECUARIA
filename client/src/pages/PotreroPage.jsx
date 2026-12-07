@@ -20,6 +20,8 @@ import HistorialPotrero from '../components/HistorialPotrero';
 import { PastoMarca } from '../components/PastoSelector';
 import { hace, textoDescanso, textoMomento } from '../components/pasto';
 import { rutaLluvia, rutaPasto } from '../navegacion/menu';
+import useFeedlotCampo from '../hooks/useFeedlotCampo';
+import { NOMBRE as NOMBRE_FEEDLOT, rutaFeedlot } from '../components/feedlotCampo';
 import { mesesDeLluvia, textoComparacion, textoMm, textoSemanasSinDato } from '../components/lluvia';
 import { EsqueletoFicha } from '../components/Esqueleto';
 import { ESTILO_TONO, nombreFiltro, nombreRaza, stockDeRaza } from '../components/razas';
@@ -36,6 +38,7 @@ const botonSecundario =
 // de movimientos con cómo cambiaron las cabezas, el peso y la carga en cada
 // uno. Las correcciones (stock, uso, hectáreas) van en el menú "⋯".
 export default function PotreroPage() {
+  const direccionFeedlot = useFeedlotCampo();
   const puedo = usePuede();
   const { id } = useParams();
   const location = useLocation();
@@ -87,6 +90,8 @@ export default function PotreroPage() {
   // La Manga (operaciones, fase 4): sin uso, hectáreas, pasto ni lluvia, y su
   // stock no se corrige a mano (para eso, las salidas rápidas de la operación).
   const esLaManga = potrero.tipo === 'MANGA';
+  // Al feedlot / Sacar a campo (07/12): en cada lote, si el campo tiene pareja.
+  const feedlot = direccionFeedlot(potrero.campo?.id);
   // Las acciones que se usan poco van en el menú "⋯" (24/11).
   const acciones = esLaManga
     ? []
@@ -224,7 +229,7 @@ export default function PotreroPage() {
               </thead>
               <tbody className="divide-y divide-suelo-200">
                 {stock.lineas.map((l) => (
-                  <LoteFila key={l.loteId} linea={l} esCorral={esCorral} />
+                  <LoteFila key={l.loteId} linea={l} esCorral={esCorral} feedlot={esLaManga ? null : feedlot} />
                 ))}
               </tbody>
             </table>
@@ -742,7 +747,7 @@ function NumerosHoy({ stock: datos }) {
 }
 
 // Un lote de hoy (el nombre lleva a su ficha; el nombre se cambia allá, 01/12).
-function LoteFila({ linea: l, esCorral }) {
+function LoteFila({ linea: l, esCorral, feedlot = null }) {
   return (
     <tr className="align-top">
       <td className="px-3 py-2">
@@ -763,6 +768,16 @@ function LoteFila({ linea: l, esCorral }) {
           <p className="text-xs text-suelo-600" data-testid="partidas-lote">
             {[...(l.estados ?? []).map((e) => e.nombre), l.aparteTexto, l.partidasTexto].filter(Boolean).join(' · ')}
           </p>
+        )}
+        {/* Al feedlot / Sacar a campo (07/12): con su motivo, a su pantalla. */}
+        {feedlot && l.cabezas > 0 && (
+          <Link
+            to={rutaFeedlot(feedlot, l.loteId)}
+            className="mt-1 inline-block rounded border border-campo-300 px-1.5 py-0.5 text-xs font-semibold text-campo-700 hover:bg-campo-50"
+            data-testid="boton-feedlot"
+          >
+            {NOMBRE_FEEDLOT[feedlot]} →
+          </Link>
         )}
         {esCorral && (
           <p className="text-xs text-suelo-600" data-testid="entrada-corral">

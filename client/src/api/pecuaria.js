@@ -26,6 +26,8 @@ export async function enviarConUid(ruta, datos) {
 }
 
 export const getCampos = () => api.get('/pecuaria/campos');
+// Editar un campo (07/12: la estancia de un feedlot, { estanciaId }).
+export const editarCampo = (id, datos) => api.patch(`/pecuaria/campos/${id}`, datos);
 // conManga (operaciones, fase 3): la Manga primera de su estancia, si tiene animales.
 export const getPotreros = (campoId, { conManga = false } = {}) => api.get(`/pecuaria/campos/${campoId}/potreros`, conManga ? { params: { conManga: 1 } } : undefined);
 // "Todas las estancias" (grupo 'estancias') o "Todos los feedlots" ('feedlots'):
@@ -106,6 +108,12 @@ export const registrarEntreCampos = (datos) => api.post('/pecuaria/movimientos/e
 export const vistaPreviaMultiple = (datos) => api.post('/pecuaria/movimientos/multiple/vista-previa', datos);
 export const registrarMultiple = (datos) => api.post('/pecuaria/movimientos/multiple', datos);
 export const revertirEvento = (id, motivo) => api.post(`/pecuaria/eventos/${id}/revertir`, { motivo });
+
+// Al feedlot y Sacar a campo (diseño 2026-12-07-feedlot-y-campo): entre una
+// estancia y su feedlot. La dirección sale de dónde está el lote.
+export const getDestinosFeedlot = (lote) => api.get('/pecuaria/movimientos/feedlot/destinos', { params: { lote } });
+export const vistaPreviaFeedlot = (datos) => api.post('/pecuaria/movimientos/feedlot/vista-previa', datos);
+export const registrarFeedlot = (datos) => enviarConUid('/pecuaria/movimientos/feedlot', datos);
 
 // Operaciones y la Manga (docs/superpowers/specs/2026-11-30-operaciones-design.md).
 // Lo que hay en la Manga de una estancia (por operación), o en las de todas.

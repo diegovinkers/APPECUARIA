@@ -20,6 +20,9 @@ vi.mock('../../api/pecuaria', () => api);
 vi.mock('../../context/EstanciaContext', () => ({
   useEstancia: () => ({ campoId: estado.todas ? null : 1, todas: estado.todas, esFeedlot: false, setCampoId: estado.setCampoId }),
 }));
+// Sin user (null): ve el valor. El capataz (CREAR sin EDITAR) no.
+const sesion = vi.hoisted(() => ({ user: null }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: sesion.user }) }));
 vi.mock('../../context/RazaContext', () => ({ useRaza: () => ({ raza: estado.raza, setRaza: estado.setRaza, razas: null }) }));
 
 const { default: ResumenPage } = await import('./ResumenPage.jsx');
@@ -69,6 +72,7 @@ beforeEach(() => {
   root = createRoot(contenedor);
   estado.todas = false;
   estado.raza = null;
+  sesion.user = null;
   for (const f of Object.values(api)) f.mockReset();
   api.getResumen.mockResolvedValue({ data: RESUMEN });
   api.getEvolucion.mockResolvedValue({ data: EVOLUCION });
@@ -106,7 +110,7 @@ describe('Resumen para el dueño', () => {
   it('distingue potreros totales y con ganado, y la carga por grupo cierra con el total (también el arroz)', async () => {
     await montar();
     expect(por('detalle-lugares').textContent).toBe('31 potreros · 20 con ganado · 1.876 ha');
-    expect(hrefs(por('detalle-lugares'))).toEqual(['/pecuaria/potreros', '/pecuaria/potreros?animales=con']);
+    expect(hrefs(por('detalle-lugares'))).toEqual(['/pecuaria/potreros', '/pecuaria/potreros?animales=con', '/pecuaria/potreros?orden=hectareas']);
     expect(por('cabezas-resumen').getAttribute('href')).toBe('/pecuaria/potreros?animales=con');
 
     const carga = por('carga-por-grupo');
@@ -209,6 +213,26 @@ describe('Resumen para el dueño', () => {
     expect(por('por-estancia').textContent).toContain('14 con ganado');
     await act(async () => por('por-estancia').querySelector('button').click());
     expect(estado.setCampoId).toHaveBeenCalledWith(1);
+  });
+
+  it('el capataz (06/12) no ve el valor: ni el cuadro, ni el ojo, ni el valor por categoría', async () => {
+    sesion.user = { esSuperadmin: false, permisos: ['pecuaria:VER', 'pecuaria:CREAR'] };
+    await montar();
+    expect(contenedor.querySelectorAll('[data-plata="oculta"]')).toHaveLength(0);
+    expect(contenedor.querySelector('button[aria-label="Mostrar los valores"]')).toBeNull();
+    expect(por('valor-por-categoria')).toBeNull();
+    expect(por('valor-oculto')).toBeNull();
+    expect(texto()).not.toMatch(/USD/);
+    // Lo demás sigue: cabezas, carga y evolución de las cabezas.
+    expect(por('carga-total').textContent).toContain('1.000');
+    expect(por('linea-campo')).not.toBeNull();
+    expect(por('linea-trigo')).toBeNull();
+  });
+
+  it('Dirección (solo VER) sí ve el valor', async () => {
+    sesion.user = { esSuperadmin: false, permisos: ['pecuaria:VER', 'auditoria:VER'] };
+    await montar();
+    expect(contenedor.querySelector('button[aria-label="Mostrar los valores"]')).not.toBeNull();
   });
 
   it('deja lugar abajo para el botón del asistente', async () => {

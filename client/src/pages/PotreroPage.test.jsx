@@ -167,6 +167,13 @@ describe('la ficha del potrero', () => {
     expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('grid-cols-3');
   });
 
+  it('el capataz (06/12) no ve el valor del potrero', async () => {
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
+    await montar();
+    expect(contenedor.querySelector('[data-testid="valor-potrero"]')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('grid-cols-3');
+  });
+
   it('ya no dice "con ganado hace" (lo dicen los días de los lotes)', async () => {
     api.getPotrero.mockResolvedValue({ data: { ...potrero, llevaPasto: true, pasto: { altura: 'ALTO', fecha: '2026-11-20', momento: 'SALIDA' }, descanso: { conGanado: true, dias: 18 } } });
     await montar();

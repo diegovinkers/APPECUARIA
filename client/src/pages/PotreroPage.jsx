@@ -15,7 +15,7 @@ import {
 import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { EnProceso, Hectareas, UsoBadge, aprox, formatFecha, formatNumero, formatUsd } from '../components/pecuaria';
-import usePuede from '../hooks/usePuede';
+import usePuede, { useVeValor } from '../hooks/usePuede';
 import HistorialPotrero from '../components/HistorialPotrero';
 import { PastoMarca } from '../components/PastoSelector';
 import { hace, textoDescanso, textoMomento } from '../components/pasto';
@@ -703,7 +703,10 @@ function Historial({ potreroId, historial, kilosEstimados, puedeAnular, onAnular
 // categoría, cabezas y peso. El lápiz cambia el nombre.
 // Lo de hoy en una fila (ficha con una sola tabla, 01/12): cabezas, peso
 // promedio, cab/ha y valor. Los que salen de pesos estimados llevan "≈".
-function NumerosHoy({ stock }) {
+function NumerosHoy({ stock: datos }) {
+  // Quien no ve el valor (el capataz, 06/12): sin la celda del valor.
+  const veo = useVeValor();
+  const stock = veo ? datos : { ...datos, valorUsd: 0 };
   const peso = stock.cabezas && stock.kilosCompletos && stock.kilos != null ? stock.kilos / stock.cabezas : null;
   const celda = 'flex min-w-0 flex-col items-center rounded-md bg-superficie px-1 py-1';
   return (

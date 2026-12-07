@@ -2,7 +2,10 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// Sin user (null): ve el valor. El capataz no (06/12).
+const sesion = vi.hoisted(() => ({ user: null }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: sesion.user }) }));
 import CorralesLista, { ordenarCorrales, textoGmd, totalesCorrales } from './CorralesLista.jsx';
 import { ConPanel, textoCompu } from '../test-utils.jsx';
 import { RazaProvider } from '../context/RazaContext.jsx';
@@ -162,6 +165,17 @@ describe('la tabla de corrales', () => {
     expect(textoCompu(filas()[0])).toBe('C1Engorde80 Novillos 1-28030300≈345≈1,5≈4523/02/40 en 90 d25≈90 mil');
     expect(textoCompu(filas()[2])).toBe('C3vacío—————————');
     expect(textoCompu(contenedor.querySelector('[data-testid="total-corrales"]'))).toMatch(/^Total · 3corrales100/);
+  });
+
+  it('el capataz (06/12) no ve la columna Valor ni su total', () => {
+    sesion.user = { esSuperadmin: false, permisos: ['pecuaria:VER', 'pecuaria:CREAR'] };
+    try {
+      montar(tres());
+      expect(titulos().map((th) => th.textContent.replace(/[↕▲▼]/g, ''))).not.toContain('Valor');
+      expect(textoCompu(filas()[0])).not.toContain('90 mil');
+    } finally {
+      sesion.user = null;
+    }
   });
 
   it('filtros en la dirección: etapa, atrasados, comedero apretado y datos incompletos', () => {

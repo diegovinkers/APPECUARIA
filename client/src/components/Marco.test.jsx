@@ -360,7 +360,10 @@ describe('Marco: barras y panel', () => {
     const panel = contenedor.querySelector('aside[aria-label="Filtros"]');
     expect(panel.className).not.toMatch(/(^| )hidden( |$)/);
     expect(panel.textContent).toContain('Filtro de prueba');
-    expect(panel.className).toContain('-translate-x-full');
+    expect(panel.className).toContain('translate-x-full');
+    // En el celular sale de la derecha, con la flechita en el borde derecho (06/12).
+    expect(panel.className).toContain('right-0');
+    expect(contenedor.querySelector('[data-testid="flechita-filtros"]').className).toMatch(/(^| )right-0 /);
     click(boton('Abrir los filtros'));
     expect(contenedor.querySelector('aside[aria-label="Filtros"]').className).toContain('translate-x-0');
   });
@@ -387,7 +390,7 @@ describe('Marco: barras y panel', () => {
     const panel = () => contenedor.querySelector('aside[aria-label="Filtros"]');
     const flechita = () => contenedor.querySelector('[data-testid="flechita-filtros"]');
     // Cerrado: en la compu no ocupa lugar (lg:hidden); la tabla va a todo el ancho.
-    expect(panel().className).toMatch(/-translate-x-full lg:hidden/);
+    expect(panel().className).toMatch(/ translate-x-full lg:hidden/);
     expect(flechita().getAttribute('aria-expanded')).toBe('false');
     // La flechita se ve en todos los tamaños (antes era solo del celular).
     expect(flechita().className).not.toContain('lg:hidden');
@@ -402,7 +405,7 @@ describe('Marco: barras y panel', () => {
     const cruz = [...panel().querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Cerrar');
     expect(cruz.className).not.toContain('lg:hidden');
     click(flechita());
-    expect(panel().className).toMatch(/-translate-x-full lg:hidden/);
+    expect(panel().className).toMatch(/ translate-x-full lg:hidden/);
   });
 
   it('ocupa justo la pantalla: lo que scrollea es el contenido, no la página', () => {

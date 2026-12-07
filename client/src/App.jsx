@@ -22,6 +22,7 @@ import RegistroPage from './pages/pecuaria/RegistroPage';
 import HistorialDetallePage from './pages/pecuaria/HistorialDetallePage';
 import MoverEntreCamposPage from './pages/pecuaria/MoverEntreCamposPage';
 import FeedlotCampoPage from './pages/pecuaria/FeedlotCampoPage';
+import PotreroNuevoPage from './pages/pecuaria/PotreroNuevoPage';
 import MovimientoMultiplePage from './pages/pecuaria/MovimientoMultiplePage';
 import EventoPage from './pages/pecuaria/EventoPage';
 import PastoPage from './pages/pecuaria/PastoPage';
@@ -90,6 +91,8 @@ export default function App() {
                     <Route path="/pecuaria/mover-entre-campos" element={<MoverEntreCamposPage />} />
                     <Route path="/pecuaria/al-feedlot" element={<FeedlotCampoPage />} />
                     <Route path="/pecuaria/sacar-a-campo" element={<FeedlotCampoPage />} />
+                    {/* Agregar un potrero a una estancia (07/12). */}
+                    <Route path="/pecuaria/potreros/nuevo" element={<PotreroNuevoPage />} />
                     <Route path="/pecuaria/movimiento-multiple" element={<MovimientoMultiplePage />} />
                     {/* Eventos (pesada, vacuna...): el camino de 4 pasos. */}
                     <Route path="/pecuaria/eventos/nuevo" element={<EventoPage />} />

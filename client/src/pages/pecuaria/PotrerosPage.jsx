@@ -4,6 +4,7 @@ import { ErrorList } from '../../components/ui';
 import PotrerosLista, { EsqueletoPotreros } from '../../components/PotrerosLista';
 import CorralesLista from '../../components/CorralesLista';
 import { PantallaTabla, SinEstancia } from './comun';
+import usePuede from '../../hooks/usePuede';
 
 // Los potreros de la estancia con su uso, cabezas, lotes y carga, con filtros.
 // Con "Todas las estancias", los de todas, cada uno con la sigla de su
@@ -19,13 +20,16 @@ export default function PotrerosPage() {
   const { campoId, todas, grupo, esFeedlot } = useEstancia();
   // Con la Manga primera de cada estancia, si tiene animales (operaciones, fase 4).
   const { potreros, errors } = usePotreros(campoId, todas, grupo, { conManga: !esFeedlot });
+  // Agregar un potrero (07/12): el + al lado de los filtros, para quien registra.
+  const puedo = usePuede();
+  const agregar = puedo('pecuaria:CREAR') ? '/pecuaria/potreros/nuevo' : null;
 
   return (
     <PantallaTabla>
       <ErrorList errors={errors} />
       {!campoId && !todas && <SinEstancia />}
       {(campoId || todas) && !potreros && !errors.length && <EsqueletoPotreros />}
-      {potreros && (esFeedlot ? <CorralesLista potreros={potreros} todas={todas} /> : <PotrerosLista potreros={potreros} todas={todas} />)}
+      {potreros && (esFeedlot ? <CorralesLista potreros={potreros} todas={todas} /> : <PotrerosLista potreros={potreros} todas={todas} agregar={agregar} />)}
     </PantallaTabla>
   );
 }

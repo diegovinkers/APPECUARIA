@@ -174,7 +174,8 @@ export function ordenarPotreros(lista, { col, dir }) {
 // dirección (?grupo=VERDEO&orden=cabezas): al volver de
 // un potrero siguen puestos. todas: "Todas las estancias" elegido arriba (cada
 // potrero con la sigla de su estancia).
-export default function PotrerosLista({ potreros, todas = false }) {
+// agregar: la ruta de "Agregar potrero" (el botón + de abajo), si puede.
+export default function PotrerosLista({ potreros, todas = false, agregar = null }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   // La raza es el filtro de toda la app (botón T / G / R de arriba, 04/12).
@@ -378,7 +379,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
           </div>
         </div>
       )}
-      <BarraBuscar valor={f.q} onCambiar={(q) => poner({ q })} placeholder="Buscar potrero o lote…" />
+      <BarraBuscar valor={f.q} onCambiar={(q) => poner({ q })} placeholder="Buscar potrero o lote…" agregar={agregar} />
     </div>
   );
 }
@@ -387,7 +388,7 @@ export default function PotrerosLista({ potreros, todas = false }) {
 // ocupa el ancho y el botón Filtros va a la derecha. Con pocas filas (o
 // ninguna) queda igual abajo de todo (mt-auto). También la usa la tabla de
 // Corrales.
-export function BarraBuscar({ valor, onCambiar, placeholder }) {
+export function BarraBuscar({ valor, onCambiar, placeholder, agregar }) {
   return (
     <div className="mt-auto flex shrink-0 items-center gap-2 pt-2 acostado:hidden" data-testid="barra-potreros">
       <div className="relative min-w-0 flex-1">
@@ -415,6 +416,17 @@ export function BarraBuscar({ valor, onCambiar, placeholder }) {
         )}
       </div>
       <DestinoBotonFiltros />
+      {agregar && (
+        <Link
+          to={agregar}
+          aria-label="Agregar potrero"
+          title="Agregar potrero"
+          data-testid="agregar-potrero"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-suelo-300 bg-superficie text-xl leading-none text-campo-700 hover:border-campo-500"
+        >
+          +
+        </Link>
+      )}
     </div>
   );
 }

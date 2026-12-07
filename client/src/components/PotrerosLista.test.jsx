@@ -62,7 +62,7 @@ describe('la tabla de potreros', () => {
     const { search } = useLocation();
     return <p data-testid="donde">{search}</p>;
   }
-  const montar = (potreros, ruta = '/pecuaria/potreros', todas = false) =>
+  const montar = (potreros, ruta = '/pecuaria/potreros', todas = false, agregar = null) =>
     act(() =>
       root.render(
         <MemoryRouter initialEntries={[ruta]}>
@@ -71,7 +71,7 @@ describe('la tabla de potreros', () => {
               path="/pecuaria/potreros"
               element={
                 <ConPanel>
-                  <PotrerosLista potreros={potreros} todas={todas} />
+                  <PotrerosLista potreros={potreros} todas={todas} agregar={agregar} />
                   <Donde />
                 </ConPanel>
               }
@@ -94,6 +94,15 @@ describe('la tabla de potreros', () => {
     root = createRoot(contenedor);
     montar([potrero(1, '8.1', 10, 5, { campo: ES }), potrero(2, '8.1', 20, 5, { campo: EG })], '/pecuaria/potreros?q=es%208', true);
     expect(primeraColumna()).toEqual(['ES8.1']);
+  });
+
+  it('el + de Agregar potrero, solo si puede (07/12)', () => {
+    montar([potrero(1, '1', 10, 5)]);
+    expect(contenedor.querySelector('[data-testid="agregar-potrero"]')).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    montar([potrero(1, '1', 10, 5)], undefined, false, '/pecuaria/potreros/nuevo');
+    expect(contenedor.querySelector('[data-testid="agregar-potrero"]').getAttribute('href')).toBe('/pecuaria/potreros/nuevo');
   });
 
   it('una fila por potrero con cabezas de qué, y los totales abajo', () => {

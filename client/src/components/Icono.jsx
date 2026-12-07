@@ -31,6 +31,8 @@ const TRAZOS = {
     'M6.5 7.5a1 1 0 1 0 2 0 1 1 0 1 0-2 0M3 6v5.17a2 2 0 0 0 .59 1.42l7.71 7.71a2.41 2.41 0 0 0 3.41 0l5.59-5.59a2.41 2.41 0 0 0 0-3.41l-7.71-7.71A2 2 0 0 0 11.17 3H6a3 3 0 0 0-3 3',
   correccion: 'M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4M13.5 6.5l4 4',
   buscar: 'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M21 21l-6-6',
+  // El embudo de los filtros (06/12, la flechita del borde).
+  filtro: 'M4 5h16l-6 7.5V18l-4 2v-7.5z',
   // Eventos (20/11).
   eventos:
     'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2 2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2M9 14l2 2 4-4',
@@ -78,9 +80,10 @@ const TRAZOS = {
     'M10.59 10.59a2 2 0 0 0 2.83 2.83M16.68 16.67A8.7 8.7 0 0 1 12 18c-3.6 0-6.6-2-9-6 1.27-2.12 2.71-3.68 4.32-4.67M10.18 6.18A9 9 0 0 1 12 6c3.6 0 6.6 2 9 6-.67 1.11-1.38 2.07-2.14 2.87M3 3l18 18',
 };
 
-export default function Icono({ nombre, className = 'h-5 w-5' }) {
+// grosor: el ancho del trazo (por defecto 1,8; más fino donde el ícono va chico).
+export default function Icono({ nombre, className = 'h-5 w-5', grosor = 1.8 }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" data-icono={nombre}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={grosor} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" data-icono={nombre}>
       <path d={TRAZOS[nombre]} />
     </svg>
   );

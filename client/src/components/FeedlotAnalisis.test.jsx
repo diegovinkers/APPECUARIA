@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FeedlotAnalisis, { nombreCorral } from './FeedlotAnalisis.jsx';
 import { textoCompu } from '../test-utils.jsx';
+import { PlataProvider } from './Plata.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let contenedor;
@@ -169,4 +170,21 @@ describe('el feedlot con pesada (eventos, 20/11)', () => {
     expect(contenedor.querySelector('[data-testid="gmd-real"]')).toBeNull();
     expect(contenedor.querySelector('[data-testid="ultima-pesada"]')).toBeNull();
   });
+
+  it('con la plata tapada (06/12): los puntitos solo en el total; ni el valor de cada feedlot ni la columna Valor', () => {
+    act(() =>
+      root.render(
+        <MemoryRouter>
+          <PlataProvider>
+            <FeedlotAnalisis analisis={{ ...ANALISIS, feedlots: [{ ...FX, cabezas: 160, corrales: 3, valorUsd: 212000 }] }} todas />
+          </PlataProvider>
+        </MemoryRouter>,
+      ),
+    );
+    expect(contenedor.querySelectorAll('[data-plata="oculta"]')).toHaveLength(1);
+    const titulos = [...contenedor.querySelectorAll('[data-testid="tabla-feedlot"] th')].map((th) => th.textContent);
+    expect(titulos).not.toContain('Valor');
+    expect(contenedor.textContent).not.toMatch(/USD 212/);
+  });
 });
+

@@ -21,6 +21,8 @@ import FeedlotAnalisis from '../../components/FeedlotAnalisis';
 import { BotonOjo, ConPlata, PlataProvider } from '../../components/Plata';
 import { Encabezado, SinEstancia } from './comun';
 import { EsqueletoBloques } from '../../components/Esqueleto';
+import { useVeValor } from '../../hooks/usePuede';
+import { evolucionSinValor, feedlotSinValor, resumenSinValor } from '../../components/valor';
 
 // Lo primero que se ve al entrar. Ordenado en zonas (26/11, pedido de Diego):
 // - la cabecera: cabezas, potreros y hectáreas, y el valor del ganado;
@@ -99,8 +101,19 @@ function DetalleLugares({ lugares, raza, estancias = null }) {
       <Link to={aPotreros({ animales: 'con' })} className={enlace}>
         {formatNumero(lugares.conGanado)} con {raza ? nombreFiltro(raza) : 'ganado'}
       </Link>
-      {` · ${formatNumero(lugares.hectareas)} ha`}
-      {lugares.aConfirmar > 0 && ` (${lugares.aConfirmar} sin ha confirmadas)`}
+      {' · '}
+      <Link to={aPotreros({ orden: 'hectareas' })} className={enlace}>
+        {formatNumero(lugares.hectareas)} ha
+      </Link>
+      {lugares.aConfirmar > 0 && (
+        <>
+          {' ('}
+          <Link to="/pecuaria/potreros?incompletos=1" className={enlace}>
+            {lugares.aConfirmar} sin ha confirmadas
+          </Link>
+          {')'}
+        </>
+      )}
     </span>
   );
 }
@@ -163,37 +176,38 @@ function CuerpoEstancia({ resumen, evolucion }) {
 }
 
 // La evolución se pide aparte: si falla, el resto del Resumen se ve igual.
-function useEvolucion(pedir, deps) {
+function useEvolucion(pedir, deps, veo = true) {
   const [evolucion, setEvolucion] = useState(null);
   useEffect(() => {
     setEvolucion(null);
     let vigente = true;
     pedir()
-      .then(({ data }) => vigente && setEvolucion(data))
+      .then(({ data }) => vigente && setEvolucion(veo ? data : evolucionSinValor(data)))
       .catch(() => vigente && setEvolucion({ suficiente: false, desde: null, puntos: [] }));
     return () => {
       vigente = false;
     };
-  }, deps);
+  }, [...deps, veo]);
   return evolucion;
 }
 
 function ResumenUna({ campoId, raza, onRaza }) {
+  const veo = useVeValor();
   const [resumen, setResumen] = useState(null);
   const [errors, setErrors] = useState([]);
-  const evolucion = useEvolucion(() => getEvolucion(campoId, { raza }), [campoId, raza]);
+  const evolucion = useEvolucion(() => getEvolucion(campoId, { raza }), [campoId, raza], veo);
 
   useEffect(() => {
     setResumen(null);
     setErrors([]);
     let vigente = true;
     getResumen(campoId, { raza })
-      .then(({ data }) => vigente && setResumen(data))
+      .then(({ data }) => vigente && setResumen(veo ? data : resumenSinValor(data)))
       .catch((error) => vigente && setErrors(getErrorMessages(error, 'No se pudo cargar el resumen')));
     return () => {
       vigente = false;
     };
-  }, [campoId, raza]);
+  }, [campoId, raza, veo]);
 
   return (
     <>
@@ -223,6 +237,7 @@ function ResumenUna({ campoId, raza, onRaza }) {
 // La vista del feedlot: de uno, o de todos los del usuario.
 export function ResumenFeedlot({ campoId, todas, raza = null, onRaza = () => {} }) {
   const { setCampoId } = useEstancia();
+  const veo = useVeValor();
   const [analisis, setAnalisis] = useState(null);
   const [resumen, setResumen] = useState(null);
   const [errors, setErrors] = useState([]);
@@ -235,14 +250,14 @@ export function ResumenFeedlot({ campoId, todas, raza = null, onRaza = () => {} 
     Promise.all([todas ? getFeedlots({ raza }) : getFeedlot(campoId, { raza }), todas ? getResumenTodas('feedlots', { raza }) : getResumen(campoId, { raza })])
       .then(([a, r]) => {
         if (!vigente) return;
-        setAnalisis(a.data);
-        setResumen(r.data);
+        setAnalisis(veo ? a.data : feedlotSinValor(a.data));
+        setResumen(veo ? r.data : resumenSinValor(r.data));
       })
       .catch((error) => vigente && setErrors(getErrorMessages(error, 'No se pudo cargar el feedlot')));
     return () => {
       vigente = false;
     };
-  }, [campoId, todas, raza]);
+  }, [campoId, todas, raza, veo]);
 
   // Con Wagyu en el feedlot (o una raza elegida), la tarjeta partida arriba.
   const conDivision = resumen && (hayDeRaza(resumen.razas) || raza);
@@ -277,19 +292,20 @@ function ResumenTodas({ raza, onRaza }) {
   const { setCampoId } = useEstancia();
   const [resumen, setResumen] = useState(null);
   const [errors, setErrors] = useState([]);
-  const evolucion = useEvolucion(() => getEvolucionTodas('estancias', { raza }), [raza]);
+  const veo = useVeValor();
+  const evolucion = useEvolucion(() => getEvolucionTodas('estancias', { raza }), [raza], veo);
 
   useEffect(() => {
     setResumen(null);
     setErrors([]);
     let vigente = true;
     getResumenTodas('estancias', { raza })
-      .then(({ data }) => vigente && setResumen(data))
+      .then(({ data }) => vigente && setResumen(veo ? data : resumenSinValor(data)))
       .catch((error) => vigente && setErrors(getErrorMessages(error, 'No se pudo cargar el resumen')));
     return () => {
       vigente = false;
     };
-  }, [raza]);
+  }, [raza, veo]);
 
   // Con una raza elegida, solo las estancias que la tienen.
   const estancias = useMemo(() => (resumen?.estancias ?? []).filter((e) => !raza || e.cabezas > 0), [resumen, raza]);

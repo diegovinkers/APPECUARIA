@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Dato, aprox, formatDiaMes, formatFecha, formatNumero, formatUsd, formatUsdCorto, textoFaltan, textoPrecio } from './pecuaria';
 import { celda } from './tabla';
-import { Plata } from './Plata';
+import { ConPlata, Plata, usePlata } from './Plata';
+import { useVeValor } from '../hooks/usePuede';
 import { Seccion } from './ResumenCampo';
 
 // La vista del feedlot en el Resumen (pedido de Diego, 19/11): una tabla por
@@ -34,13 +35,19 @@ export const nombreCorral = (fila, todas) => (todas && fila.campo?.sigla ? `${fi
 
 export default function FeedlotAnalisis({ analisis, todas = false, onElegir }) {
   const { filas, vacios, totales } = analisis;
+  // Una sola marca por bloque (06/12): con el valor tapado, solo el dato "USD
+  // de valor" lleva los puntitos (el ojo está arriba); los valores de cada
+  // feedlot y la columna Valor no se muestran. Quien no ve el valor (el
+  // capataz), nada.
+  const veo = useVeValor();
+  const visible = usePlata().visible && veo;
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-3">
         <Dato valor={formatNumero(totales.cabezas)} etiqueta="cabezas" />
         <Dato valor={formatNumero(totales.corrales)} etiqueta={totales.corrales === 1 ? 'corral' : 'corrales'} />
         <Dato valor={totales.diasPromedio == null ? '—' : formatNumero(totales.diasPromedio)} etiqueta="días promedio" />
-        <Dato valor={totales.valorUsd > 0 ? <Plata>{formatUsdCorto(totales.valorUsd)}</Plata> : '—'} etiqueta={totales.valorCompleto ? 'USD de valor' : 'USD (incompleto)'} />
+        {veo && <Dato valor={totales.valorUsd > 0 ? <Plata>{formatUsdCorto(totales.valorUsd)}</Plata> : '—'} etiqueta={totales.valorCompleto ? 'USD de valor' : 'USD (incompleto)'} />}
         <Dato valor={formatNumero(totales.atrasados)} etiqueta={totales.atrasados === 1 ? 'atrasado' : 'atrasados'} />
         <Dato valor={formatNumero(totales.proximos)} etiqueta="salen en 30 días" />
       </div>
@@ -55,10 +62,10 @@ export default function FeedlotAnalisis({ analisis, todas = false, onElegir }) {
                   <span className="block text-xs text-suelo-500">
                     {f.corrales} {f.corrales === 1 ? 'corral' : 'corrales'}
                     {f.valorUsd > 0 && (
-                      <>
+                      <ConPlata>
                         {' · '}
-                        <Plata>{formatUsd(f.valorUsd)}</Plata>
-                      </>
+                        {formatUsd(f.valorUsd)}
+                      </ConPlata>
                     )}
                   </span>
                 </span>
@@ -102,12 +109,12 @@ export default function FeedlotAnalisis({ analisis, todas = false, onElegir }) {
                   GMD real
                 </th>
                 <th className={`${celda} ${SOLO_COMPU} text-right`}>cm comedero/cab</th>
-                <th className={`${celda} ${SOLO_COMPU} text-right`}>Valor</th>
+                {visible && <th className={`${celda} ${SOLO_COMPU} text-right`}>Valor</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-suelo-200">
               {filas.map((f) => (
-                <FilaCorral key={f.loteId} f={f} todas={todas} hoy={analisis.hoy} />
+                <FilaCorral key={f.loteId} f={f} todas={todas} hoy={analisis.hoy} conValor={visible} />
               ))}
             </tbody>
           </table>
@@ -141,8 +148,11 @@ export default function FeedlotAnalisis({ analisis, todas = false, onElegir }) {
 // Las ventas que salieron de los corrales en los últimos 90 días: el peso
 // real contra el estimado a esa fecha, el precio y el valor real. "—" si falta.
 function UltimasVentas({ ventas, todas, hoy }) {
+  const veo = useVeValor();
+  const visible = usePlata().visible && veo;
+  const conValor = veo && ventas.some((v) => v.valorVentaUsd != null);
   return (
-    <Seccion titulo="Últimas ventas" testid="ultimas-ventas">
+    <Seccion titulo="Últimas ventas" testid="ultimas-ventas" plata={conValor}>
       {ventas.length === 0 ? (
         <p className="text-sm text-suelo-600">No hubo ventas desde los corrales en los últimos 90 días.</p>
       ) : (
@@ -163,10 +173,12 @@ function UltimasVentas({ ventas, todas, hoy }) {
                 </th>
                 <th className={`${celda} ${SOLO_COMPU} text-right`}>Diferencia</th>
                 <th className={`${celda} ${SOLO_COMPU} text-right`}>Precio</th>
-                <th className={`${celda} text-right`}>
-                  <span className="md:hidden">USD</span>
-                  <span className="hidden md:inline">Valor USD</span>
-                </th>
+                {visible && (
+                  <th className={`${celda} text-right`}>
+                    <span className="md:hidden">USD</span>
+                    <span className="hidden md:inline">Valor USD</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-suelo-200">
@@ -195,10 +207,12 @@ function UltimasVentas({ ventas, todas, hoy }) {
                   <td className={`${celda} ${SOLO_COMPU} text-right`}>{v.pesoEstimadoKg == null ? '—' : `≈${formatNumero(v.pesoEstimadoKg, 1)}`}</td>
                   <td className={`${celda} ${SOLO_COMPU} text-right`}>{textoDiferencia(v.diferenciaKg)}</td>
                   <td className={`${celda} ${SOLO_COMPU} text-right`}>{textoPrecio(v.precioVentaUsd, v.precioVentaPor)}</td>
-                  <td className={`${celda} text-right`}>
-                    {v.valorVentaUsd == null ? '—' : <Plata>{formatUsdCorto(v.valorVentaUsd)}</Plata>}
-                    {v.precioVentaUsd != null && <span className={`${segunda} md:hidden`}>{textoPrecio(v.precioVentaUsd, v.precioVentaPor)}</span>}
-                  </td>
+                  {visible && (
+                    <td className={`${celda} text-right`}>
+                      {v.valorVentaUsd == null ? '—' : formatUsdCorto(v.valorVentaUsd)}
+                      {v.precioVentaUsd != null && <span className={`${segunda} md:hidden`}>{textoPrecio(v.precioVentaUsd, v.precioVentaPor)}</span>}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -210,7 +224,7 @@ function UltimasVentas({ ventas, todas, hoy }) {
   );
 }
 
-function FilaCorral({ f, todas, hoy }) {
+function FilaCorral({ f, todas, hoy, conValor = true }) {
   const valor = f.valorUsd > 0 ? aprox(f.valorAprox, formatUsdCorto(f.valorUsd)) : '—';
   return (
     <tr data-testid="fila-corral">
@@ -249,12 +263,12 @@ function FilaCorral({ f, todas, hoy }) {
       </td>
       <td className={`${celda} ${SOLO_COMPU} text-right`}>{f.gmdRealKg == null ? '—' : `${formatNumero(f.gmdRealKg, 2)} kg`}</td>
       <td className={`${celda} ${SOLO_COMPU} text-right`}>{f.cmComederoPorCabeza == null ? '—' : formatNumero(f.cmComederoPorCabeza)}</td>
-      <td className={`${celda} ${SOLO_COMPU} text-right`}>
-        <Plata>
+      {conValor && (
+        <td className={`${celda} ${SOLO_COMPU} text-right`}>
           {valor}
           {f.valorUsd > 0 && !f.valorCompleto && <span className={AMBAR}>*</span>}
-        </Plata>
-      </td>
+        </td>
+      )}
     </tr>
   );
 }

@@ -196,6 +196,12 @@ export function puede(user, requiere) {
   return (user.permisos ?? []).includes(requiere);
 }
 
+// ¿Ve el valor del ganado en USD? (06/12, mientras no esté la fase 3, donde
+// queda configurable por rol): lo ve quien configura Pecuaria (EDITAR: jefe,
+// encargado) y quien solo mira (Dirección, el dueño). El que registra sin
+// configurar (capataz) no lo ve. Solo es visual: la API todavía lo manda.
+export const veValor = (user) => !user || puede(user, 'pecuaria:EDITAR') || !puede(user, 'pecuaria:CREAR');
+
 // ¿Ve todas las estancias? (la marca "Todas las estancias" de Usuarios).
 export const veTodas = (user) => Boolean(user?.esSuperadmin || user?.todasLasEstancias);
 

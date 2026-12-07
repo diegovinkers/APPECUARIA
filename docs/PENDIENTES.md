@@ -41,6 +41,14 @@
 - [ ] **Movimientos y bastón:** las preguntas para el encargado en `docs/PROPUESTA_MOVIMIENTOS.md` y `docs/LOGISTICA_MOVIMIENTOS.md`.
 - [ ] **Asistente (bot):** ~~fase 1 probada~~ y ~~fase 2 (movimientos con Confirmar) andando en Railway~~ (Diego, 28/11). Detalle (`docs/superpowers/specs/2026-11-27-asistente-design.md`). ~~Clave de Anthropic en `server/.env`~~ (hecho, 27/11). ~~Publicado y con la clave en Railway~~ (27/11). Queda decidir: logo más chico en el celular (el selector dice "Todas ...") y el Total de ha cortado ("10.03") con Todas las estancias.
 - [ ] **Clave de Anthropic de prueba (`sapsa-appecuaria`) vence el 27/12/2026** (30 días, espacio Default, USD 3 de saldo de la cuenta de Diego). **Decidido (30/11):** cuando se terminen los USD 3, lo paga SAPSA desde su cuenta de Claude: crear la clave en esa cuenta y cargarla en Railway (en la sesión guiada).
+- [ ] **Resumen para el dueño (06/12): lo anotado sin resolver** (del encargo de 3 fases):
+  - **Sinónimos en el resumen:** qué nombres del campo valen lo mismo (p. ej. categorías con otro nombre en la planilla) y si se muestran juntos.
+  - **Qué números pide el dueño y cada cuánto:** confirmar con él la lista y si quiere un envío (semanal, mensual).
+  - **cab/ha por grupo:** se dejó el cálculo de siempre (cabezas ÷ hectáreas de los potreros con ganado del grupo, con el área utilizable). Falta decidir si va sobre todas las hectáreas del grupo.
+  - **Vacías Wagyu:** la regla de qué se hace con las vacías Wagyu no se tocó.
+  - **UG/ha:** decidido por Diego (06/12): solo en el Resumen del dueño (en Kilos y carga); en las demás pantallas sigue sin mostrarse.
+  - **Fase 3, vistas por rol** (dueño / encargado / capataz con Objetivos y Tareas y "¿está lloviendo?"): espera que Diego revise la fase 2 en el celular.
+  - **Valor en USD y el capataz (06/12, provisorio hasta la fase 3):** no lo ve quien registra pero no corrige (CREAR sin EDITAR = el capataz). Dirección (solo VER), el encargado, el jefe y el superadmin sí. Es solo en pantalla: la API lo sigue mandando. En la fase 3 pasa a ser un ajuste por rol. Los precios de venta que el capataz carga en una salida sí se ven en el Historial.
 - [ ] **Logo de Pecuaria en mejor calidad** (el original grande o en SVG), para regenerar el ícono de 512 px.
 
 ## 3b. Pruebas que faltan (30/11)

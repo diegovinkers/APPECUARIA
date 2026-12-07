@@ -1,3 +1,4 @@
+import { useVeValor } from '../hooks/usePuede';
 import { useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { aprox, cabezasPorCategoria, formatDiaMes, formatFecha, formatNumero, formatUsdCorto } from './pecuaria';
@@ -123,6 +124,9 @@ export function totalesCorrales(corrales) {
 
 export default function CorralesLista({ potreros, todas = false }) {
   const navigate = useNavigate();
+  // Quien no ve el valor (el capataz, 06/12): sin la columna Valor.
+  const veo = useVeValor();
+  const columnas = veo ? COLUMNAS : COLUMNAS.filter((x) => x.c !== 'valor');
   const [params, setParams] = useSearchParams();
   const col = COLUMNAS.some((x) => x.c === params.get('orden')) ? params.get('orden') : 'corral';
   const f = {
@@ -229,7 +233,7 @@ export default function CorralesLista({ potreros, todas = false }) {
             <table className="w-full table-fixed border-separate border-spacing-0 text-left text-[15px]">
               <thead className="text-xs text-suelo-600">
                 <tr>
-                  {COLUMNAS.map((x, i) => (
+                  {columnas.map((x, i) => (
                     <TituloOrdenable
                       key={x.c}
                       col={x.c}
@@ -254,7 +258,7 @@ export default function CorralesLista({ potreros, todas = false }) {
               </thead>
               <tbody>
                 {visibles.map((p, n) => (
-                  <CorralFila key={p.id} potrero={p} todas={todas} par={n % 2 === 1} onAbrir={() => navigate(`/pecuaria/potreros/${p.id}`)} />
+                  <CorralFila key={p.id} potrero={p} todas={todas} par={n % 2 === 1} conValor={veo} onAbrir={() => navigate(`/pecuaria/potreros/${p.id}`)} />
                 ))}
               </tbody>
               <tfoot className="acostado:hidden">
@@ -274,7 +278,7 @@ export default function CorralesLista({ potreros, todas = false }) {
                     {t.atrasados ? `${t.atrasados} ${t.atrasados === 1 ? 'atrasado' : 'atrasados'}` : ''}
                   </td>
                   <td className={`${pie} z-10`}>{num(t.cm)}</td>
-                  <td className={`${pie} ${SOLO_COMPU} z-10`}>{t.valor == null ? '—' : formatUsdCorto(t.valor)}</td>
+                  {veo && <td className={`${pie} ${SOLO_COMPU} z-10`}>{t.valor == null ? '—' : formatUsdCorto(t.valor)}</td>}
                 </tr>
               </tfoot>
             </table>
@@ -293,7 +297,7 @@ export default function CorralesLista({ potreros, todas = false }) {
 }
 
 // Una fila: tocarla abre la ficha del corral.
-function CorralFila({ potrero: p, todas, par, onAbrir }) {
+function CorralFila({ potrero: p, todas, par, onAbrir, conValor = true }) {
   const cabezas = p.stock?.cabezas ?? 0;
   const vacio = cabezas === 0;
   const d = fl(p);
@@ -348,7 +352,7 @@ function CorralFila({ potrero: p, todas, par, onAbrir }) {
       <td className={n}>
         <CmComedero d={d} />
       </td>
-      <td className={`${n} ${SOLO_COMPU}`}>{d?.valorUsd ? aprox(d.valorAprox, formatUsdCorto(d.valorUsd)) : '—'}</td>
+      {conValor && <td className={`${n} ${SOLO_COMPU}`}>{d?.valorUsd ? aprox(d.valorAprox, formatUsdCorto(d.valorUsd)) : '—'}</td>}
     </tr>
   );
 }

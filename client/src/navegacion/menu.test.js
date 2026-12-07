@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVENTOS, PANEL, PRINCIPAL, REGISTRAR, inicioPara, menuPara, puede, rutaEvento } from './menu.js';
+import { EVENTOS, PANEL, PRINCIPAL, REGISTRAR, inicioPara, menuPara, puede, rutaEvento, veValor } from './menu.js';
 
 const PECUARIA_TODO = ['pecuaria:ANULAR', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria:VER'];
 const superadmin = { nombre: 'Superadmin', esSuperadmin: true, roles: [], permisos: [] };
@@ -136,5 +136,15 @@ describe('el "+" ordenado y el botón Eventos (20/11)', () => {
     expect(rutaEvento(5)).toBe('/pecuaria/eventos/nuevo?tipo=5');
     expect(rutaEvento(5, { potrero: 10 })).toBe('/pecuaria/eventos/nuevo?tipo=5&potrero=10');
     expect(rutaEvento(5, { lote: 7 })).toBe('/pecuaria/eventos/nuevo?tipo=5&lote=7');
+  });
+});
+
+describe('veValor (06/12, hasta la fase 3)', () => {
+  it('el capataz no ve el valor; Dirección, el encargado y el superadmin sí', () => {
+    expect(veValor(capataz)).toBe(false);
+    expect(veValor(direccion)).toBe(true);
+    expect(veValor(encargado)).toBe(true);
+    expect(veValor(superadmin)).toBe(true);
+    expect(veValor(null)).toBe(true);
   });
 });

@@ -1,0 +1,376 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { borrarTarea, crearTarea, editarTarea, estadoTarea, getTareas } from '../../api/tareas';
+import { getErrorMessages } from '../../api/axios';
+import { useEstancia } from '../../context/EstanciaContext';
+import usePuede from '../../hooks/usePuede';
+import usePotreros from '../../hooks/usePotreros';
+import Icono from '../../components/Icono';
+import PestanasInicio from '../../components/PestanasInicio';
+import { EsqueletoLista } from '../../components/Esqueleto';
+import { ErrorList, inputClass } from '../../components/ui';
+import { TONO_CUANDO, cuando, cuantas, donde, separar, textoHecha } from '../../components/tareas';
+import { SIMULADO, estanciasParaClima, guardarRespuesta, leerRespuesta } from '../../components/clima';
+import { rutaLluvia } from '../../navegacion/menu';
+import { Encabezado, SinEstancia } from './comun';
+
+// La página del capataz (vistas por rol, 06/12; docs/superpowers/plans/2026-12-06-vistas-por-rol.md):
+// la pregunta del clima (simulada) y los objetivos y tareas de sus estancias.
+// El encargado la ve como pestaña del Inicio y es quien las crea.
+export default function TareasPage() {
+  const puedo = usePuede();
+  const { campoId, todas, campo, camposDelGrupo } = useEstancia();
+  const [params, setParams] = useSearchParams();
+  const ver = params.get('ver') === 'hechas' ? 'HECHA' : 'PENDIENTE';
+  const [datos, setDatos] = useState(null);
+  const [errors, setErrors] = useState([]);
+  const [form, setForm] = useState(null); // null | { nueva: true } | una tarea
+
+  const enVista = useMemo(() => (todas ? camposDelGrupo ?? [] : campo ? [campo] : []), [todas, camposDelGrupo, campo]);
+
+  const cargar = useCallback(() => {
+    if (!campoId && !todas) return undefined;
+    let vigente = true;
+    getTareas(todas ? null : campoId)
+      .then(({ data }) => vigente && setDatos(data))
+      .catch((e) => vigente && setErrors(getErrorMessages(e, 'No se pudieron cargar las tareas')));
+    return () => {
+      vigente = false;
+    };
+  }, [campoId, todas]);
+
+  useEffect(() => {
+    setDatos(null);
+    setErrors([]);
+    setForm(null);
+    return cargar();
+  }, [cargar]);
+
+  if (!campoId && !todas) {
+    return (
+      <main className="w-full px-4 pb-28 pt-5 sm:pt-8 lg:px-6">
+        <PestanasInicio actual="tareas" />
+        <Encabezado titulo="Tareas" />
+        <SinEstancia />
+      </main>
+    );
+  }
+
+  const ids = new Set(enVista.map((c) => c.id));
+  const tareas = (datos?.tareas ?? []).filter((t) => ids.has(t.campo.id));
+  const hoy = datos?.hoy;
+  const { objetivos, tareas: sueltas } = separar(tareas, ver);
+  const conSigla = enVista.length > 1;
+
+  // Después de guardar, la lista vuelve a pedirse (lo hecho y lo de los demás).
+  const accion = async (fn, mensaje) => {
+    setErrors([]);
+    try {
+      await fn();
+      setForm(null);
+      cargar();
+      return true;
+    } catch (e) {
+      setErrors(getErrorMessages(e, mensaje));
+      return false;
+    }
+  };
+  const marcar = (t) => accion(() => estadoTarea(t.id, t.estado === 'HECHA' ? 'PENDIENTE' : 'HECHA'), 'No se pudo marcar la tarea');
+
+  const verPestana = (estado) =>
+    setParams((p) => {
+      const n = new URLSearchParams(p);
+      if (estado === 'HECHA') n.set('ver', 'hechas');
+      else n.delete('ver');
+      return n;
+    });
+
+  return (
+    <main className="w-full px-4 pb-28 pt-5 sm:pt-8 lg:px-6 lg:pb-10">
+      <PestanasInicio actual="tareas" />
+      <Encabezado titulo="Tareas">
+        {puedo('tareas:CREAR') && !form && (
+          <button type="button" onClick={() => setForm({ nueva: true })} className="rounded-md bg-boton px-3 py-1.5 text-sm font-medium text-white hover:bg-boton-hover">
+            + Nueva
+          </button>
+        )}
+      </Encabezado>
+
+      <PreguntaClima estancias={estanciasParaClima(enVista)} hoy={hoy} puedeLluvia={puedo('pecuaria:CREAR')} />
+
+      <ErrorList errors={errors} />
+
+      {form && hoy && (
+        <FormTarea
+          tarea={form.nueva ? null : form}
+          estancias={enVista}
+          hoy={hoy}
+          puedeBorrar={puedo('tareas:ANULAR')}
+          onCancelar={() => setForm(null)}
+          onGuardar={(d) => accion(() => (form.nueva ? crearTarea(d) : editarTarea(form.id, d)), 'No se pudo guardar la tarea')}
+          onBorrar={() => accion(() => borrarTarea(form.id), 'No se pudo borrar la tarea')}
+        />
+      )}
+
+      <nav aria-label="Pendientes o hechas" className="mb-3 mt-4 flex gap-1 border-b border-suelo-200">
+        {[
+          ['PENDIENTE', 'Pendientes'],
+          ['HECHA', 'Hechas'],
+        ].map(([estado, texto]) => (
+          <button
+            key={estado}
+            type="button"
+            onClick={() => verPestana(estado)}
+            aria-pressed={ver === estado}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${ver === estado ? 'border-campo-600 text-campo-700' : 'border-transparent text-suelo-500'}`}
+          >
+            {texto}
+            {datos && <span className="ml-1 text-suelo-500">({cuantas(tareas, estado)})</span>}
+          </button>
+        ))}
+      </nav>
+
+      {!datos && !errors.length && <EsqueletoLista filas={4} testId="esqueleto-tareas" />}
+      {datos && objetivos.length + sueltas.length === 0 && (
+        <p className="rounded-lg border border-dashed border-suelo-300 bg-superficie p-6 text-center text-sm text-suelo-600">
+          {ver === 'HECHA'
+            ? 'No hay nada hecho en el último mes.'
+            : puedo('tareas:CREAR')
+              ? 'No hay nada pendiente. Con "+ Nueva" dejás un objetivo o una tarea.'
+              : 'No hay nada pendiente. Cuando el encargado deje un objetivo o una tarea, aparece acá.'}
+        </p>
+      )}
+      {datos && (
+        <>
+          <Lista titulo="Objetivos" items={objetivos} hoy={hoy} conSigla={conSigla} puedeMarcar={puedo('tareas:EDITAR')} puedeEditar={puedo('tareas:CREAR')} onMarcar={marcar} onEditar={setForm} />
+          <Lista titulo="Tareas" items={sueltas} hoy={hoy} conSigla={conSigla} puedeMarcar={puedo('tareas:EDITAR')} puedeEditar={puedo('tareas:CREAR')} onMarcar={marcar} onEditar={setForm} />
+        </>
+      )}
+    </main>
+  );
+}
+
+function Lista({ titulo, items, hoy, conSigla, puedeMarcar, puedeEditar, onMarcar, onEditar }) {
+  if (!items.length) return null;
+  return (
+    <section className="mb-5" aria-label={titulo}>
+      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-suelo-500">
+        {titulo} <span className="font-normal">({items.length})</span>
+      </h2>
+      <ul className="space-y-2">
+        {items.map((t) => (
+          <Item key={t.id} tarea={t} hoy={hoy} conSigla={conSigla} puedeMarcar={puedeMarcar} puedeEditar={puedeEditar} onMarcar={onMarcar} onEditar={onEditar} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Item({ tarea, hoy, conSigla, puedeMarcar, puedeEditar, onMarcar, onEditar }) {
+  const hecha = tarea.estado === 'HECHA';
+  const c = cuando(tarea, hoy);
+  const lugar = donde(tarea, { conSigla });
+  const texto = (
+    <>
+      <span className={`block break-words ${hecha ? 'text-suelo-500 line-through' : 'font-medium text-suelo-900'}`}>{tarea.titulo}</span>
+      <span className="mt-0.5 block text-sm">
+        {lugar && <span className="text-suelo-600">{lugar} · </span>}
+        {hecha ? <span className="text-suelo-500">{textoHecha(tarea)}</span> : <span className={TONO_CUANDO[c.tono]}>{c.texto}</span>}
+      </span>
+    </>
+  );
+  return (
+    <li className="flex items-start gap-3 rounded-lg border border-suelo-200 bg-superficie p-3" data-testid={`tarea-${tarea.id}`}>
+      {puedeMarcar ? (
+        <button
+          type="button"
+          onClick={() => onMarcar(tarea)}
+          aria-label={hecha ? `Volver a pendiente: ${tarea.titulo}` : `Marcar hecha: ${tarea.titulo}`}
+          aria-pressed={hecha}
+          className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${hecha ? 'border-campo-600 bg-campo-600 text-white' : 'border-suelo-300 text-transparent hover:border-campo-600'}`}
+        >
+          <Icono nombre="check" className="h-5 w-5" />
+        </button>
+      ) : (
+        <span className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${hecha ? 'bg-campo-600' : 'border-2 border-suelo-300'}`} aria-hidden="true" />
+      )}
+      {puedeEditar && !hecha ? (
+        <button type="button" onClick={() => onEditar(tarea)} className="min-w-0 flex-1 text-left" aria-label={`Editar: ${tarea.titulo}`}>
+          {texto}
+        </button>
+      ) : (
+        <div className="min-w-0 flex-1">{texto}</div>
+      )}
+    </li>
+  );
+}
+
+// Crear o editar (CREAR); borrar (ANULAR), con confirmación.
+function FormTarea({ tarea, estancias, hoy, puedeBorrar, onGuardar, onBorrar, onCancelar }) {
+  const [tipo, setTipo] = useState(tarea?.tipo ?? 'TAREA');
+  const [titulo, setTitulo] = useState(tarea?.titulo ?? '');
+  const [campoId, setCampoId] = useState(tarea?.campo.id ?? (estancias.length === 1 ? estancias[0].id : ''));
+  const [potreroId, setPotreroId] = useState(tarea?.potrero?.id ?? '');
+  const [fecha, setFecha] = useState(tarea?.fecha ?? hoy);
+  const [borrando, setBorrando] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const { potreros } = usePotreros(campoId ? Number(campoId) : null);
+
+  const listo = titulo.trim() && campoId && fecha;
+  const guardar = async (e) => {
+    e.preventDefault();
+    if (!listo || enviando) return;
+    setEnviando(true);
+    const datos = { tipo, titulo: titulo.trim(), potreroId: potreroId ? Number(potreroId) : null, fecha };
+    const ok = await onGuardar(tarea ? datos : { ...datos, campoId: Number(campoId) });
+    if (!ok) setEnviando(false);
+  };
+
+  return (
+    <form onSubmit={guardar} className="mb-4 space-y-3 rounded-lg border border-suelo-200 bg-superficie p-4 shadow-sm" aria-label={tarea ? 'Editar' : 'Nueva'}>
+      <div className="flex gap-1 rounded-lg bg-suelo-100 p-1" role="radiogroup" aria-label="Tipo">
+        {[
+          ['TAREA', 'Tarea', 'para un día'],
+          ['OBJETIVO', 'Objetivo', 'con un plazo'],
+        ].map(([valor, texto, ayuda]) => (
+          <button
+            key={valor}
+            type="button"
+            role="radio"
+            aria-checked={tipo === valor}
+            onClick={() => setTipo(valor)}
+            className={`flex-1 rounded-md px-2 py-1.5 text-sm ${tipo === valor ? 'bg-superficie font-medium shadow-sm' : 'text-suelo-600'}`}
+          >
+            {texto} <span className="text-xs text-suelo-500">· {ayuda}</span>
+          </button>
+        ))}
+      </div>
+      <label className="block text-sm font-medium">
+        ¿Qué hay que hacer?
+        <input value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} required className={`${inputClass} mt-1`} placeholder="Ej.: recorrer el 8.1 y contar terneros" />
+      </label>
+      {!tarea && estancias.length > 1 && (
+        <label className="block text-sm font-medium">
+          Estancia
+          <select
+            value={campoId}
+            onChange={(e) => {
+              setCampoId(e.target.value);
+              setPotreroId('');
+            }}
+            required
+            className={`${inputClass} mt-1`}
+          >
+            <option value="">Elegí la estancia</option>
+            {estancias.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+        <label className="block min-w-0 text-sm font-medium">
+          Potrero <span className="font-normal text-suelo-500">(si es de uno)</span>
+          <select value={potreroId} onChange={(e) => setPotreroId(e.target.value)} disabled={!campoId} className={`${inputClass} mt-1`}>
+            <option value="">Toda la estancia</option>
+            {tarea?.potrero && !potreros?.some((p) => p.id === tarea.potrero.id) && <option value={tarea.potrero.id}>{tarea.potrero.nombre}</option>}
+            {(potreros ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm font-medium">
+          {tipo === 'OBJETIVO' ? 'Plazo' : 'Para cuándo'}
+          <input type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} required className={`${inputClass} mt-1 w-auto`} />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={!listo || enviando} className="rounded-md bg-boton px-4 py-2 text-sm font-medium text-white hover:bg-boton-hover disabled:opacity-50">
+          {tarea ? 'Guardar' : 'Crear'}
+        </button>
+        <button type="button" onClick={onCancelar} className="rounded-md px-3 py-2 text-sm text-suelo-600 hover:bg-suelo-100">
+          Cancelar
+        </button>
+        {tarea && puedeBorrar && (
+          <span className="ml-auto text-sm">
+            {borrando ? (
+              <>
+                ¿Borrarla?{' '}
+                <button type="button" onClick={onBorrar} className="font-medium text-red-700 hover:underline">
+                  Sí
+                </button>{' '}
+                ·{' '}
+                <button type="button" onClick={() => setBorrando(false)} className="text-suelo-600 hover:underline">
+                  No
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setBorrando(true)} className="text-red-700 hover:underline">
+                Borrar
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+    </form>
+  );
+}
+
+// "¿Está lloviendo en …?" Sí / No, una vez por día y estancia (SIMULADO:
+// sin fuente del clima todavía; la respuesta queda en este navegador).
+function PreguntaClima({ estancias, hoy, puedeLluvia }) {
+  const [vuelta, setVuelta] = useState(0);
+  if (!hoy || !estancias.length) return null;
+  const responder = (campoId, valor) => {
+    guardarRespuesta(campoId, hoy, valor);
+    setVuelta(vuelta + 1);
+  };
+  return (
+    <section aria-label="Clima" className="mb-3 rounded-lg border border-suelo-200 bg-superficie p-3" data-testid="pregunta-clima">
+      <h2 className="flex items-center gap-2 text-sm font-semibold">
+        <Icono nombre="lluvia" className="h-5 w-5 text-campo-600" />
+        Clima
+        {SIMULADO && <span className="rounded bg-suelo-100 px-1.5 py-0.5 text-xs font-normal text-suelo-600">de prueba</span>}
+      </h2>
+      <ul className="mt-2 divide-y divide-suelo-100">
+        {estancias.map((c) => {
+          const r = leerRespuesta(c.id, hoy);
+          return (
+            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+              {r === null ? (
+                <>
+                  <span className="min-w-0 flex-1">¿Está lloviendo en {c.nombre}?</span>
+                  <span className="flex gap-2">
+                    <button type="button" onClick={() => responder(c.id, 'si')} className="rounded-md border border-campo-600 px-4 py-1.5 font-medium text-campo-700 hover:bg-campo-50">
+                      Sí
+                    </button>
+                    <button type="button" onClick={() => responder(c.id, 'no')} className="rounded-md border border-suelo-300 px-4 py-1.5 font-medium text-suelo-700 hover:bg-suelo-50">
+                      No
+                    </button>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1">{r === 'si' ? `Está lloviendo en ${c.nombre}.` : `No llueve en ${c.nombre}.`}</span>
+                  {r === 'si' && puedeLluvia && (
+                    <Link to={rutaLluvia()} className="font-medium text-campo-700 hover:underline">
+                      Anotar cuánto llovió
+                    </Link>
+                  )}
+                  <button type="button" onClick={() => responder(c.id, null)} className="text-suelo-500 hover:underline">
+                    Cambiar
+                  </button>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {SIMULADO && <p className="mt-1 text-xs text-suelo-500">Todavía no hay datos del clima: la pregunta es de prueba y la respuesta queda solo en este teléfono.</p>}
+    </section>
+  );
+}

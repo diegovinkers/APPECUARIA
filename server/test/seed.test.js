@@ -21,7 +21,7 @@ const quiet = () => {};
 // Lo que crea el seed además de los usuarios: módulos y permisos, roles de
 // ejemplo (4 de Pecuaria + 6 de ejemplo) y los catálogos de Pecuaria
 // (categorías con "Terneros/as", del 24/11; parámetros con FEEDLOT_CM_COMEDERO, del 25/11).
-const CATALOGOS = { modulos: 8, permisos: 40, roles: 10, usosSuelo: 12, categorias: 12, parametros: 6, tiposMovimiento: 30, causas: 5 };
+const CATALOGOS = { modulos: 11, permisos: 46, roles: 10, usosSuelo: 12, categorias: 12, parametros: 6, tiposMovimiento: 32, causas: 16 };
 
 describe('seed', () => {
   it('crea módulos, todos los permisos, roles, el superadmin y los usuarios de ejemplo', async () => {
@@ -31,6 +31,9 @@ describe('seed', () => {
     const nombres = (await prisma.modulo.findMany({ orderBy: { orden: 'asc' } })).map((m) => m.nombre);
     expect(nombres).toEqual([
       'Pecuaria',
+      'Pecuaria: Resumen del dueño',
+      'Pecuaria: valor en USD',
+      'Objetivos y tareas',
       'Gestão de Materiais',
       'Compras',
       'Recebimento/Pré Nota',
@@ -109,9 +112,12 @@ describe('seed: roles de Pecuaria (paso 3 del rediseño)', () => {
       )
         .map(({ permiso }) => `${permiso.modulo.clave}:${permiso.accion}`)
         .sort();
-    expect(await permisosDe('Dirección')).toEqual(['auditoria:VER', 'pecuaria:VER']);
-    expect(await permisosDe('Jefe pecuario')).toEqual(['pecuaria:ANULAR', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria:VER']);
-    expect(await permisosDe('Encargado de estancia')).toEqual(['pecuaria:ANULAR', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria:VER']);
-    expect(await permisosDe('Capataz')).toEqual(['pecuaria:CREAR', 'pecuaria:VER']);
+    // Vistas por rol (06/12): el dueño (Dirección) ve el Resumen y el valor; el
+    // encargado, además, objetivos y tareas; el capataz, las tareas (ver y marcar).
+    const encargado = ['pecuaria-resumen:VER', 'pecuaria-valor:VER', 'pecuaria:ANULAR', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria:VER', 'tareas:ANULAR', 'tareas:CREAR', 'tareas:EDITAR', 'tareas:VER'];
+    expect(await permisosDe('Dirección')).toEqual(['auditoria:VER', 'pecuaria-resumen:VER', 'pecuaria-valor:VER', 'pecuaria:VER']);
+    expect(await permisosDe('Jefe pecuario')).toEqual(encargado);
+    expect(await permisosDe('Encargado de estancia')).toEqual(encargado);
+    expect(await permisosDe('Capataz')).toEqual(['pecuaria:CREAR', 'pecuaria:VER', 'tareas:EDITAR', 'tareas:VER']);
   });
 });

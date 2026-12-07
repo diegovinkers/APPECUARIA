@@ -114,9 +114,10 @@ export async function seedPecuaria(prisma, log = console.log) {
 // Módulos (los que faltan; un nombre editado no se toca) y todos sus permisos.
 export async function seedModulos(prisma) {
   for (const modulo of MODULOS) {
-    const { id } = await prisma.modulo.upsert({ where: { clave: modulo.clave }, update: {}, create: modulo });
+    const { acciones = Object.values(Accion), ...datos } = modulo;
+    const { id } = await prisma.modulo.upsert({ where: { clave: modulo.clave }, update: {}, create: datos });
     await prisma.permiso.createMany({
-      data: Object.values(Accion).map((accion) => ({ moduloId: id, accion })),
+      data: acciones.map((accion) => ({ moduloId: id, accion })),
       skipDuplicates: true,
     });
   }

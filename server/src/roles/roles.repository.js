@@ -36,14 +36,21 @@ export async function findById(id) {
   return toRol(await prisma.rol.findUnique({ where: { id: rolId }, select: rolSelect }));
 }
 
-// Lo que se puede marcar en la matriz: los módulos activos y las acciones.
+// Lo que se puede marcar en la matriz: los módulos activos, cada uno con sus
+// acciones (06/12: un módulo puede tener solo algunas, como "valor en USD",
+// que es solo VER), y el orden de todas las acciones.
 export async function catalogo() {
-  const modulos = await prisma.modulo.findMany({
+  const orden = Object.values(Accion);
+  const filas = await prisma.modulo.findMany({
     where: { activo: true },
-    select: { clave: true, nombre: true, esAdministracion: true },
+    select: { clave: true, nombre: true, esAdministracion: true, permisos: { select: { accion: true } } },
     orderBy: [{ orden: 'asc' }, { clave: 'asc' }],
   });
-  return { modulos, acciones: Object.values(Accion) };
+  const modulos = filas.map(({ permisos, ...m }) => ({
+    ...m,
+    acciones: permisos.map((p) => p.accion).sort((a, b) => orden.indexOf(a) - orden.indexOf(b)),
+  }));
+  return { modulos, acciones: orden };
 }
 
 export async function create({ nombre, descripcion = null }) {

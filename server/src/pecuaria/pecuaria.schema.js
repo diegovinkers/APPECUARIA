@@ -248,10 +248,14 @@ export const parametrosSchema = z.object({
 
 // --- Campos ---
 
+// Un feedlot es de una estancia (diseño 2026-12-07-feedlot-y-campo); null: de ninguna.
+const estanciaDelFeedlot = z.int({ error: 'La estancia del feedlot no es válida' }).positive('La estancia del feedlot no es válida').nullable();
+
 export const crearCampoSchema = z.object({
   sigla,
   nombre: nombre(100, 'del campo'),
   tipo: tipoCampo.default('ESTANCIA'),
+  estanciaId: estanciaDelFeedlot.optional(),
   idFazendaCigam: claveCigam,
   orden: orden.default(0),
 });
@@ -260,6 +264,7 @@ export const editarCampoSchema = z.object({
   sigla: sigla.optional(),
   nombre: nombre(100, 'del campo').optional(),
   tipo: tipoCampo.optional(),
+  estanciaId: estanciaDelFeedlot.optional(),
   idFazendaCigam: claveCigam.optional(),
   orden: orden.optional(),
   activo: activo.optional(),
@@ -538,6 +543,20 @@ export const entreCamposSchema = movimientoBase
   })
   .superRefine((b, ctx) => {
     if (!b.destinoPotreroId && !b.campoDestinoId) ctx.addIssue({ code: 'custom', path: ['campoDestinoId'], message: 'Elegí la estancia de destino' });
+  });
+
+// Al feedlot y Sacar a campo (diseño 2026-12-07-feedlot-y-campo): entre una
+// estancia y su feedlot, con el motivo. Sin destino, por la Manga: quedan
+// esperando en la Manga de la estancia. El servidor elige el modo (todas: el
+// lote entero; una parte: un grupo del mismo lote). categoriaId: al salir a
+// campo, la categoría al llegar (opcional).
+export const feedlotSchema = movimientoBase
+  .pick({ fecha: true, loteOrigenId: true, cabezas: true, pesoPromedioKg: true, categoriaId: true, pastoOrigen: true, pastoDestino: true, partidas: true, aparte: true, nota: true })
+  .extend({
+    direccion: z.enum(['ENTRADA', 'SALIDA'], { error: 'La dirección tiene que ser ENTRADA (al feedlot) o SALIDA (a campo)' }),
+    destinoPotreroId: idPositivo('El destino no es válido').optional(),
+    causaId: idPositivo('Elegí el motivo'),
+    porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
   });
 
 // Movimiento múltiple: varios movimientos simples, con una fecha y una nota.

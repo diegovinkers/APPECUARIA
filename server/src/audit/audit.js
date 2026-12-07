@@ -77,6 +77,9 @@ export const ACCION = {
   // Paso 5 del rediseño. entidad = el evento.
   // detalle: { evento, campoDestino, guia?, fecha, cabezas, modo, origen, destino, categoriaOrigen, categoriaDestino, nota? }
   MOVIMIENTO_ENTRE_CAMPOS: 'MOVIMIENTO_ENTRE_CAMPOS',
+  // Al feedlot / Sacar a campo (07/12). entidad = la operación.
+  // detalle: { operacionId, direccion, motivo, estancia, feedlot, fecha, cabezas, modo, origen, destino, encierre?, pasos }
+  MOVIMIENTO_FEEDLOT: 'MOVIMIENTO_FEEDLOT',
   // detalle: { evento, fecha, pasos: [{ paso, cabezas, potreroOrigen, potreroDestino, ... }], nota? }
   MOVIMIENTO_MULTIPLE: 'MOVIMIENTO_MULTIPLE',
   // entidad_id = el evento que se deshizo. detalle: { revierteA, tipoOriginal, fechaOriginal, pasos }
@@ -125,6 +128,13 @@ export const ACCION = {
   // entidad_id = la lectura (o el grupo, si se anula la carga entera).
   // detalle: { id?, grupoId, potreros: [{ potrero, fecha, mm }] }
   LLUVIA_ANULADA: 'LLUVIA_ANULADA',
+  // Objetivos y tareas (vistas por rol, 06/12). entidad = tarea.
+  // detalle: { tipo, titulo, campo, potrero, fecha } (creada y borrada),
+  // { titulo, antes, despues } (editada), { titulo, estado } (hecha / pendiente).
+  TAREA_CREADA: 'TAREA_CREADA',
+  TAREA_EDITADA: 'TAREA_EDITADA',
+  TAREA_ESTADO: 'TAREA_ESTADO',
+  TAREA_BORRADA: 'TAREA_BORRADA',
   // Precios de mercado (docs/PRECIOS_INAC.md). Una corrida de la importación:
   // entidad = importacion_precio. detalle: { estado, origen, semana, semanasNuevas, disparadoPor, errores }
   PRECIOS_IMPORTADOS: 'PRECIOS_IMPORTADOS',

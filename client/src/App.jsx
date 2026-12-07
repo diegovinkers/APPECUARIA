@@ -31,6 +31,7 @@ import OperacionPage from './pages/pecuaria/OperacionPage';
 import ProcesoEtapaPage from './pages/pecuaria/ProcesoEtapaPage';
 import NuevoProcesoPage from './pages/pecuaria/NuevoProcesoPage';
 import PotrerosPage from './pages/pecuaria/PotrerosPage';
+import TareasPage from './pages/pecuaria/TareasPage';
 import ResumenPage from './pages/pecuaria/ResumenPage';
 import { RedirigirA, RedirigirPecuaria } from './pages/pecuaria/comun';
 
@@ -58,7 +59,6 @@ export default function App() {
                   {/* Cada grupo pide su permiso (el mismo que la API; docs/DECISIONES.md §11). */}
                   <Route element={<ProtectedRoute permiso="pecuaria:VER" />}>
                     <Route path="/pecuaria" element={<RedirigirPecuaria />} />
-                    <Route path="/pecuaria/resumen" element={<ResumenPage />} />
                     <Route path="/pecuaria/potreros" element={<PotrerosPage />} />
                     <Route path="/pecuaria/historial" element={<RegistroPage />} />
                     {/* El detalle de una fila de Historial (fase 4 del diseño, 02/12). */}
@@ -75,6 +75,13 @@ export default function App() {
                     <Route path="/pecuaria/potreros/:id" element={<PotreroPage />} />
                     <Route path="/pecuaria/lotes/:id" element={<LotePage />} />
                     <Route path="/pecuaria/procesos/:id" element={<ProcesoPage />} />
+                  </Route>
+                  {/* Vistas por rol (06/12): el Resumen (dueño y encargado) y Tareas (capataz y encargado). */}
+                  <Route element={<ProtectedRoute permiso="pecuaria-resumen:VER" />}>
+                    <Route path="/pecuaria/resumen" element={<ResumenPage />} />
+                  </Route>
+                  <Route element={<ProtectedRoute permiso="tareas:VER" />}>
+                    <Route path="/pecuaria/tareas" element={<TareasPage />} />
                   </Route>
                   <Route element={<ProtectedRoute permiso="pecuaria:CREAR" />}>
                     <Route path="/pecuaria/mover" element={<MoverPage />} />

@@ -70,6 +70,8 @@ model Usuario {
   pastoAnulado        LecturaPasto[]     @relation("LecturaPastoAnulador")
   lecturasLluvia      LecturaLluvia[]    @relation("LecturaLluviaUsuario")
   lluviaAnulada       LecturaLluvia[]    @relation("LecturaLluviaAnulador")
+  tareasCreadas       Tarea[]            @relation("TareaCreador")
+  tareasHechas        Tarea[]            @relation("TareaHecha")
 
   preciosCorregidos      PrecioMercado[]     @relation("PrecioCorregidoPor")
   partidas               Partida[]
@@ -318,12 +320,17 @@ model Campo {
   sigla          String    @unique @db.VarChar(10)
   nombre         String    @db.VarChar(100)
   tipo           TipoCampo @default(ESTANCIA)
+  /// Un feedlot (CONFINAMIENTO) es de una estancia (diseño 2026-12-07-feedlot-y-campo):
+  /// entre los dos se mueve con "Al feedlot" y "Sacar a campo", no entre campos.
+  estanciaId     Int?      @map("estancia_id")
   idFazendaCigam String?   @unique @map("id_fazenda_cigam") @db.VarChar(30)
   activo         Boolean   @default(true)
   orden          Int       @default(0)
   creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn  DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
+  estancia           Campo?             @relation("FeedlotDeEstancia", fields: [estanciaId], references: [id], onDelete: SetNull)
+  feedlots           Campo[]            @relation("FeedlotDeEstancia")
   potreros           Potrero[]
   lotes              Lote[]
   usuarios           UsuarioCampo[]
@@ -337,6 +344,7 @@ model Campo {
   toros              Toro[]
   lecturasPasto      LecturaPasto[]
   lecturasLluvia     LecturaLluvia[]
+  tareas             Tarea[]
 
   @@map("campo")
 }
@@ -376,6 +384,7 @@ model Potrero {
   asignacionesToros  ProcesoToro[]
   lecturasPasto      LecturaPasto[]
   lecturasLluvia     LecturaLluvia[]
+  tareas             Tarea[]
 
   @@unique([campoId, nombre])
   @@map("potrero")
@@ -858,6 +867,8 @@ enum TipoEvento {
   MULTIPLE
   ENTRE_CAMPOS
   REVERSION
+  /// Al feedlot o Sacar a campo: entre una estancia y su feedlot.
+  FEEDLOT
   /// Los movimientos de una carga de un proceso (diagnóstico, parición, destete).
   PROCESO
 }
@@ -894,6 +905,9 @@ model Movimiento {
   campoOtroId        Int?       @map("campo_otro_id")
   /// Nacimientos: el lote de las madres.
   loteMadresId       Int?       @map("lote_madres_id")
+  /// Al feedlot / Sacar a campo: la entrada del lote antes (para revertir) y,
+  /// al salir, el resultado del encierre (días, pesos, kilos ganados, GMD).
+  encierre           Json?
   /// Si es una reversión: el movimiento que deshace (uno solo por movimiento).
   revierteAId        Int?       @unique @map("revierte_a_id")
   /// Si es un paso de un movimiento múltiple o de un movimiento entre campos.
@@ -1501,6 +1515,43 @@ model LecturaLluvia {
   @@index([campoId, fecha])
   @@index([grupoId])
   @@map("lectura_lluvia")
+}
+
+/// Objetivos y tareas (vistas por rol, 06/12): lo que el encargado le deja al
+/// capataz en una estancia (y, si se quiere, un potrero). Se ve por estancia,
+/// como todo Pecuaria. Borrar es borrar (queda en la auditoría).
+enum TipoTarea {
+  OBJETIVO
+  TAREA
+}
+
+enum EstadoTarea {
+  PENDIENTE
+  HECHA
+}
+
+model Tarea {
+  id            Int         @id @default(autoincrement())
+  tipo          TipoTarea   @default(TAREA)
+  titulo        String      @db.VarChar(120)
+  campoId       Int         @map("campo_id")
+  potreroId     Int?        @map("potrero_id")
+  /// Para cuándo (una tarea) o el plazo (un objetivo).
+  fecha         DateTime    @db.Date
+  estado        EstadoTarea @default(PENDIENTE)
+  hechaEn       DateTime?   @map("hecha_en") @db.Timestamptz(3)
+  hechaPorId    Int?        @map("hecha_por_id")
+  creadoPorId   Int         @map("creado_por_id")
+  creadoEn      DateTime    @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime    @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+
+  campo     Campo    @relation(fields: [campoId], references: [id], onDelete: Restrict)
+  potrero   Potrero? @relation(fields: [potreroId], references: [id], onDelete: Restrict)
+  creadoPor Usuario  @relation("TareaCreador", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  hechaPor  Usuario? @relation("TareaHecha", fields: [hechaPorId], references: [id], onDelete: Restrict)
+
+  @@index([campoId, estado, fecha])
+  @@map("tarea")
 }
 
 /// El asistente (docs/superpowers/specs/2026-11-27-asistente-design.md): una

@@ -47,8 +47,10 @@
   - **cab/ha por grupo:** se dejó el cálculo de siempre (cabezas ÷ hectáreas de los potreros con ganado del grupo, con el área utilizable). Falta decidir si va sobre todas las hectáreas del grupo.
   - **Vacías Wagyu:** la regla de qué se hace con las vacías Wagyu no se tocó.
   - **UG/ha:** decidido por Diego (06/12): solo en el Resumen del dueño (en Kilos y carga); en las demás pantallas sigue sin mostrarse.
-  - **Fase 3, vistas por rol** (dueño / encargado / capataz con Objetivos y Tareas y "¿está lloviendo?"): espera que Diego revise la fase 2 en el celular.
-  - **Valor en USD y el capataz (06/12, provisorio hasta la fase 3):** no lo ve quien registra pero no corrige (CREAR sin EDITAR = el capataz). Dirección (solo VER), el encargado, el jefe y el superadmin sí. Es solo en pantalla: la API lo sigue mandando. En la fase 3 pasa a ser un ajuste por rol. Los precios de venta que el capataz carga en una salida sí se ven en el Historial.
+  - **Fase 3, vistas por rol (06/12): hecha en desarrollo, espera el OK de Diego** (`docs/superpowers/plans/2026-12-06-vistas-por-rol.md`).
+  - **Valor en USD (06/12):** ahora es el permiso "Pecuaria: valor en USD" de cada rol (Roles y permisos). Falta: (a) que Diego confirme quién lo ve (hoy: Dirección, jefe y encargado sí; capataz no); (b) es solo en pantalla: la API lo sigue mandando; ocultarlo también en la API; (c) los precios de venta que el capataz carga en una salida se siguen viendo en el Historial.
+  - **Clima de Tareas:** la pregunta "¿Está lloviendo?" es de prueba (sin fuente del clima; la respuesta queda en el teléfono). Cuando se conecte una fuente, decidir cuándo preguntar y si la respuesta se guarda.
+- [ ] **Del campo al feedlot (07/12):** preguntas para el jefe (`docs/superpowers/specs/2026-12-07-feedlot-y-campo-design.md` §12): (a) si los motivos de entrada y salida están bien (se editan en Configuración → Causas); (b) si la recría en el corral tiene su propio plazo (hoy usa los 120 días del ciclo); (c) confirmar que el feedlot tiene el mismo DICOSE que su estancia (por eso no pide guía).
 - [ ] **Logo de Pecuaria en mejor calidad** (el original grande o en SVG), para regenerar el ícono de 512 px.
 
 ## 3b. Pruebas que faltan (30/11)

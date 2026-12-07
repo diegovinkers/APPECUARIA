@@ -16,6 +16,8 @@ import { campoDeProceso } from './procesos.service.js';
 import { campoDeToro } from './toros.service.js';
 import { campoDeLectura } from './pasto.service.js';
 import { campoDeGrupoLluvia, campoDeLecturaLluvia } from './lluvia.service.js';
+import { mismaFamiliaIds } from './feedlot.pareja.js';
+import { estanciaDelLote } from './feedlot.movimientos.js';
 
 const NO_ENCONTRADO = 'No encontrado';
 
@@ -71,6 +73,14 @@ async function controlar(user, tipo, valor) {
 export function alcance(tipo, parametro = 'id') {
   return async (req, res, next) => {
     if (!veTodas(req.user)) await controlar(req.user, tipo, req.params[parametro]);
+    next();
+  };
+}
+
+// Lo mismo, por un parámetro de la consulta (?lote=).
+export function alcanceConsulta(tipo, parametro) {
+  return async (req, res, next) => {
+    if (!veTodas(req.user)) await controlar(req.user, tipo, req.query[parametro]);
     next();
   };
 }
@@ -139,13 +149,23 @@ export async function alcanceEnLaManga(req, res, next) {
   next();
 }
 
-// Revertir o anular un paso de una operación que tocó más de una estancia:
-// solo quien ve todas. Va después de alcanceOperacion (que ya controló que la ve).
+// Una operación que tocó más de una estancia la deshace solo quien ve todas;
+// salvo que sean una estancia y su feedlot (Al feedlot, Sacar a campo) y el
+// usuario tenga las dos (diseño 2026-12-07-feedlot-y-campo).
+async function exigirDeshacer(user, op) {
+  const estancias = estanciasDe(op);
+  if (estancias.length < 2) return;
+  if (estancias.every((c) => puedeCampo(user, c)) && (await mismaFamiliaIds(prisma, estancias))) return;
+  throw forbidden(SOLO_TODAS_DESHACER);
+}
+
+// Revertir o anular un paso de una operación que tocó más de una estancia.
+// Va después de alcanceOperacion (que ya controló que la ve).
 export async function alcanceDeshacerOperacion(req, res, next) {
   if (!veTodas(req.user)) {
     const id = parseId(req.params.id);
     const op = id && (await prisma.eventoMovimiento.findUnique({ where: { id }, select: { campoId: true, campoDestinoId: true, camposDestino: true } }));
-    if (op && estanciasDe(op).length > 1) throw forbidden(SOLO_TODAS_DESHACER);
+    if (op) await exigirDeshacer(req.user, op);
   }
   next();
 }
@@ -158,7 +178,24 @@ export async function alcanceEvento(req, res, next) {
     // Un viaje entre estancias se deshace solo con todas (Diego, 01/12).
     const id = parseId(req.params.id);
     const op = id && (await prisma.eventoMovimiento.findUnique({ where: { id }, select: { campoId: true, campoDestinoId: true, camposDestino: true } }));
-    if (op && estanciasDe(op).length > 1) throw forbidden(SOLO_TODAS_DESHACER);
+    if (op) await exigirDeshacer(req.user, op);
+  }
+  next();
+}
+
+// Al feedlot y Sacar a campo: el lote de origen y el lugar de destino (hay que
+// tener las dos, la estancia y su feedlot). Si quedan en la Manga, la estancia
+// donde está la Manga. No pide "todas las estancias".
+export async function alcanceFeedlot(req, res, next) {
+  if (!veTodas(req.user)) {
+    const b = req.body;
+    await controlar(req.user, 'lote', b.loteOrigenId);
+    await controlar(req.user, 'potrero', b.destinoPotreroId);
+    if (!b.destinoPotreroId) {
+      const loteId = parseId(b.loteOrigenId);
+      const estancia = loteId ? await estanciaDelLote(loteId) : null;
+      if (estancia != null) exigir(req.user, estancia);
+    }
   }
   next();
 }

@@ -77,6 +77,9 @@ export const TIPOS_MOVIMIENTO = [
   { clave: 'REVERSION', nombre: 'Reversión', efecto: 'MUEVE', niveles: ['LOTE', 'PARTE_LOTE'] },
   // Paso 5 del rediseño: un lote (o parte) a un potrero de otra estancia.
   { clave: 'ENTRE_CAMPOS', nombre: 'Movimiento entre campos', efecto: 'MUEVE', niveles: ['LOTE', 'PARTE_LOTE'] },
+  // Entre una estancia y su feedlot (diseño 2026-12-07-feedlot-y-campo), con su motivo.
+  { clave: 'ENTRADA_FEEDLOT', nombre: 'Al feedlot', efecto: 'MUEVE', pideCausa: true, niveles: ['LOTE', 'PARTE_LOTE'] },
+  { clave: 'SALIDA_FEEDLOT', nombre: 'Sacar a campo', efecto: 'MUEVE', pideCausa: true, niveles: ['LOTE', 'PARTE_LOTE'] },
   // 2. Entradas
   { clave: 'NACIMIENTO', nombre: 'Nacimiento / parto', efecto: 'ENTRA', niveles: ['LOTE', 'PARTE_LOTE'], cigam: '12' },
   { clave: 'COMPRA', nombre: 'Compra', efecto: 'ENTRA', pideGuia: true, niveles: ['LOTE'] },
@@ -139,4 +142,17 @@ export const CAUSAS = [
   { codigo: 'CO-001', nombre: 'Después de 3 días', tipos: ['CONSUMO'] },
   { codigo: 'CO-002', nombre: 'Después de 7 días', tipos: ['CONSUMO'] },
   { codigo: 'PA-001', nombre: 'Parto', tipos: ['MUERTE'] },
+  // Para qué entran al feedlot y por qué salen a campo (07/12, a confirmar con
+  // el jefe). FE-001 (engorde) pide el peso de entrada; "Otro" pide la nota.
+  { codigo: 'FE-001', nombre: 'Engorde / terminación', tipos: ['ENTRADA_FEEDLOT'] },
+  { codigo: 'FE-002', nombre: 'Recría', tipos: ['ENTRADA_FEEDLOT'] },
+  { codigo: 'FE-003', nombre: 'Suplementación (falta de pasto)', tipos: ['ENTRADA_FEEDLOT'] },
+  { codigo: 'FE-004', nombre: 'Cuarentena / sanidad', tipos: ['ENTRADA_FEEDLOT'] },
+  { codigo: 'FE-009', nombre: 'Otro', tipos: ['ENTRADA_FEEDLOT'] },
+  { codigo: 'FS-001', nombre: 'Terminó la recría', tipos: ['SALIDA_FEEDLOT'] },
+  { codigo: 'FS-002', nombre: 'Vuelven a campo (no se adaptaron)', tipos: ['SALIDA_FEEDLOT'] },
+  { codigo: 'FS-003', nombre: 'Recuperación (enfermos o rengos)', tipos: ['SALIDA_FEEDLOT'] },
+  { codigo: 'FS-004', nombre: 'Falta de lugar o de comida', tipos: ['SALIDA_FEEDLOT'] },
+  { codigo: 'FS-005', nombre: 'Para reproducción (entore)', tipos: ['SALIDA_FEEDLOT'] },
+  { codigo: 'FS-009', nombre: 'Otro', tipos: ['SALIDA_FEEDLOT'] },
 ];

@@ -24,7 +24,7 @@ const api = vi.hoisted(() => ({
   anularCargaLluvia: vi.fn(),
 }));
 vi.mock('../api/pecuaria', () => api);
-const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR'], superadmin: false }));
+const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria-valor:VER'], superadmin: false }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: permisos.superadmin, permisos: permisos.lista } }) }));
 
 const { default: PotreroPage } = await import('./PotreroPage.jsx');
@@ -88,7 +88,7 @@ describe('la ficha del potrero', () => {
     root = createRoot(contenedor);
     api.getPotrero.mockResolvedValue({ data: potrero });
     api.getHistorial.mockResolvedValue({ data: historial });
-    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR'];
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria-valor:VER'];
     permisos.superadmin = false;
   });
   afterEach(() => {

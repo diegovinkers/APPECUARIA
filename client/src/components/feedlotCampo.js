@@ -20,6 +20,17 @@ export const estanciaDe = (campos, feedlot) => (esFeedlot(feedlot) && feedlot.es
 // ¿Tiene pareja (estancia con su feedlot, o feedlot con su estancia) que el usuario ve?
 export const tienePareja = (campos, campo) => (esFeedlot(campo) ? Boolean(estanciaDe(campos, campo)) : feedlotsDe(campos, campo).length > 0);
 
+// ¿Los campos (ids) son una estancia y sus feedlots, y el usuario los ve a
+// todos? Como exigirDeshacer del servidor: entonces puede deshacer una
+// operación que tocó los dos lados aunque no vea todas las estancias.
+export function esFamiliaVisible(campos, ids) {
+  const unicos = [...new Set(ids.filter((id) => id != null))];
+  if (unicos.length < 2) return true;
+  const lista = unicos.map((id) => (campos ?? []).find((c) => c.id === id));
+  if (lista.some((c) => !c)) return false;
+  return new Set(lista.map((c) => (esFeedlot(c) && c.estanciaId != null ? c.estanciaId : c.id))).size === 1;
+}
+
 // La acción entre este campo y su pareja: ENTRADA (una estancia con feedlot:
 // "Al feedlot"), SALIDA (un feedlot con estancia: "Sacar a campo") o null.
 export function direccionDe(campos, campoId) {
@@ -94,7 +105,8 @@ export function cuerpoFeedlot(f, { direccion, lote, causa }) {
 // A dónde ir al confirmar: por la Manga, a la operación; derecho, a la ficha
 // del corral (al feedlot) o del potrero (a campo).
 export function rutaAlTerminar(data) {
-  const viaManga = (data.pasos?.length ?? 0) > 1 || data.movimiento?.enLaManga;
+  // Por la Manga, o la operación sigue abierta (quedan otros lotes en la Manga).
+  const viaManga = (data.pasos?.length ?? 0) > 1 || data.movimiento?.enLaManga || data.operacion?.estado === 'ABIERTA';
   if (viaManga && data.operacion?.id) return `/pecuaria/operaciones/${data.operacion.id}`;
   return `/pecuaria/potreros/${data.movimiento.potreroDestinoId}`;
 }

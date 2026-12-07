@@ -46,6 +46,15 @@ describe('de qué estancia es cada feedlot', () => {
     expect(contenedor.textContent).toContain('Listo: Feedlot Nuevo es de Granja Ejemplo.');
   });
 
+  it('de una estancia que el usuario no ve: no dice "Sin estancia"', async () => {
+    api.getCampos.mockResolvedValue({ data: [CAMPOS[0], { ...CAMPOS[3], estanciaId: 99 }] });
+    act(() => root.render(<FeedlotsDeEstancia />));
+    await act(async () => {});
+    const sel = contenedor.querySelector('[aria-label="Estancia de Feedlot Nuevo"]');
+    expect(sel.value).toBe('99');
+    expect(sel.selectedOptions[0].textContent).toBe('Una estancia que no tenés asignada');
+  });
+
   it('sin feedlots no muestra nada', async () => {
     api.getCampos.mockResolvedValue({ data: CAMPOS.slice(0, 2) });
     act(() => root.render(<FeedlotsDeEstancia />));

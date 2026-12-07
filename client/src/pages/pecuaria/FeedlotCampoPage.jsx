@@ -23,7 +23,7 @@ const diasDesde = (fecha, hasta) => (fecha ? Math.round((Date.parse(`${hasta}T00
 // Los textos de cada dirección.
 const TEXTOS = {
   ENTRADA: {
-    ayuda: (d) => `De un potrero de ${d.desde.nombre} a un corral de ${d.campos[0]?.nombre ?? 'su feedlot'}.`,
+    ayuda: (d) => `De un potrero de ${d.desde.nombre} a un corral de ${d.campos.map((c) => c.nombre).join(' o ') || 'su feedlot'}.`,
     motivo: '¿Para qué entran?',
     destino: '¿A qué corral?',
     elegir: 'Elegí el corral…',
@@ -45,10 +45,15 @@ const TEXTOS = {
 // (la dirección la dice el servidor según dónde está). Pide el motivo, cuántos,
 // el destino y el peso; derecho o por la Manga de la estancia. La vista previa
 // muestra la salida probable (al entrar) o el resultado del encierre (al salir).
+// Otro ?lote= arranca la pantalla de cero (nada del lote anterior queda puesto).
 export default function FeedlotCampoPage() {
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const loteId = Number(params.get('lote')) || null;
+  return <PantallaFeedlot key={loteId ?? 'sin-lote'} loteId={loteId} />;
+}
+
+function PantallaFeedlot({ loteId }) {
+  const navigate = useNavigate();
   const { raza } = useRaza();
   const [lote, setLote] = useState(null);
   const [destinos, setDestinos] = useState(null);
@@ -100,12 +105,13 @@ export default function FeedlotCampoPage() {
   const tiene = lote?.actual?.cabezas ?? 0;
   const datosLote = lote && { id: lote.lote.id, cabezas: tiene };
 
-  const opciones = useMemo(() => {
-    const campo = destinos?.campos[0];
-    if (!campo) return [];
-    return ordenarDestinos(paraElegir(campo.potreros, raza), direccion);
-  }, [destinos, raza, direccion]);
-  const elegido = opciones.find((p) => String(p.id) === destino) ?? null;
+  // Los destinos de cada campo del otro lado (una estancia puede tener más de
+  // un feedlot: van en grupos).
+  const grupos = useMemo(
+    () => (destinos?.campos ?? []).map((c) => ({ campo: c, potreros: ordenarDestinos(paraElegir(c.potreros, raza), direccion) })),
+    [destinos, raza, direccion],
+  );
+  const elegido = grupos.flatMap((g) => g.potreros).find((p) => String(p.id) === destino) ?? null;
 
   const cuerpo = useMemo(
     () =>
@@ -175,7 +181,8 @@ export default function FeedlotCampoPage() {
   const dias = diasDesde(l.fechaEntrada, hoyIso);
   // Pasto: al salir del potrero (al feedlot, derecho o por la Manga) y al
   // entrar al potrero (a campo, derecho, o si van al potrero desde la Manga).
-  const pastoAlSalir = direccion === ENTRADA && !esManga(l.potrero);
+  // Un corral de la estancia no lleva pasto.
+  const pastoAlSalir = direccion === ENTRADA && !esManga(l.potrero) && l.potrero?.tipo !== 'CORRAL';
   const pastoAlEntrar = direccion === SALIDA && elegido?.llevaPasto !== false && Boolean(elegido);
   const sinOtroLado = destinos.campos.length === 0;
 
@@ -274,14 +281,23 @@ export default function FeedlotCampoPage() {
                     Quedan en la Manga (después {direccion === ENTRADA ? 'los pasás al corral' : 'los sacás a un potrero'})
                   </option>
                 )}
-                {opciones.map((p) => {
+                {grupos.map((g) => {
                   // Wagyu y General nunca juntos: el de la otra raza, en gris y con el motivo.
-                  const motivo = motivoRaza(p, l.raza);
-                  return (
-                    <option key={p.id} value={p.id} disabled={Boolean(motivo)}>
-                      {textoDestino(p, direccion)}
-                      {motivo ? ` — no: ${motivo}` : ''}
-                    </option>
+                  const lista = g.potreros.map((p) => {
+                    const motivo = motivoRaza(p, l.raza);
+                    return (
+                      <option key={p.id} value={p.id} disabled={Boolean(motivo)}>
+                        {textoDestino(p, direccion)}
+                        {motivo ? ` — no: ${motivo}` : ''}
+                      </option>
+                    );
+                  });
+                  return grupos.length > 1 ? (
+                    <optgroup key={g.campo.id} label={g.campo.nombre}>
+                      {lista}
+                    </optgroup>
+                  ) : (
+                    lista
                   );
                 })}
               </select>

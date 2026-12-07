@@ -10,7 +10,7 @@ import { formatFecha, formatNumero } from '../../components/pecuaria';
 import { EsqueletoFicha } from '../../components/Esqueleto';
 import { textoDesde } from '../../components/manga';
 import { useEstancia } from '../../context/EstanciaContext';
-import { rutaAlFeedlot, tienePareja } from '../../components/feedlotCampo';
+import { esFamiliaVisible, rutaAlFeedlot, tienePareja } from '../../components/feedlotCampo';
 import ConfirmarConMotivo from '../../components/ConfirmarConMotivo';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
@@ -91,9 +91,11 @@ export default function OperacionPage() {
 
   const abierta = op.estado === 'ABIERTA';
   const registra = puedo('pecuaria:CREAR') && !op.revertida;
-  // Deshacer una operación que tocó más de una estancia: solo quien ve todas.
-  const variasEstancias = Boolean(op.campoDestino) || (op.camposDestino?.length ?? 0) > 0;
-  const anula = puedo('pecuaria:ANULAR') && (todas || !variasEstancias);
+  // Deshacer una operación que tocó más de una estancia: solo quien ve todas,
+  // o quien tiene una estancia y su feedlot (Al feedlot, Sacar a campo).
+  const idsOp = [op.campo?.id, op.campoDestino?.id, ...(op.camposDestino ?? []).map((c) => c.id)];
+  const variasEstancias = new Set(idsOp.filter((id) => id != null)).size > 1;
+  const anula = puedo('pecuaria:ANULAR') && (todas || !variasEstancias || esFamiliaVisible(campos, idsOp));
   const volverA = new Map((op.acciones?.salidas ?? []).map((s) => [s.loteId, s.volverA]));
   const estado = op.revertida ? 'revertida' : abierta ? 'abierta' : 'cerrada';
   const colorEstado = op.revertida ? 'bg-red-500/15 text-red-800' : abierta ? 'bg-trigo-100 text-trigo-600' : 'bg-suelo-200 text-suelo-700';

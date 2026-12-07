@@ -4,7 +4,7 @@
 // resultado del encierre.
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -245,5 +245,43 @@ describe('Al feedlot y Sacar a campo', () => {
     await montar('/pecuaria/sacar-a-campo?lote=12');
     expect(contenedor.textContent).toContain('Feedlot Ejemplo no es de ninguna estancia: elegila en Configuración.');
     expect(boton('Ver cómo queda')).toBeUndefined();
+  });
+  it('otro lote arranca de cero; un corral de la estancia no lleva pasto; con dos feedlots, los corrales de los dos', async () => {
+    const enCorralDeEstancia = { ...loteEnPotrero, lote: { ...loteEnPotrero.lote, potrero: { id: 82, nombre: 'Corral chico', tipo: 'CORRAL' } } };
+    const otro = { lote: { ...loteEnPotrero.lote, id: 13, nombre: '26-08' }, actual: { cabezas: 50 } };
+    api.getLote.mockImplementation(async (id) => ({ data: id === 13 ? otro : enCorralDeEstancia }));
+    const dosFeedlots = {
+      ...destinosEntrada,
+      campos: [...destinosEntrada.campos, { id: 4, sigla: 'FD', nombre: 'Feedlot Dos', tipo: 'CONFINAMIENTO', potreros: [corral(61, 'D 1', 0)] }],
+    };
+    api.getDestinosFeedlot.mockResolvedValue({ data: dosFeedlots });
+    act(() =>
+      root.render(
+        <MemoryRouter initialEntries={['/pecuaria/al-feedlot?lote=11']}>
+          <Link to="/pecuaria/al-feedlot?lote=13">otro lote</Link>
+          <Routes>
+            <Route path="/pecuaria/al-feedlot" element={<FeedlotCampoPage />} />
+          </Routes>
+        </MemoryRouter>,
+      ),
+    );
+    await act(async () => {});
+    expect(contenedor.textContent).toContain('a un corral de Feedlot Ejemplo o Feedlot Dos.');
+    expect([...campo('¿A qué corral?').querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Feedlot Ejemplo', 'Feedlot Dos']);
+    // El lote está en un corral de la estancia: sin pasto al salir.
+    expect(contenedor.querySelector('[aria-label="Pasto al salir"]')).toBeNull();
+
+    act(() => boton('Engorde').click());
+    await escribir(campo('¿A qué corral?'), '61');
+    await escribir(campo('Peso de entrada (kg)'), '350');
+    await act(async () => contenedor.querySelector('a').click());
+    await act(async () => {});
+    expect(api.getLote).toHaveBeenLastCalledWith(13);
+    expect(contenedor.querySelector('[data-testid="lote-feedlot"]').textContent).toContain('26-08');
+    expect(campo('¿A qué corral?').value).toBe('');
+    expect(campo('Peso de entrada (kg)').value).toBe('');
+    expect(boton('Engorde').getAttribute('aria-pressed')).toBe('false');
+    // En un potrero, sí.
+    expect(contenedor.querySelector('[aria-label="Pasto al salir"]')).not.toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import {
   accionesPara,
   cuerpoFeedlot,
   direccionDe,
+  esFamiliaVisible,
   ordenarDestinos,
   resultadoCorto,
   rutaAlTerminar,
@@ -47,6 +48,14 @@ describe('el "+" según dónde estás', () => {
   it('con "Todas las estancias": Al feedlot si alguna tiene feedlot', () => {
     expect(claves(accionesPara(REGISTRAR, { campos, campo: null, camposDelGrupo: [EJ, OT], esFeedlot: false }))).toContain('alFeedlot');
     expect(claves(accionesPara(REGISTRAR, { campos, campo: null, camposDelGrupo: [OT], esFeedlot: false }))).not.toContain('alFeedlot');
+  });
+  it('esFamiliaVisible: una estancia y su feedlot, si los ve a los dos', () => {
+    expect(esFamiliaVisible(campos, [1, 3])).toBe(true);
+    expect(esFamiliaVisible(campos, [1, 3, 3, null])).toBe(true);
+    expect(esFamiliaVisible(campos, [1, 2])).toBe(false);
+    expect(esFamiliaVisible(campos, [2, 3])).toBe(false);
+    expect(esFamiliaVisible([EJ], [1, 3])).toBe(false);
+    expect(esFamiliaVisible(campos, [1])).toBe(true);
   });
   it('direccionDe: ENTRADA en la estancia, SALIDA en su feedlot, null si no hay pareja', () => {
     expect(direccionDe(campos, 1)).toBe('ENTRADA');
@@ -119,6 +128,8 @@ describe('al terminar', () => {
     expect(rutaAlTerminar({ ...base, pasos: [{}], movimiento: { potreroDestinoId: 50, enLaManga: false } })).toBe('/pecuaria/potreros/50');
     expect(rutaAlTerminar({ ...base, pasos: [{}, {}], movimiento: { potreroDestinoId: 50, enLaManga: false } })).toBe('/pecuaria/operaciones/45');
     expect(rutaAlTerminar({ ...base, pasos: [{}], movimiento: { potreroDestinoId: 9, enLaManga: true } })).toBe('/pecuaria/operaciones/45');
+    // Desde la Manga, con otros lotes que siguen ahí: la operación sigue abierta.
+    expect(rutaAlTerminar({ ...base, operacion: { id: 45, estado: 'ABIERTA' }, pasos: [{}], movimiento: { potreroDestinoId: 50, enLaManga: false } })).toBe('/pecuaria/operaciones/45');
   });
   it('el aviso dice el motivo o, al salir, el resultado', () => {
     const m = { cabezas: 120, potreroOrigen: '8.1', potreroDestino: 'C 3', enLaManga: false };

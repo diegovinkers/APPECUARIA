@@ -1,6 +1,7 @@
 // Ficha del potrero con una sola tabla (01/12), task 3: "Descargar Excel".
 // El servidor arma un .xlsx con dos hojas: Historial (las filas de la ficha,
-// con el filtro elegido) y Lotes hoy. Datos ficticios (Estancia Ejemplo).
+// con el filtro elegido; desde el 08/12 también la lluvia, el pasto y los usos)
+// y Lotes hoy. Datos ficticios (Estancia Ejemplo).
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
@@ -48,8 +49,9 @@ describe('Descargar Excel de la ficha del potrero', () => {
     expect(libro.worksheets.map((h) => h.name)).toEqual(['Historial', 'Lotes hoy']);
     const historial = libro.getWorksheet('Historial');
     expect(valores(historial, 1)).toEqual(['Fecha', 'Qué pasó', 'Detalle', 'Cabezas', 'Variación', 'Peso prom.', 'kg/ha', 'cab/ha']);
-    // Una fila por fila del historial: la salida, la vacuna y la planilla.
-    expect(historial.rowCount).toBe(4);
+    // Una fila por fila del historial: la salida, la vacuna, la planilla y el uso de suelo (08/12).
+    expect(historial.rowCount).toBe(5);
+    expect(valores(historial, 5).slice(1, 3)).toEqual(['Uso de suelo: Campo natural', 'el de hoy']);
     // La fecha es una fecha de Excel (se ordena y se filtra), con formato dd/mm/aaaa.
     expect(historial.getRow(2).getCell(1).value).toEqual(new Date(Date.UTC(2026, 10, 20)));
     expect(historial.getRow(2).getCell(1).numFmt).toBe('dd/mm/yyyy');
@@ -72,6 +74,25 @@ describe('Descargar Excel de la ficha del potrero', () => {
     expect(valores(historial, 2)[1]).toBe('Vacuna aftosa (anulado)');
     const { libro: mov } = await excel(agent, P1.id, 'movimientos');
     expect(mov.getWorksheet('Historial').rowCount).toBe(3);
+  });
+
+  it('ver=campo trae la lluvia, el pasto de las recorridas y los usos, sin los números del potrero (08/12)', async () => {
+    const { agent, P1 } = await preparar();
+    await agent.post(`${API}/lluvia`).send({ campoId: P1.campoId, fecha: '2026-11-21', lecturas: [{ potreroId: P1.id, mm: 12.5 }] }).expect(201);
+    await agent.post(`${API}/pasto`).send({ fecha: '2026-11-22', lecturas: [{ potreroId: P1.id, altura: 'MEDIO' }], nota: 'recorrida de prueba' }).expect(201);
+    const { libro } = await excel(agent, P1.id, 'campo');
+    const historial = libro.getWorksheet('Historial');
+    expect(historial.rowCount).toBe(4);
+    expect(valores(historial, 2)[1]).toBe('Pasto Medio');
+    expect(valores(historial, 2)[2]).toContain('recorrida de prueba');
+    expect(valores(historial, 3)[1]).toBe('Lluvia 12,5 mm');
+    expect(valores(historial, 4)[1]).toBe('Uso de suelo: Campo natural');
+    for (const c of [4, 5, 6, 7, 8]) expect(historial.getRow(3).getCell(c).value).toBeNull();
+    // Con "todo", intercaladas por fecha entre los movimientos y eventos.
+    const { libro: todo } = await excel(agent, P1.id);
+    const titulos = [];
+    todo.getWorksheet('Historial').eachRow((fila, n) => n > 1 && titulos.push(fila.getCell(2).value));
+    expect(titulos).toEqual(['Pasto Medio', 'Lluvia 12,5 mm', 'Salieron 5', 'Vacuna aftosa', 'Planilla', 'Uso de suelo: Campo natural']);
   });
 
   it('un potrero sin historial sale con los títulos y sin filas', async () => {

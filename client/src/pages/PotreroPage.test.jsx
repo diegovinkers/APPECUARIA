@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// La ficha del potrero (24/11): sin las tarjetas que repetían la tabla de
-// Potreros; los lotes de hoy compactos; la tabla de movimientos con la
-// variación de cada dato; las correcciones en el menú "⋯".
+// La ficha del potrero (24/11; en una sola tabla, 08/12): arriba la grilla
+// de lo de hoy; "Lotes hoy" solo en corrales y la Manga; la tabla del
+// historial con movimientos, eventos, lluvia, pasto y usos de suelo; las
+// correcciones en el menú "⋯".
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -71,9 +72,12 @@ const historial = {
     version(2, '2026-11-19', 'Salieron 5', 'Terneros chicos a 44.1', { cabezas: 267, pesoPromedio: 250, kgPvHa: 781, cabHa: 3.12 }, { cabezas: -5, pesoPromedio: 0, kgPvHa: -14.6, cabHa: -0.06 }),
     version(1, '2026-11-13', 'Planilla', 'cargas.xlsx (13.11)', { cabezas: 272, pesoPromedio: 250, kgPvHa: 796, cabHa: 3.18 }, null, { origen: 'PLANILLA' }),
   ],
-  usos: [{ uso: { id: 1, nombre: 'Festuca nueva', grupo: 'VERDEO' }, desde: '2026-11-13', hasta: null }],
+  usos: [],
   eventos: [],
 };
+const corral = { ...potrero, nombre: 'C3', tipo: 'CORRAL', metrosComedero: 40, hectareas: null, usoActual: null };
+// Las celdas de la grilla de arriba (sin los rellenos del celular).
+const celdasHoy = (c) => [...c.querySelectorAll('[data-testid="numeros-hoy"] > :not([aria-hidden])')];
 
 describe('textoCambio', () => {
   it('con signo, sin el cero y con los decimales pedidos', () => {
@@ -119,35 +123,24 @@ describe('la ficha del potrero', () => {
   };
   const texto = () => contenedor.textContent;
 
-  it('Al feedlot (07/12): cada lote lleva el botón si la estancia tiene feedlot; si no, nada', async () => {
+  it('un potrero ya no tiene "Lotes hoy" (08/12); un corral sí, con el botón de su feedlot y la marca de raza', async () => {
     await montar();
+    expect(contenedor.querySelector('[data-testid="lotes-hoy"]')).toBeNull();
     expect(contenedor.querySelector('[data-testid="boton-feedlot"]')).toBeNull();
-    pareja.dir = 'ENTRADA';
+    pareja.dir = 'SALIDA';
     try {
       act(() => root.unmount());
       root = createRoot(contenedor);
-      await montar();
-      expect(pareja.campos.at(-1)).toBe(1);
-      const b = contenedor.querySelector('[data-testid="boton-feedlot"]');
-      expect(b.textContent).toBe('Al feedlot →');
-      expect(b.getAttribute('href')).toBe('/pecuaria/al-feedlot?lote=7');
-      pareja.dir = 'SALIDA';
-      act(() => root.unmount());
-      root = createRoot(contenedor);
+      const wagyu = { ...linea, loteId: 8, familiaId: 8, lote: '26-08', categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 30 };
+      api.getPotrero.mockResolvedValue({ data: { ...corral, stock: { ...potrero.stock, lineas: [{ ...linea, raza: 'GENERAL' }, wagyu] } } });
       await montar();
       expect(contenedor.querySelector('[data-testid="boton-feedlot"]').getAttribute('href')).toBe('/pecuaria/sacar-a-campo?lote=7');
+      expect([...contenedor.querySelectorAll('[data-testid="raza-lote"]')].map((e) => e.textContent)).toEqual(['Wagyu']);
     } finally {
       pareja.dir = null;
     }
   });
 
-  it('raza (04/12): los lotes Wagyu llevan su marca en "Lotes hoy"; los General, no', async () => {
-    const wagyu = { ...linea, loteId: 8, familiaId: 8, lote: '26-08', categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 30 };
-    api.getPotrero.mockResolvedValue({ data: { ...potrero, stock: { ...potrero.stock, lineas: [{ ...linea, raza: 'GENERAL' }, wagyu] } } });
-    await montar();
-    const marcas = [...contenedor.querySelectorAll('[data-testid="raza-lote"]')].map((e) => e.textContent);
-    expect(marcas).toEqual(['Wagyu']);
-  });
   it('raza (04/12): con R (filtro de toda la app), los lotes y los números de arriba son solo de raza, y avisa que hay más', async () => {
     const wagyu = { ...linea, loteId: 8, familiaId: 8, lote: '26-08', categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 30 };
     const porRaza = { GENERAL: { cabezas: linea.cabezas, cabHa: 9 }, WAGYU: { cabezas: 30, kilos: 12000, kilosCompletos: true, cabHa: 0.3, valorUsd: 0 } };
@@ -155,14 +148,11 @@ describe('la ficha del potrero', () => {
     localStorage.setItem('sapsa.raza', 'WAGYU');
     try {
       await montar();
-      const lotes = contenedor.querySelector('[data-testid="lotes-hoy"]');
-      expect([...lotes.querySelectorAll('tbody tr')]).toHaveLength(1);
-      expect(lotes.querySelector('a[href="/pecuaria/lotes/8"]')).not.toBeNull();
       expect(contenedor.querySelector('[data-testid="lotes-ocultos"]').textContent).toBe(
-        'Mostrando solo Raza: hay 1 lote más que no se ve (se cambia con el botón de arriba).',
+        'Mostrando solo Raza: hay 1 lote más que no se cuenta (se cambia con el botón de arriba).',
       );
       const numeros = contenedor.querySelector('[data-testid="numeros-hoy"]').textContent;
-      expect(numeros).toBe('30 cab400 kg0,3 cab/ha');
+      expect(numeros).toBe('30cabezas400kg promedio0,3cab/ha');
     } finally {
       localStorage.removeItem('sapsa.raza');
     }
@@ -172,36 +162,38 @@ describe('la ficha del potrero', () => {
     expect(texto()).not.toMatch(/kg PV\/ha/);
     expect(texto()).not.toMatch(/Stock al/);
     expect([...contenedor.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Editar stock');
-    // Los lotes de hoy, en una línea, con el enlace a su historial.
-    const lotes = contenedor.querySelector('[data-testid="lotes-hoy"]');
-    expect(lotes.querySelector('a[href="/pecuaria/lotes/7"]').textContent).toBe('8.1 · Terneros chicos');
-    expect(contenedor.querySelector('[data-testid="valor-potrero"]').textContent).toMatch(/USD 279\.480/);
+    expect(contenedor.querySelector('[data-testid="valor-potrero"]').textContent).toBe('279.480USD de valor');
   });
 
   // Ficha con una sola tabla (01/12), task 4.
-  it('arriba, una fila con cabezas, peso, cab/ha y valor', async () => {
+  it('arriba, una grilla con cabezas, peso, cab/ha y valor (08/12)', async () => {
     await montar();
-    const numeros = contenedor.querySelector('[data-testid="numeros-hoy"]').textContent;
-    for (const t of ['272 cab', '250 kg', '3,18 cab/ha', 'USD 279.480']) expect(numeros).toContain(t);
+    expect(celdasHoy(contenedor).map((c) => c.textContent)).toEqual(['272cabezas', '250kg promedio', '3,18cab/ha', '279.480USD de valor']);
+  });
+
+  it('sin hectáreas confirmadas, el cab/ha avisa que faltan', async () => {
+    api.getPotrero.mockResolvedValue({ data: { ...potrero, hectareasAConfirmar: true, stock: { ...potrero.stock, cabHa: null } } });
+    await montar();
+    expect(celdasHoy(contenedor)[2].textContent).toBe('—cab/ha · faltan las ha');
   });
 
   // Ficha más prolija (01/12, plan nombres-de-lote-y-ficha, task 5).
-  it('los números de hoy en un renglón; sin precio, sin "valor"', async () => {
+  it('los números de hoy; sin precio, sin "valor"', async () => {
     await montar();
-    expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('grid-cols-4');
+    expect(celdasHoy(contenedor)).toHaveLength(4);
     act(() => root.unmount());
     root = createRoot(contenedor);
     api.getPotrero.mockResolvedValue({ data: { ...potrero, stock: { ...potrero.stock, valorUsd: 0 } } });
     await montar();
     expect(contenedor.querySelector('[data-testid="valor-potrero"]')).toBeNull();
-    expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('grid-cols-3');
+    expect(celdasHoy(contenedor)).toHaveLength(3);
   });
 
   it('el capataz (06/12) no ve el valor del potrero', async () => {
     permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
     await montar();
     expect(contenedor.querySelector('[data-testid="valor-potrero"]')).toBeNull();
-    expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).toContain('grid-cols-3');
+    expect(celdasHoy(contenedor)).toHaveLength(3);
   });
 
   it('ya no dice "con ganado hace" (lo dicen los días de los lotes)', async () => {
@@ -211,7 +203,8 @@ describe('la ficha del potrero', () => {
     expect(contenedor.querySelector('[data-testid="pasto-potrero"]')).not.toBeNull();
   });
 
-  it('los lotes de hoy en tabla con sus días', async () => {
+  it('en un corral, los lotes de hoy en tabla con sus días', async () => {
+    api.getPotrero.mockResolvedValue({ data: corral });
     await montar();
     const tabla = contenedor.querySelector('[data-testid="lotes-hoy"] table');
     expect([...tabla.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Lote', 'Categoría', 'Cab.', 'Peso', 'Días']);
@@ -225,7 +218,7 @@ describe('la ficha del potrero', () => {
   it('un renglón por grupo: dos grupos del mismo lote, cada uno con su estado en el proceso; ya no hay "Unirlas"', async () => {
     const grupo = (loteId, estado, cabezas) => ({ ...linea, loteId, lote: '26-07', cabezas, estados: [{ rol: estado.rol, nombre: estado.nombre, proceso: { id: 3, nombre: 'Entore' } }] });
     api.getPotrero.mockResolvedValue({
-      data: { ...potrero, stock: { ...potrero.stock, lineas: [grupo(7, { rol: 'PRENADAS', nombre: 'Preñada' }, 200), grupo(8, { rol: 'VACIAS', nombre: 'Vacía' }, 72)] } },
+      data: { ...corral, stock: { ...potrero.stock, lineas: [grupo(7, { rol: 'PRENADAS', nombre: 'Preñada' }, 200), grupo(8, { rol: 'VACIAS', nombre: 'Vacía' }, 72)] } },
     });
     await montar();
     const filas = [...contenedor.querySelectorAll('[data-testid="lotes-hoy"] tbody tr')];
@@ -270,6 +263,8 @@ describe('la ficha del potrero', () => {
     expect(detalle.textContent).toMatch(/Llegaron 5 Terneros chicos desde 44\.1/);
     expect(detalle.textContent).toMatch(/Nota: Reversión del movimiento/);
     expect(detalle.textContent).toMatch(/8\.1 · Terneros chicos: 272/);
+    // Sin "Lotes hoy", el lote se abre desde acá.
+    expect(detalle.querySelector('a[href="/pecuaria/lotes/7"]').textContent).toBe('8.1 · Terneros chicos');
     act(() => fila.click());
     expect(contenedor.querySelector('[data-testid="detalle-historial"]')).toBeNull();
   });
@@ -386,15 +381,22 @@ describe('el pasto en la ficha del potrero (26/11)', () => {
   };
 
   // "Con ganado hace N días" se fue (01/12): lo dicen los Días de los lotes.
-  it('arriba, el último pasto (sin "con ganado hace")', async () => {
+  it('arriba, el último pasto en su celda (sin "con ganado hace")', async () => {
     await montar();
-    expect(contenedor.querySelector('[data-testid="pasto-potrero"]').textContent).toBe('PastoMediohoy (al entrar)');
+    expect(contenedor.querySelector('[data-testid="pasto-potrero"]').textContent).toBe('Mediopasto, hoy');
+    expect(contenedor.querySelector('[data-testid="descanso-potrero"]')).toBeNull();
   });
 
-  it('sin pasto anotado ni versiones, no muestra el renglón; un corral tampoco', async () => {
+  it('vacío: el descanso en su celda', async () => {
+    api.getPotrero.mockResolvedValue({ data: { ...conPasto, descanso: { conGanado: false, dias: 12, masDe: false } } });
+    await montar();
+    expect(contenedor.querySelector('[data-testid="descanso-potrero"]').textContent).toBe('12 dde descanso');
+  });
+
+  it('sin pasto anotado, la celda lo dice; un corral no tiene la celda', async () => {
     api.getPotrero.mockResolvedValue({ data: { ...conPasto, pasto: null, descanso: null } });
     await montar();
-    expect(contenedor.querySelector('[data-testid="pasto-potrero"]')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="pasto-potrero"]').textContent).toBe('—pasto sin anotar');
     act(() => root.unmount());
     root = createRoot(contenedor);
     api.getPotrero.mockResolvedValue({ data: { ...conPasto, tipo: 'CORRAL', llevaPasto: false } });
@@ -415,29 +417,38 @@ describe('el pasto en la ficha del potrero (26/11)', () => {
 
   it('el movimiento desplegado dice el pasto al salir y al entrar', async () => {
     await montar();
-    act(() => contenedor.querySelectorAll('[data-testid="fila-historial"]')[1].click());
+    const fila = [...contenedor.querySelectorAll('[data-testid="fila-historial"]')].find((f) => f.textContent.includes('Salieron 5'));
+    act(() => fila.click());
     expect(contenedor.querySelector('[data-testid="pasto-historial"]').textContent).toBe('Pasto al salir: Bajo · al entrar: Alto');
   });
 
-  it('la sección Pasto: las lecturas (las anuladas aparte) y Anular solo en las de una recorrida', async () => {
+  it('cada recorrida de pasto es una fila del historial (las de un movimiento, no) y se anula al desplegarla (08/12)', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     await montar();
-    const seccion = contenedor.querySelector('[data-testid="pasto-lecturas"]');
-    expect(seccion.closest('details').querySelector('summary').textContent).toBe('Pasto (2)');
-    const items = [...seccion.querySelectorAll('li')];
-    expect(items.map((li) => li.textContent)).toEqual([
-      '22/11/2026Bajoen una recorrida · capataz · después de la lluviaAnular',
-      '20/11/2026Medioal entrar · capataz',
-      '18/11/2026Altoen una recorrida · capataz(anulada)',
-    ]);
-    await act(async () => items[0].querySelector('button').click());
+    expect(contenedor.querySelector('[data-testid="pasto-lecturas"]')).toBeNull();
+    const filas = [...contenedor.querySelectorAll('[data-testid="fila-historial"]')];
+    // 22/11 recorrida, 20/11 y 19/11 movimientos, 18/11 recorrida anulada, 13/11 planilla.
+    expect(filas.map((f) => f.querySelector('[data-testid="titulo-historial"]').textContent)).toEqual(['Pasto', 'Reversión', 'Salieron 5', 'Pasto', 'Planilla']);
+    expect(filas[0].textContent).toContain('Bajo');
+    expect(filas[0].textContent).toContain('después de la lluvia');
+    expect(filas[3].textContent).toContain('anulado');
+    act(() => filas[0].click());
+    const detalle = contenedor.querySelector('[data-testid="detalle-historial"]');
+    expect(detalle.textContent).toContain('Pasto bajo (menos de 10 cm), anotado en una recorrida.');
+    await act(async () => [...detalle.querySelectorAll('button')].find((b) => b.textContent === 'Anular').click());
     expect(api.anularPasto).toHaveBeenCalledWith(3);
   });
 
-  it('sin el permiso de anular, no hay "Anular"', async () => {
+  it('una lectura anulada o sin el permiso de anular, no hay "Anular"', async () => {
+    await montar();
+    act(() => contenedor.querySelectorAll('[data-testid="fila-historial"]')[3].click());
+    expect(contenedor.querySelector('[data-testid="detalle-historial"] button')).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(contenedor);
     permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
     await montar();
-    expect(contenedor.querySelector('[data-testid="pasto-lecturas"] button')).toBeNull();
+    act(() => contenedor.querySelector('[data-testid="fila-historial"]').click());
+    expect(contenedor.querySelector('[data-testid="detalle-historial"] button')).toBeNull();
   });
 });
 
@@ -499,60 +510,86 @@ describe('la lluvia en la ficha (30/11)', () => {
     await act(async () => {});
   };
   const cuadro = () => contenedor.querySelector('[data-testid="lluvia-potrero"]');
+  const abrir = () => act(() => contenedor.querySelector('[data-testid="lluvia-mes"]').click());
+  const renglones = () => [...cuadro().querySelectorAll('tr')].map((tr) => [...tr.children].map((c) => c.textContent));
 
-  it('muestra la lluvia: semana, mes, ejercicio, días, comparación y agua', async () => {
+  it('la celda dice la lluvia del mes y, al tocarla, el detalle en una tabla (08/12)', async () => {
     await montar();
-    const t = cuadro().textContent;
-    expect(t).toMatch(/última: hoy \(\d\d\/\d\d, 70 mm\)/);
-    expect(t).toContain('Semana 35 mm');
-    expect(t).toContain('Mes 120 mm (1 semana sin dato)');
-    expect(t).toContain('Ejercicio 2026-27: 410 mm');
-    expect(t).toContain('Mes: 6 días con lluvia · 15 % menos que La Gateada (141 mm)');
-    expect(t).toContain('Agua caída en el mes ≈ 102.564 m³');
+    expect(contenedor.querySelector('[data-testid="lluvia-mes"]').textContent).toBe('120 mmlluvia del mes▼');
+    expect(cuadro()).toBeNull();
+    abrir();
+    const r = renglones();
+    expect(r.slice(0, 6)).toEqual([
+      ['Esta semana', '35 mm'],
+      ['Este mes', '120 mm (1 semana sin dato)'],
+      ['Ejercicio 2026-27 ⇄', '410 mm'],
+      ['Días con lluvia', '6'],
+      ['Contra la estancia', '15 % menos que La Gateada (141 mm)'],
+      ['Agua caída (mes)', '≈ 102.564 m³'],
+    ]);
+    expect(r[6][0]).toBe('Última');
+    expect(r[6][1]).toMatch(/^hoy \(\d\d\/\d\d\), 70 mm$/);
+    expect(cuadro().textContent).toContain('Anotar lluvia');
   });
 
   it('el total anual cambia a Año y lo recuerda', async () => {
     await montar();
+    abrir();
     await act(async () => contenedor.querySelector('[data-testid="lluvia-anual"]').click());
-    expect(cuadro().textContent).toContain('Año 2026: 980 mm');
+    expect(renglones()[2]).toEqual(['Año 2026 ⇄', '980 mm']);
     expect(localStorage.getItem('lluvia-anual')).toBe('anio');
     act(() => root.unmount());
     root = createRoot(contenedor);
     await montar();
-    expect(cuadro().textContent).toContain('Año 2026: 980 mm');
+    abrir();
+    expect(renglones()[2]).toEqual(['Año 2026 ⇄', '980 mm']);
   });
 
   it('sin dato; un corral no muestra lluvia', async () => {
     api.getPotrero.mockResolvedValue({ data: { ...potrero, llevaPasto: true, lluvia: sinDato } });
     await montar();
-    expect(cuadro().textContent).toBe('Lluvia: sin dato · Anotar lluvia');
+    expect(contenedor.querySelector('[data-testid="lluvia-mes"]').textContent).toBe('—lluvia del mes▼');
+    abrir();
+    expect(cuadro().textContent).toBe('Todavía no se anotó lluvia en este potrero.Anotar lluvia');
     act(() => root.unmount());
     root = createRoot(contenedor);
     api.getPotrero.mockResolvedValue({ data: { ...potrero, tipo: 'CORRAL', llevaPasto: false, lluvia: null } });
     await montar();
-    expect(cuadro()).toBeNull();
+    expect(contenedor.querySelector('[data-testid="lluvia-mes"]')).toBeNull();
   });
 
-  it('la sección agrupa por mes y anula una lectura o la carga', async () => {
+  it('cada lluvia es una fila del historial; al desplegarla se anula la lectura o la carga (08/12)', async () => {
     await montar();
-    const seccion = contenedor.querySelector('[data-testid="lluvia-lecturas"]');
-    expect(seccion.closest('details').querySelector('summary').textContent).toBe('Lluvia (2)');
-    expect([...seccion.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['noviembre 2026 · 50 mm', 'octubre 2026 · 12,5 mm']);
-    const items = [...seccion.querySelectorAll('li')];
-    expect(items[0].textContent).toMatch(/^30\/11\/202650 mm · capataz · tormenta/);
-    expect(items[1].textContent).toMatch(/\(anulada\)/);
-    expect(items[1].querySelector('button')).toBeNull();
-    const botones = [...items[0].querySelectorAll('button')];
+    expect(contenedor.querySelector('[data-testid="lluvia-lecturas"]')).toBeNull();
+    const filas = () => [...contenedor.querySelectorAll('[data-testid="fila-historial"]')];
+    const deLluvia = filas().filter((f) => f.querySelector('[data-testid="mm-lluvia"]'));
+    expect(deLluvia.map((f) => f.querySelector('[data-testid="mm-lluvia"]').textContent)).toEqual(['50 mm', '99 mm', '12,5 mm']);
+    expect(deLluvia[0].textContent).toContain('tormenta');
+    expect(deLluvia[1].textContent).toContain('anulado');
+    act(() => deLluvia[1].click());
+    expect(contenedor.querySelector('[data-testid="detalle-historial"] button')).toBeNull();
+    act(() => deLluvia[1].click());
+    act(() => deLluvia[0].click());
+    const botones = [...contenedor.querySelectorAll('[data-testid="detalle-historial"] button')];
     await act(async () => botones.find((b) => b.textContent === 'Anular').click());
     expect(api.anularLluvia).toHaveBeenCalledWith(3);
     await act(async () => botones.find((b) => b.textContent === 'Anular en toda la estancia').click());
     expect(api.anularCargaLluvia).toHaveBeenCalledWith('g2');
   });
 
+  it('el filtro "Lluvia y pasto" deja solo esas filas (y los usos de suelo)', async () => {
+    await montar();
+    await act(async () => contenedor.querySelector('button[aria-label="Lluvia y pasto"]').click());
+    const filas = [...contenedor.querySelectorAll('[data-testid="fila-historial"]')];
+    expect(filas).toHaveLength(3);
+    expect(filas.every((f) => f.querySelector('[data-testid="mm-lluvia"]'))).toBe(true);
+  });
+
   it('sin el permiso de anular, no hay botones', async () => {
     permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
     await montar();
-    expect(contenedor.querySelector('[data-testid="lluvia-lecturas"] button')).toBeNull();
+    act(() => contenedor.querySelector('[data-testid="mm-lluvia"]').closest('tr').click());
+    expect(contenedor.querySelector('[data-testid="detalle-historial"] button')).toBeNull();
   });
 
   it('el ⋯ tiene Anotar lluvia y lleva a la pantalla con este potrero', async () => {
@@ -625,15 +662,15 @@ describe('un solo historial en la ficha del potrero', () => {
     await act(async () => {});
   };
   const filas = () => [...contenedor.querySelectorAll('[data-testid="fila-historial"]')];
-  const boton = (t) => [...contenedor.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
+  const boton = (t) => contenedor.querySelector(`button[aria-label="${t}"]`);
 
-  it('una sola tabla: la fila de un evento tiene su nombre y los números del potrero en "—"', async () => {
+  it('una sola tabla: la fila de un evento tiene su nombre y las cabezas que tocó; los otros números, vacíos', async () => {
     await montar(conFilas(filasDe()));
     expect(filas()).toHaveLength(4);
     const ev = filas()[1];
     expect(ev.querySelector('[data-testid="titulo-historial"]').textContent).toBe('Vacuna aftosa');
     expect(ev.textContent).toContain('(272)');
-    expect([...ev.querySelectorAll('td')].slice(-3).map((td) => td.textContent)).toEqual(['—', '—', '—']);
+    expect([...ev.querySelectorAll('td')].slice(-3).map((td) => td.textContent)).toEqual(['', '', '']);
   });
 
   it('los filtros Todo / Movimientos / Eventos cambian las filas y quedan en la URL (?h=)', async () => {
@@ -717,15 +754,34 @@ describe('un solo historial en la ficha del potrero', () => {
     expect(filas()[1].querySelector('svg').getAttribute('data-icono')).toBe('vacuna');
   });
 
-  it('los lotes y los números usan todo el ancho (el asistente ya no es una pestañita a media altura, 05/12)', async () => {
+  it('los números usan todo el ancho (el asistente ya no es una pestañita a media altura, 05/12)', async () => {
     await montar(conFilas(filasDe()));
-    expect(contenedor.querySelector('[data-testid="lotes-hoy"] table').parentElement.className).not.toContain('mr-7');
     expect(contenedor.querySelector('[data-testid="numeros-hoy"]').className).not.toContain('mr-7');
   });
 
   it('el nombre del evento no se corta', async () => {
     await montar(conFilas(filasDe()));
     expect(filas()[1].querySelector('[data-testid="titulo-historial"]').className).not.toContain('truncate');
+  });
+
+  it('los usos de suelo son filas: el de hoy y los anteriores con su "hasta" (08/12)', async () => {
+    const usos = [
+      { uso: { id: 2, nombre: 'Sorgo', grupo: 'VERDEO' }, desde: '2026-11-21', hasta: null, usuario: 'diego' },
+      { uso: { id: 1, nombre: 'Festuca nueva', grupo: 'VERDEO' }, desde: '2026-11-13', hasta: '2026-11-20', usuario: 'diego' },
+    ];
+    await montar({ ...conFilas(filasDe()), usos });
+    const titulos = filas().map((f) => f.querySelector('[data-testid="titulo-historial"]').textContent);
+    expect(titulos).toEqual(['Uso de suelo', 'Reversión', 'Vacuna aftosa', 'Salieron 5', 'Planilla', 'Uso de suelo']);
+    expect(filas()[0].textContent).toContain('Sorgo');
+    expect(filas()[0].textContent).toContain('el de hoy');
+    expect(filas()[5].textContent).toContain('hasta el 20/11/2026');
+    await act(async () => filas()[5].click());
+    expect(contenedor.querySelector('[data-testid="detalle-historial"]').textContent).toContain('Festuca nueva desde el 13/11/2026 hasta el 20/11/2026.');
+    await act(async () => boton('Movimientos').click());
+    expect(filas()).toHaveLength(3);
+    await act(async () => boton('Lluvia y pasto').click());
+    expect(filas()).toHaveLength(2);
+    expect(contenedor.querySelector('[data-testid="descargar-excel"]').getAttribute('href')).toBe('/api/pecuaria/potreros/1/historial.xlsx?ver=campo');
   });
 
   it('sin historial dice que no hay movimientos ni eventos', async () => {

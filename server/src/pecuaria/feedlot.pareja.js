@@ -1,5 +1,5 @@
-// Cada feedlot es de una estancia (diseño 2026-12-07-feedlot-y-campo): FEG es
-// de La Gateada, FELS de La Seda. Se siguen mostrando aparte (Resumen,
+// Cada feedlot es de una estancia (diseño 2026-12-07-feedlot-y-campo): FLG es
+// de La Gateada, FLS de La Seda. Se siguen mostrando aparte (Resumen,
 // Corrales, "Todos los feedlots"), pero entre los dos se mueve con "Al
 // feedlot" y "Sacar a campo", no con "Mover entre campos".
 import { badRequest } from '../errors.js';

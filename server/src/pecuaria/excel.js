@@ -2,7 +2,7 @@
 // exceljs. Pensado para reusarse después en Potreros y en el Historial general.
 import ExcelJS from 'exceljs';
 
-const VER = new Set(['todo', 'movimientos', 'eventos']);
+const VER = new Set(['todo', 'movimientos', 'eventos', 'campo']);
 // Fechas como fecha de Excel (se ordenan y se filtran), con formato dd/mm/aaaa.
 const fecha = (iso) => {
   if (!iso) return null;
@@ -37,8 +37,42 @@ function filaEvento(e) {
   return [fecha(e.fecha), `${e.tipo?.nombre ?? 'Evento'}${e.anulado ? ' (anulado)' : ''}`, detalle, null, null, null, null, null];
 }
 
+const ALTURA = { BAJO: 'Bajo', MEDIO: 'Medio', ALTO: 'Alto' };
+const fechaTexto = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+const conNota = (...partes) => partes.filter(Boolean).join(' · ');
+
+// La lluvia, el pasto de las recorridas y los usos de suelo (08/12): como en
+// la tabla de la ficha, cada uno es una fila, sin los números del potrero.
+const DE_CAMPO = new Set(['LLUVIA', 'PASTO', 'USO']);
+const FILA = {
+  EVENTO: filaEvento,
+  LLUVIA: (l) => [fecha(l.fecha), `Lluvia ${String(l.mm).replace('.', ',')} mm${l.anulada ? ' (anulada)' : ''}`, conNota(l.usuario, l.nota), null, null, null, null, null],
+  PASTO: (l) => [fecha(l.fecha), `Pasto ${ALTURA[l.altura] ?? l.altura}${l.anulada ? ' (anulado)' : ''}`, conNota('recorrida', l.usuario, l.nota), null, null, null, null, null],
+  USO: (u) => [fecha(u.desde), `Uso de suelo: ${u.uso?.nombre ?? 'sin uso'}`, u.hasta ? `hasta el ${fechaTexto(u.hasta)}` : 'el de hoy', null, null, null, null, null],
+};
+
+// Las filas de la ficha con la lluvia, el pasto (solo las recorridas: el de un
+// movimiento va con él) y los usos, de la más nueva a la más vieja.
+export function filasDelHistorial(historial) {
+  const tiempo = (f) => (f.creadoEn ? new Date(f.creadoEn).getTime() : 0);
+  const antes = (a, b) => (a.fecha !== b.fecha ? (a.fecha < b.fecha ? 1 : -1) : tiempo(b) - tiempo(a));
+  const extra = [
+    ...(historial.lluvia ?? []).map((l) => ({ ...l, clase: 'LLUVIA' })),
+    ...(historial.pasto ?? []).filter((l) => l.momento === 'RECORRIDA').map((l) => ({ ...l, clase: 'PASTO' })),
+    ...(historial.usos ?? []).map((u) => ({ ...u, clase: 'USO', fecha: u.desde })),
+  ].sort(antes);
+  // Intercaladas sin tocar el orden de las filas (igual que en la pantalla).
+  const filas = [];
+  let i = 0;
+  for (const f of historial.filas ?? []) {
+    while (i < extra.length && antes(extra[i], f) < 0) filas.push(extra[i++]);
+    filas.push(f);
+  }
+  return [...filas, ...extra.slice(i)];
+}
+
 // potrero: el de detallePotrero (con stock.lineas y sus días); historial: el de
-// historialPotrero (con filas); ver: todo | movimientos | eventos.
+// historialPotrero (con filas); ver: todo | movimientos | eventos | campo.
 export async function libroFichaPotrero({ potrero, historial, ver }) {
   const filtro = VER.has(ver) ? ver : 'todo';
   const libro = new ExcelJS.Workbook();
@@ -55,10 +89,11 @@ export async function libroFichaPotrero({ potrero, historial, ver }) {
     ['cab/ha', 9],
   ]);
   h.getColumn(1).numFmt = 'dd/mm/yyyy';
-  for (const f of historial.filas ?? []) {
+  for (const f of filasDelHistorial(historial)) {
     if (filtro === 'movimientos' && f.clase !== 'VERSION') continue;
     if (filtro === 'eventos' && f.clase !== 'EVENTO') continue;
-    h.addRow(f.clase === 'EVENTO' ? filaEvento(f) : filaVersion(f));
+    if (filtro === 'campo' && !DE_CAMPO.has(f.clase)) continue;
+    h.addRow(FILA[f.clase]?.(f) ?? filaVersion(f));
   }
 
   const l = hoja(libro, 'Lotes hoy', [

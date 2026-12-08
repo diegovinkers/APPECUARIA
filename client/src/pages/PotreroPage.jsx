@@ -14,15 +14,15 @@ import {
 } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
-import { EnProceso, Hectareas, UsoBadge, aprox, formatFecha, formatNumero, formatUsd } from '../components/pecuaria';
+import { EnProceso, Hectareas, UsoBadge, aprox, formatFecha, formatNumero } from '../components/pecuaria';
 import usePuede, { useVeValor } from '../hooks/usePuede';
 import HistorialPotrero from '../components/HistorialPotrero';
-import { PastoMarca } from '../components/PastoSelector';
-import { hace, textoDescanso, textoMomento } from '../components/pasto';
+import { altura, diasCortos, hace } from '../components/pasto';
 import { rutaLluvia, rutaPasto } from '../navegacion/menu';
 import useFeedlotCampo from '../hooks/useFeedlotCampo';
 import { NOMBRE as NOMBRE_FEEDLOT, rutaFeedlot } from '../components/feedlotCampo';
-import { mesesDeLluvia, textoComparacion, textoMm, textoSemanasSinDato } from '../components/lluvia';
+import { textoComparacion, textoMm, textoSemanasSinDato } from '../components/lluvia';
+import { filasDelPotrero } from '../components/filasPotrero';
 import { EsqueletoFicha } from '../components/Esqueleto';
 import { ESTILO_TONO, nombreFiltro, nombreRaza, stockDeRaza } from '../components/razas';
 import { useRaza } from '../context/RazaContext';
@@ -106,9 +106,12 @@ export default function PotreroPage() {
         puedo('pecuaria:EDITAR') && esCorral && ['comedero', potrero.metrosComedero == null ? 'Cargar metros de comedero' : 'Corregir metros de comedero'],
         puedo('pecuaria:EDITAR') && !esCorral && ['hectareas', potrero.hectareasAConfirmar ? 'Cargar hectáreas' : 'Corregir hectáreas'],
       ].filter(Boolean);
-  // Lo que ya está en la fila de la tabla de Potreros (cabezas, cab/ha,
-  // kg/ha) no se repite arriba: lo dice la primera fila de "Movimientos"
-  // (pedido del jefe, 24/11: la ficha muestra cómo fue cambiando el potrero).
+  // La ficha en una sola tabla (08/12, pedido de Diego): arriba una grilla
+  // con lo de hoy (cabezas, peso, carga, valor, pasto, lluvia) y, debajo, el
+  // historial con todo lo que pasó (movimientos, eventos, lluvia, pasto y usos
+  // de suelo). "Lotes hoy" ya no va en un potrero: queda en corrales y en la
+  // Manga, donde el lote es lo que importa (entrada al corral, operación).
+  const conLotes = esCorral || esLaManga;
   return (
     <main className="w-full px-4 lg:px-6 py-4 sm:py-8">
       <div className="flex items-center justify-between gap-2">
@@ -147,25 +150,15 @@ export default function PotreroPage() {
           <span className="text-xs text-suelo-500">{potrero.subdivisiones.map((s) => s.codigo).join(' · ')}</span>
         )}
       </div>
-      {stock && <NumerosHoy stock={stock} />}
-      {potrero.llevaPasto && (potrero.pasto || potrero.descanso?.conGanado === false) && (
-        // El último pasto anotado y, si está vacío, cuánto hace que descansa. "Con
-        // ganado hace N días" ya no va: lo dicen los Días de los lotes (01/12).
-        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-suelo-600" data-testid="pasto-potrero">
-          {potrero.pasto && (
-            <>
-              <span>Pasto</span>
-              <PastoMarca valor={potrero.pasto.altura} />
-              <span className="text-xs text-suelo-500">
-                {hace(potrero.pasto.fecha, hoy())} ({textoMomento(potrero.pasto.momento)})
-              </span>
-            </>
-          )}
-          {potrero.pasto && potrero.descanso?.conGanado === false && <span aria-hidden="true">·</span>}
-          {potrero.descanso?.conGanado === false && <span className="font-medium text-campo-700">{textoDescanso(potrero.descanso)}</span>}
+
+      <GrillaHoy potrero={potrero} stock={stock} esCorral={esCorral} esLaManga={esLaManga} puedeAnotar={puedo('pecuaria:CREAR')} />
+      {stock?.ocultos > 0 && (
+        // Con un filtro de raza puesto, que se sepa que hay más (04/12).
+        <p className="mt-1.5 text-xs text-trigo-600" data-testid="lotes-ocultos">
+          Mostrando solo {nombreFiltro(raza)}: {stock.ocultos === 1 ? 'hay 1 lote más que no se cuenta' : `hay ${stock.ocultos} lotes más que no se cuentan`} (se cambia con el botón de arriba).
         </p>
       )}
-      {potrero.lluvia && <CuadroLluvia lluvia={potrero.lluvia} estancia={potrero.campo.nombre} potreroId={potrero.id} puedeAnotar={puedo('pecuaria:CREAR')} />}
+      {stock && !stock.kilosCompletos && <p className="mt-1.5 text-xs text-amber-800">Hay categorías sin peso promedio: los kilos están incompletos.</p>}
       <EnProceso procesos={potrero.procesos} />
 
       <div className="mt-3">
@@ -212,62 +205,58 @@ export default function PotreroPage() {
         />
       )}
 
-      {/* Qué hay hoy: los lotes en tabla, con sus días en el potrero (el nombre lleva a su historial). */}
-      <section className="mt-3" data-testid="lotes-hoy">
-        <h2 className="mb-1.5 text-sm font-semibold text-suelo-700">Lotes hoy</h2>
-        {stock?.lineas.length > 0 ? (
-          <div className="overflow-hidden rounded-lg border border-suelo-200 bg-superficie">
-            <table className="w-full text-sm">
-              <thead className="bg-suelo-100 text-xs text-suelo-600">
-                <tr>
-                  <th scope="col" className="px-3 py-1.5 text-left font-medium">Lote</th>
-                  <th scope="col" className="hidden px-2 py-1.5 text-left font-medium md:table-cell">Categoría</th>
-                  <th scope="col" className="px-2 py-1.5 text-right font-medium">Cab.</th>
-                  <th scope="col" className="px-2 py-1.5 text-right font-medium">Peso</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">Días</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-suelo-200">
-                {stock.lineas.map((l) => (
-                  <LoteFila key={l.loteId} linea={l} esCorral={esCorral} feedlot={esLaManga ? null : feedlot} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="text-sm text-suelo-500">{stock?.ocultos ? `Sin animales de ${nombreFiltro(raza)}.` : 'Vacío.'}</p>
-        )}
-        {stock?.ocultos > 0 && (
-          // Con un filtro de raza puesto, que se sepa que hay más (04/12).
-          <p className="mt-1.5 text-xs text-trigo-600" data-testid="lotes-ocultos">
-            Mostrando solo {nombreFiltro(raza)}: {stock.ocultos === 1 ? 'hay 1 lote más que no se ve' : `hay ${stock.ocultos} lotes más que no se ven`} (se cambia con el botón de arriba).
-          </p>
-        )}
-        {potrero.hectareasAConfirmar && !esCorral && (
-          <p className="mt-2 text-xs text-amber-800">Sin hectáreas confirmadas: no se calculan los valores por hectárea.</p>
-        )}
-        {stock && !stock.kilosCompletos && <p className="mt-2 text-xs text-amber-800">Hay categorías sin peso promedio: los kilos están incompletos.</p>}
-      </section>
+      {/* Corrales y la Manga: los lotes de hoy (el nombre lleva a su historial). */}
+      {conLotes && (
+        <section className="mt-3" data-testid="lotes-hoy">
+          <h2 className="mb-1.5 text-sm font-semibold text-suelo-700">Lotes hoy</h2>
+          {stock?.lineas.length > 0 ? (
+            <div className="overflow-hidden rounded-lg border border-suelo-200 bg-superficie">
+              <table className="w-full text-sm">
+                <thead className="bg-suelo-100 text-xs text-suelo-600">
+                  <tr>
+                    <th scope="col" className="px-3 py-1.5 text-left font-medium">Lote</th>
+                    <th scope="col" className="hidden px-2 py-1.5 text-left font-medium md:table-cell">Categoría</th>
+                    <th scope="col" className="px-2 py-1.5 text-right font-medium">Cab.</th>
+                    <th scope="col" className="px-2 py-1.5 text-right font-medium">Peso</th>
+                    <th scope="col" className="px-3 py-1.5 text-right font-medium">Días</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-suelo-200">
+                  {stock.lineas.map((l) => (
+                    <LoteFila key={l.loteId} linea={l} esCorral={esCorral} feedlot={esLaManga ? null : feedlot} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm text-suelo-500">{stock?.ocultos ? `Sin animales de ${nombreFiltro(raza)}.` : 'Vacío.'}</p>
+          )}
+        </section>
+      )}
 
       {historial && (
-        <Historial
-          potreroId={potrero.id}
-          historial={historial}
-          kilosEstimados={potrero.stock?.kilosEstimados}
-          puedeAnular={puedo('pecuaria:ANULAR')}
-          onAnularPasto={(l) => {
-            if (!window.confirm(`¿Anular el pasto ${l.altura.toLowerCase()} del ${formatFecha(l.fecha)}?`)) return;
-            guardar(() => anularPasto(l.id).then(() => null), 'Lectura de pasto anulada.');
-          }}
-          onAnularLluvia={(l) => {
-            if (!window.confirm(`¿Anular la lluvia de ${textoMm(l.mm)} del ${formatFecha(l.fecha)} en este potrero?`)) return;
-            guardar(() => anularLluvia(l.id).then(() => null), 'Lluvia anulada.');
-          }}
-          onAnularCargaLluvia={(l) => {
-            if (!window.confirm(`¿Anular la lluvia del ${formatFecha(l.fecha)} en todos los potreros donde se anotó junto con esta?`)) return;
-            guardar(() => anularCargaLluvia(l.grupoId).then(() => null), 'Lluvia anulada en toda la estancia.');
-          }}
-        />
+        <>
+          <HistorialPotrero
+            filas={filasDelPotrero(historial)}
+            potreroId={potrero.id}
+            acciones={{
+              puedeAnular: puedo('pecuaria:ANULAR'),
+              anularPasto: (l) => {
+                if (!window.confirm(`¿Anular el pasto ${l.altura.toLowerCase()} del ${formatFecha(l.fecha)}?`)) return;
+                guardar(() => anularPasto(l.id).then(() => null), 'Lectura de pasto anulada.');
+              },
+              anularLluvia: (l) => {
+                if (!window.confirm(`¿Anular la lluvia de ${textoMm(l.mm)} del ${formatFecha(l.fecha)} en este potrero?`)) return;
+                guardar(() => anularLluvia(l.id).then(() => null), 'Lluvia anulada.');
+              },
+              anularCargaLluvia: (l) => {
+                if (!window.confirm(`¿Anular la lluvia del ${formatFecha(l.fecha)} en todos los potreros donde se anotó junto con esta?`)) return;
+                guardar(() => anularCargaLluvia(l.grupoId).then(() => null), 'Lluvia anulada en toda la estancia.');
+              },
+            }}
+          />
+          {potrero.stock?.kilosEstimados && <p className="mt-1.5 text-xs text-suelo-500">≈ Lotes sin pesar: se usa el peso promedio de su categoría (Configuración).</p>}
+        </>
       )}
     </main>
   );
@@ -610,138 +599,122 @@ function CorregirComedero({ potrero, onGuardar, onCancelar }) {
   );
 }
 
-// Lo que fue pasando: una sola tabla con movimientos y eventos (01/12) y,
-// plegados, el pasto, la lluvia y los usos de suelo anteriores.
-// Sin `filas` (una respuesta vieja), solo las versiones.
-function Historial({ potreroId, historial, kilosEstimados, puedeAnular, onAnularPasto, onAnularLluvia, onAnularCargaLluvia }) {
-  const filas = historial.filas ?? historial.versiones.map((v) => ({ clase: 'VERSION', ...v }));
+// Lo de hoy, como una fila de planilla (08/12): una celda por número, con
+// líneas entre celdas. Tres por renglón en el celular, todas en uno en la
+// compu. Los que salen de pesos estimados llevan "≈". La lluvia se toca y
+// despliega su detalle (semana, mes, ejercicio o año, comparación, agua).
+function GrillaHoy({ potrero, stock: datos, esCorral, esLaManga, puedeAnotar }) {
+  // Quien no ve el valor (el capataz, 06/12): sin la celda del valor.
+  const veo = useVeValor();
+  const [lluviaAbierta, setLluviaAbierta] = useState(false);
+  const stock = datos ?? { cabezas: 0, kilosCompletos: true };
+  const peso = stock.cabezas && stock.kilosCompletos && stock.kilos != null ? stock.kilos / stock.cabezas : null;
+  const celdas = [
+    { clave: 'cabezas', valor: formatNumero(stock.cabezas ?? 0), etiqueta: 'cabezas' },
+    { clave: 'peso', valor: peso ? aprox(stock.kilosEstimados, formatNumero(peso)) : '—', etiqueta: 'kg promedio' },
+  ];
+  if (!esCorral && !esLaManga) {
+    celdas.push({
+      clave: 'cabHa',
+      valor: stock.cabHa != null ? formatNumero(stock.cabHa, 2) : '—',
+      etiqueta: potrero.hectareasAConfirmar ? 'cab/ha · faltan las ha' : 'cab/ha',
+      aviso: potrero.hectareasAConfirmar,
+    });
+  }
+  if (veo && stock.valorUsd > 0) {
+    celdas.push({
+      clave: 'valor',
+      testId: 'valor-potrero',
+      valor: (
+        <>
+          {aprox(stock.kilosEstimados, formatNumero(Math.round(stock.valorUsd)))}
+          {!stock.valorCompleto && (
+            <span className="text-amber-800" title="Hay categorías sin precio">
+              *
+            </span>
+          )}
+        </>
+      ),
+      etiqueta: 'USD de valor',
+    });
+  }
+  if (potrero.llevaPasto) {
+    const a = altura(potrero.pasto?.altura);
+    celdas.push({
+      clave: 'pasto',
+      testId: 'pasto-potrero',
+      valor: a ? (
+        <span className="inline-flex items-center gap-1.5">
+          <span className={`h-2.5 w-2.5 rounded-full ${a.punto}`} aria-hidden="true" />
+          {a.nombre}
+        </span>
+      ) : (
+        '—'
+      ),
+      etiqueta: a ? `pasto, ${hace(potrero.pasto.fecha, hoy())}` : 'pasto sin anotar',
+    });
+    if (potrero.descanso?.conGanado === false) {
+      celdas.push({ clave: 'descanso', testId: 'descanso-potrero', valor: diasCortos(potrero.descanso), etiqueta: 'de descanso' });
+    }
+  }
+  const lluvia = potrero.lluvia;
+  if (lluvia) {
+    const mes = lluvia.periodos.mes;
+    celdas.push({
+      clave: 'lluvia',
+      testId: 'lluvia-mes',
+      valor: mes.conDato ? textoMm(mes.mm) : '—',
+      etiqueta: 'lluvia del mes',
+      onTocar: () => setLluviaAbierta((a) => !a),
+      abierta: lluviaAbierta,
+    });
+  }
+  const enCelular = Math.min(3, celdas.length);
+  const relleno = (enCelular - (celdas.length % enCelular)) % enCelular;
   return (
-    <section className="mt-5">
-      <h2 className="mb-1.5 text-sm font-semibold text-suelo-700">Historial</h2>
-      <HistorialPotrero filas={filas} potreroId={potreroId} />
-      {kilosEstimados && <p className="mt-1.5 text-xs text-suelo-500">≈ Lotes sin pesar: se usa el peso promedio de su categoría (Configuración).</p>}
-      {historial.pasto?.length > 0 && (
-        <details className="mt-2 rounded-lg border border-suelo-200 px-3 py-2">
-          <summary className="cursor-pointer text-sm font-semibold text-suelo-700">Pasto ({historial.pasto.filter((l) => !l.anulada).length})</summary>
-          <ul className="mt-2 divide-y divide-suelo-200 text-sm" data-testid="pasto-lecturas">
-            {historial.pasto.map((l) => (
-              <li key={l.id} className={`flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 ${l.anulada ? 'opacity-50' : ''}`}>
-                <span className="tabular-nums text-suelo-600">{formatFecha(l.fecha)}</span>
-                <PastoMarca valor={l.altura} />
-                <span className="text-xs text-suelo-500">
-                  {textoMomento(l.momento)}
-                  {l.usuario ? ` · ${l.usuario}` : ''}
-                  {l.nota ? ` · ${l.nota}` : ''}
-                </span>
-                {l.anulada && <span className="text-xs">(anulada)</span>}
-                {/* Las de un movimiento se anulan revirtiendo el movimiento. */}
-                {puedeAnular && !l.anulada && l.momento === 'RECORRIDA' && (
-                  <button type="button" onClick={() => onAnularPasto(l)} className="ml-auto text-xs text-suelo-500 hover:text-red-700">
-                    Anular
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {historial.lluvia?.length > 0 && (
-        <details className="mt-2 rounded-lg border border-suelo-200 px-3 py-2">
-          <summary className="cursor-pointer text-sm font-semibold text-suelo-700">Lluvia ({historial.lluvia.filter((l) => !l.anulada).length})</summary>
-          <div className="mt-2 space-y-3 text-sm" data-testid="lluvia-lecturas">
-            {mesesDeLluvia(historial.lluvia).map((m) => (
-              <div key={m.clave}>
-                <h3 className="text-xs font-semibold text-suelo-600">
-                  {m.nombre} · {textoMm(m.mm)}
-                </h3>
-                <ul className="divide-y divide-suelo-200">
-                  {m.lecturas.map((l) => (
-                    <li key={l.id} className={`flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 ${l.anulada ? 'opacity-50' : ''}`}>
-                      <span className="tabular-nums text-suelo-600">{formatFecha(l.fecha)}</span>
-                      <span className={l.anulada ? 'line-through' : ''}>
-                        <strong className="font-semibold text-suelo-800">{textoMm(l.mm)}</strong>
-                        <span className="text-xs text-suelo-500">
-                          {l.usuario ? ` · ${l.usuario}` : ''}
-                          {l.nota ? ` · ${l.nota}` : ''}
-                        </span>
-                      </span>
-                      {l.anulada && <span className="text-xs">(anulada)</span>}
-                      {puedeAnular && !l.anulada && (
-                        <span className="ml-auto flex gap-3">
-                          <button type="button" onClick={() => onAnularLluvia(l)} className="text-xs text-suelo-500 hover:text-red-700">
-                            Anular
-                          </button>
-                          <button type="button" onClick={() => onAnularCargaLluvia(l)} className="text-xs text-suelo-500 hover:text-red-700">
-                            Anular en toda la estancia
-                          </button>
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
-      {historial.usos.length > 0 && (
-        <details className="mt-2 rounded-lg border border-suelo-200 px-3 py-2">
-          <summary className="cursor-pointer text-sm font-semibold text-suelo-700">Usos de suelo ({historial.usos.length})</summary>
-          <ul className="mt-2 space-y-1 text-sm">
-            {historial.usos.map((u, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-2">
-                <UsoBadge uso={u.uso} />
-                <span className="text-suelo-600">
-                  desde {formatFecha(u.desde)}
-                  {u.hasta ? ` hasta ${formatFecha(u.hasta)}` : ' (vigente)'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </section>
+    <>
+      <div
+        className="mt-3 grid grid-cols-[repeat(var(--cel),minmax(0,1fr))] gap-px overflow-hidden rounded-lg border border-suelo-300 bg-suelo-300 md:grid-cols-[repeat(var(--compu),minmax(0,1fr))]"
+        style={{ '--cel': enCelular, '--compu': celdas.length }}
+        data-testid="numeros-hoy"
+      >
+        {celdas.map((c) => (
+          <CeldaHoy key={c.clave} celda={c} />
+        ))}
+        {Array.from({ length: relleno }, (_, i) => (
+          <div key={`relleno-${i}`} className="bg-superficie md:hidden" aria-hidden="true" />
+        ))}
+      </div>
+      {lluvia && lluviaAbierta && <DetalleLluviaHoy lluvia={lluvia} estancia={potrero.campo.nombre} potreroId={potrero.id} puedeAnotar={puedeAnotar} />}
+    </>
   );
 }
 
-// Un lote del potrero, en una línea: el nombre (lleva a su historial),
-// categoría, cabezas y peso. El lápiz cambia el nombre.
-// Lo de hoy en una fila (ficha con una sola tabla, 01/12): cabezas, peso
-// promedio, cab/ha y valor. Los que salen de pesos estimados llevan "≈".
-function NumerosHoy({ stock: datos }) {
-  // Quien no ve el valor (el capataz, 06/12): sin la celda del valor.
-  const veo = useVeValor();
-  const stock = veo ? datos : { ...datos, valorUsd: 0 };
-  const peso = stock.cabezas && stock.kilosCompletos && stock.kilos != null ? stock.kilos / stock.cabezas : null;
-  const celda = 'flex min-w-0 flex-col items-center rounded-md bg-superficie px-1 py-1';
+function CeldaHoy({ celda: c }) {
+  const contenido = (
+    <>
+      <span className="block truncate text-lg font-semibold leading-tight tabular-nums text-suelo-900">{c.valor}</span>
+      <span className={`mt-0.5 flex items-center gap-1 text-xs leading-tight ${c.aviso ? 'text-amber-800' : 'text-suelo-500'}`}>
+        {c.etiqueta}
+        {c.onTocar && (
+          <span aria-hidden="true" className={`text-[10px] transition-transform ${c.abierta ? 'rotate-180' : ''}`}>
+            ▼
+          </span>
+        )}
+      </span>
+    </>
+  );
+  const clase = 'min-w-0 bg-superficie px-2.5 py-2 text-left';
+  if (c.onTocar) {
+    return (
+      <button type="button" onClick={c.onTocar} aria-expanded={c.abierta} className={`${clase} hover:bg-campo-50 ${c.abierta ? 'bg-campo-50' : ''}`} data-testid={c.testId}>
+        {contenido}
+      </button>
+    );
+  }
   return (
-    <div className={`mt-2 grid ${stock.valorUsd > 0 ? 'grid-cols-4' : 'grid-cols-3'} gap-1.5 text-center`} data-testid="numeros-hoy">
-      <div className={celda}>
-        <strong className="truncate text-base tabular-nums leading-tight">{formatNumero(stock.cabezas)}</strong>{' '}
-        <span className="text-xs text-suelo-500">cab</span>
-      </div>
-      <div className={celda}>
-        <strong className="truncate text-base tabular-nums leading-tight">{peso ? aprox(stock.kilosEstimados, formatNumero(peso)) : '—'}</strong>{' '}
-        <span className="text-xs text-suelo-500">kg</span>
-      </div>
-      <div className={celda}>
-        <strong className="truncate text-base tabular-nums leading-tight">{stock.cabHa != null ? formatNumero(stock.cabHa, 2) : '—'}</strong>{' '}
-        <span className="text-xs text-suelo-500">cab/ha</span>
-      </div>
-      {stock.valorUsd > 0 && (
-        <div className={celda} data-testid="valor-potrero">
-          <strong className="truncate text-base tabular-nums leading-tight">
-            {stock.valorUsd > 0 ? aprox(stock.kilosEstimados, formatUsd(stock.valorUsd)) : '—'}
-            {stock.valorUsd > 0 && !stock.valorCompleto && (
-              <span className="text-amber-800" title="Hay categorías sin precio">
-                {' '}
-                *
-              </span>
-            )}
-          </strong>
-          <span className="text-xs text-suelo-500">valor</span>
-        </div>
-      )}
+    <div className={clase} data-testid={c.testId}>
+      {contenido}
     </div>
   );
 }
@@ -804,30 +777,29 @@ function LoteFila({ linea: l, esCorral, feedlot = null }) {
   );
 }
 
-// Lluvia (30/11): lo que llovió en el potrero (semana, mes, y ejercicio o año
-// a elección), la comparación con la media de la estancia y el agua caída.
-// Las cuentas vienen del servidor. El total anual se toca para cambiar entre
-// ejercicio (julio a junio) y año; lo elegido queda en este teléfono.
+// Lluvia (30/11; en tabla, 08/12): lo que llovió en el potrero (semana, mes,
+// y ejercicio o año a elección), la comparación con la media de la estancia y
+// el agua caída. Las cuentas vienen del servidor. El total anual se toca para
+// cambiar entre ejercicio (julio a junio) y año; lo elegido queda en este
+// teléfono. Cada lluvia anotada es una fila del historial.
 const CLAVE_ANUAL = 'lluvia-anual';
 const diaMes = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-function CuadroLluvia({ lluvia, estancia, potreroId, puedeAnotar }) {
+function DetalleLluviaHoy({ lluvia, estancia, potreroId, puedeAnotar }) {
   const [anual, setAnual] = useState(() => (localStorage.getItem(CLAVE_ANUAL) === 'anio' ? 'anio' : 'ejercicio'));
   const { semana, mes, ejercicio, anio } = lluvia.periodos;
   const hayDato = lluvia.ultima || Object.values(lluvia.periodos).some((p) => p.conDato);
+  const anotar = puedeAnotar && (
+    <Link to={rutaLluvia({ potrero: potreroId })} className="text-sm font-medium text-campo-700 hover:underline">
+      Anotar lluvia
+    </Link>
+  );
   if (!hayDato) {
     return (
-      <p className="mt-1 text-sm text-suelo-600" data-testid="lluvia-potrero">
-        Lluvia: sin dato
-        {puedeAnotar && (
-          <>
-            {' · '}
-            <Link to={rutaLluvia({ potrero: potreroId })} className="text-campo-600 hover:underline">
-              Anotar lluvia
-            </Link>
-          </>
-        )}
-      </p>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-suelo-300 bg-superficie px-3 py-2 text-sm text-suelo-600" data-testid="lluvia-potrero">
+        Todavía no se anotó lluvia en este potrero.
+        {anotar}
+      </div>
     );
   }
   const cambiar = () => {
@@ -838,35 +810,35 @@ function CuadroLluvia({ lluvia, estancia, potreroId, puedeAnotar }) {
   const periodoAnual = anual === 'anio' ? anio : ejercicio;
   const comparacion = mes.conDato ? textoComparacion(mes.mm, mes.estancia.mm, estancia) : null;
   const sinDatoMes = mes.conDato ? textoSemanasSinDato(mes) : '';
+  const filas = [
+    ['Esta semana', textoMm(semana.mm)],
+    ['Este mes', `${textoMm(mes.mm)}${sinDatoMes ? ` ${sinDatoMes}` : ''}`],
+    [
+      <button key="anual" type="button" onClick={cambiar} className="inline-flex items-center gap-1 text-left text-campo-700 hover:underline" data-testid="lluvia-anual" title="Cambiar entre ejercicio (julio a junio) y año">
+        {anual === 'anio' ? 'Año' : 'Ejercicio'} {periodoAnual.nombre} <span aria-hidden="true">⇄</span>
+      </button>,
+      textoMm(periodoAnual.mm),
+    ],
+    mes.conDato && ['Días con lluvia', String(mes.diasConLluvia)],
+    comparacion && ['Contra la estancia', comparacion],
+    mes.aguaM3 != null && ['Agua caída (mes)', `≈ ${formatNumero(mes.aguaM3)} m³`],
+    lluvia.ultima && ['Última', `${hace(lluvia.ultima.fecha, hoy())} (${diaMes(lluvia.ultima.fecha)}), ${textoMm(lluvia.ultima.mm)}`],
+  ].filter(Boolean);
   return (
-    <div className="mt-2 rounded-lg border border-suelo-200 bg-superficie px-3 py-2 text-sm text-suelo-700" data-testid="lluvia-potrero">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="font-semibold text-suelo-800">Lluvia</span>
-        {lluvia.ultima && (
-          <span className="text-xs text-suelo-500">
-            última: {hace(lluvia.ultima.fecha, hoy())} ({diaMes(lluvia.ultima.fecha)}, {textoMm(lluvia.ultima.mm)})
-          </span>
-        )}
-      </div>
-      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
-        <span>Semana {textoMm(semana.mm)}</span>
-        <span aria-hidden="true">·</span>
-        <span>
-          Mes {textoMm(mes.mm)}
-          {sinDatoMes && ` ${sinDatoMes}`}
-        </span>
-        <span aria-hidden="true">·</span>
-        <button type="button" onClick={cambiar} className="rounded border border-suelo-300 px-1.5 hover:border-campo-500" data-testid="lluvia-anual" title="Cambiar entre ejercicio (julio a junio) y año">
-          {anual === 'anio' ? 'Año' : 'Ejercicio'} {periodoAnual.nombre}: {textoMm(periodoAnual.mm)} <span aria-hidden="true">⇄</span>
-        </button>
-      </p>
-      {mes.conDato && (
-        <p className="text-xs text-suelo-600">
-          Mes: {mes.diasConLluvia} {mes.diasConLluvia === 1 ? 'día' : 'días'} con lluvia
-          {comparacion && ` · ${comparacion}`}
-        </p>
-      )}
-      {mes.aguaM3 != null && <p className="text-xs text-suelo-600">Agua caída en el mes ≈ {formatNumero(mes.aguaM3)} m³</p>}
+    <div className="mt-1.5 overflow-hidden rounded-lg border border-suelo-300 bg-superficie" data-testid="lluvia-potrero">
+      <table className="w-full text-sm">
+        <tbody className="divide-y divide-suelo-200">
+          {filas.map(([nombre, valor], i) => (
+            <tr key={i}>
+              <th scope="row" className="whitespace-nowrap px-3 py-1.5 text-left align-top font-normal text-suelo-600">
+                {nombre}
+              </th>
+              <td className="px-3 py-1.5 text-right tabular-nums text-suelo-800">{valor}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {anotar && <div className="border-t border-suelo-200 px-3 py-1.5 text-right">{anotar}</div>}
     </div>
   );
 }

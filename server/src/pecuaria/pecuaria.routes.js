@@ -245,8 +245,9 @@ router.get('/movimientos', ver, getMovimientosTodas);
 // El análisis del feedlot, corral por corral (feedlot.service.js).
 router.get('/campos/:campoId/feedlot', ver, alcance('campo', 'campoId'), getFeedlot);
 router.get('/feedlots', ver, getFeedlots);
-// Agregar un corral (feedlot) es parte del trabajo diario.
-router.post('/campos/:campoId/potreros', registrar, alcance('campo', 'campoId'), validateBody(crearPotreroSchema), createPotrero);
+// Agregar un potrero o un corral es configurar la estancia (09/12, Diego): lo
+// hace quien configura (jefe pecuario, encargado), no el capataz.
+router.post('/campos/:campoId/potreros', configurar, alcance('campo', 'campoId'), validateBody(crearPotreroSchema), createPotrero);
 router.get('/potreros/:id', ver, alcance('potrero'), getPotrero);
 router.patch('/potreros/:id', configurar, alcance('potrero'), validateBody(editarPotreroSchema), updatePotrero);
 router.get('/potreros/:id/historial', ver, alcance('potrero'), getHistorial);

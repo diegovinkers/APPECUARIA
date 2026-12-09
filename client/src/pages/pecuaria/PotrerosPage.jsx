@@ -20,9 +20,10 @@ export default function PotrerosPage() {
   const { campoId, todas, grupo, esFeedlot } = useEstancia();
   // Con la Manga primera de cada estancia, si tiene animales (operaciones, fase 4).
   const { potreros, errors } = usePotreros(campoId, todas, grupo, { conManga: !esFeedlot });
-  // Agregar un potrero (07/12): el + al lado de los filtros, para quien registra.
+  // Agregar un potrero (07/12): el + al lado de los filtros, para quien
+  // configura (09/12: el capataz registra, pero no crea potreros).
   const puedo = usePuede();
-  const agregar = puedo('pecuaria:CREAR') ? '/pecuaria/potreros/nuevo' : null;
+  const agregar = puedo('pecuaria:EDITAR') ? '/pecuaria/potreros/nuevo' : null;
 
   return (
     <PantallaTabla>

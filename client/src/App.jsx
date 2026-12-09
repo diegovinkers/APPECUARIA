@@ -91,8 +91,6 @@ export default function App() {
                     <Route path="/pecuaria/mover-entre-campos" element={<MoverEntreCamposPage />} />
                     <Route path="/pecuaria/al-feedlot" element={<FeedlotCampoPage />} />
                     <Route path="/pecuaria/sacar-a-campo" element={<FeedlotCampoPage />} />
-                    {/* Agregar un potrero a una estancia (07/12). */}
-                    <Route path="/pecuaria/potreros/nuevo" element={<PotreroNuevoPage />} />
                     <Route path="/pecuaria/movimiento-multiple" element={<MovimientoMultiplePage />} />
                     {/* Eventos (pesada, vacuna...): el camino de 4 pasos. */}
                     <Route path="/pecuaria/eventos/nuevo" element={<EventoPage />} />
@@ -106,6 +104,8 @@ export default function App() {
                   <Route element={<ProtectedRoute permiso="pecuaria:EDITAR" />}>
                     <Route path="/pecuaria/importar" element={<ImportarPlanillaPage />} />
                     <Route path="/pecuaria/configuracion" element={<ConfiguracionPecuariaPage />} />
+                    {/* Agregar un potrero a una estancia (07/12): es configurar, no lo hace el capataz (09/12). */}
+                    <Route path="/pecuaria/potreros/nuevo" element={<PotreroNuevoPage />} />
                   </Route>
                   <Route element={<ProtectedRoute permiso="usuarios:VER" />}>
                     <Route path="/users" element={<UsersPage />} />

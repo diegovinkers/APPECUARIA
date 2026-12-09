@@ -117,6 +117,16 @@ describe('permisos de Pecuaria por rol', () => {
     // El que tiene ANULAR sí.
     await jefe.post(`/api/pecuaria/movimientos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
   });
+
+  it('el capataz no crea potreros ni corrales; quien configura (EDITAR) sí', async () => {
+    const { agent: jefe, campo } = await dosEstancias();
+    await usuarioCon(CAPATAZ, { permisos: ['pecuaria:VER', 'pecuaria:CREAR'], campoIds: [campo.id] });
+    const capataz = await loggedAgent(CAPATAZ);
+    await capataz.post(`/api/pecuaria/campos/${campo.id}/potreros`).send({ nombre: 'Nuevo' }).expect(403);
+    await capataz.post(`/api/pecuaria/campos/${campo.id}/potreros`).send({ nombre: 'C9', tipo: 'CORRAL' }).expect(403);
+    expect(await prisma.potrero.count({ where: { nombre: { in: ['Nuevo', 'C9'] } } })).toBe(0);
+    await jefe.post(`/api/pecuaria/campos/${campo.id}/potreros`).send({ nombre: 'Nuevo' }).expect(201);
+  });
 });
 
 describe('alcance por estancia', () => {

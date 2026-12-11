@@ -93,7 +93,7 @@ export function RedirigirPecuaria() {
 }
 
 // Una dirección que cambió de nombre: lleva a la nueva con los mismos filtros.
-// agregar: parámetros que se suman (Procesos → Operaciones ?pestana=procesos).
+// agregar: parámetros que se suman (Resumen → Inicio ?ver=resumen).
 // Lleva también el `state` (el aviso de "planilla importada", por ejemplo).
 export function RedirigirA({ ruta, agregar = {} }) {
   const [params] = useSearchParams();

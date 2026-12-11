@@ -28,7 +28,8 @@ import EventoPage from './pages/pecuaria/EventoPage';
 import PastoPage from './pages/pecuaria/PastoPage';
 import LluviaPage from './pages/pecuaria/LluviaPage';
 import ProcesoPage from './pages/pecuaria/ProcesoPage';
-import OperacionesPage from './pages/pecuaria/OperacionesPage';
+import { RedirigirOperaciones } from './pages/pecuaria/OperacionesPage';
+import ProcesosPage from './pages/pecuaria/ProcesosPage';
 import OperacionPage from './pages/pecuaria/OperacionPage';
 import ProcesoEtapaPage from './pages/pecuaria/ProcesoEtapaPage';
 import NuevoProcesoPage from './pages/pecuaria/NuevoProcesoPage';
@@ -68,15 +69,20 @@ export default function App() {
                     <Route path="/pecuaria/historial/carga/:grupoId" element={<HistorialDetallePage />} />
                     {/* "Registro" pasó a llamarse "Historial" (25/11): la dirección vieja sigue andando. */}
                     <Route path="/pecuaria/registro" element={<RedirigirA ruta="/pecuaria/historial" />} />
-                    {/* Operaciones (fase 4) reemplaza a Procesos en la barra de abajo; Procesos es su pestaña. */}
-                    <Route path="/pecuaria/operaciones" element={<OperacionesPage />} />
+                    {/* Operaciones (11/12) ya no está en la barra de abajo: las abiertas van en Inicio y
+                        la lista es una pestaña de Historial. La dirección vieja redirige. */}
+                    <Route path="/pecuaria/operaciones" element={<RedirigirOperaciones />} />
                     <Route path="/pecuaria/operaciones/:id" element={<OperacionPage />} />
-                    <Route path="/pecuaria/procesos" element={<RedirigirA ruta="/pecuaria/operaciones" agregar={{ pestana: 'procesos' }} />} />
                     {/* La dirección vieja (antes de las pestañas, 20/11) sigue andando. */}
                     <Route path="/pecuaria/movimientos" element={<RedirigirA ruta="/pecuaria/historial" />} />
                     <Route path="/pecuaria/potreros/:id" element={<PotreroPage />} />
                     <Route path="/pecuaria/lotes/:id" element={<LotePage />} />
+                    {/* La ficha de un proceso: el capataz la mira (desde la ficha del potrero o del lote). */}
                     <Route path="/pecuaria/procesos/:id" element={<ProcesoPage />} />
+                  </Route>
+                  {/* Procesos (11/12): su propia página, para quien los ve. */}
+                  <Route element={<ProtectedRoute permiso="pecuaria-procesos:VER" />}>
+                    <Route path="/pecuaria/procesos" element={<ProcesosPage />} />
                   </Route>
                   {/* Inicio (11/12): las pestañas Objetivos (tareas:VER) y Resumen
                       (pecuaria-resumen:VER), según lo que tenga. El Resumen es su pestaña. */}

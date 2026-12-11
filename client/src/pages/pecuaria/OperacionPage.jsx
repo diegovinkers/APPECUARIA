@@ -102,7 +102,7 @@ export default function OperacionPage() {
 
   return (
     <main className="w-full px-4 lg:px-6 py-5 sm:py-8">
-      <Link to="/pecuaria/operaciones" className="text-sm text-campo-600 hover:underline">
+      <Link to="/pecuaria/historial?ver=operaciones" className="text-sm text-campo-600 hover:underline">
         ← Operaciones
       </Link>
       <div className="mt-2 flex items-start justify-between gap-3">

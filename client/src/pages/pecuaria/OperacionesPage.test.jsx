@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Operaciones (fase 4): la página de la barra de abajo (la Manga arriba,
-// abiertas y cerradas, pestañas Operaciones / Procesos) y la ficha de una
+// Operaciones: la lista (desde el 11/12, la pestaña Operaciones de Historial:
+// abiertas y cerradas; las direcciones viejas redirigen) y la ficha de una
 // operación (pasos, lo que hay en la Manga, salidas rápidas, deshacer).
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -37,10 +37,7 @@ const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', '
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista, todasLasEstancias: permisos.todas, campoIds: permisos.campoIds } }),
 }));
-// Procesos se prueba aparte (ProcesosPage.test.jsx): acá, que aparezca con las pestañas.
-vi.mock('./ProcesosPage', () => ({ default: ({ pie }) => <div data-testid="procesos">{pie}</div> }));
-
-const { default: OperacionesPage, rangoPeriodo } = await import('./OperacionesPage.jsx');
+const { ListaOperaciones, RedirigirOperaciones, rangoPeriodo } = await import('./OperacionesPage.jsx');
 const { RazaProvider } = await import('../../context/RazaContext.jsx');
 const { default: OperacionPage, accionesDelLote } = await import('./OperacionPage.jsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -65,7 +62,8 @@ async function montar(ruta) {
     root.render(
       <MemoryRouter initialEntries={[ruta]}>
         <Routes>
-          <Route path="/pecuaria/operaciones" element={<OperacionesPage />} />
+          <Route path="/pecuaria/operaciones" element={<RedirigirOperaciones />} />
+          <Route path="/pecuaria/historial" element={<ListaOperaciones />} />
           <Route path="/pecuaria/operaciones/:id" element={<OperacionPage />} />
           <Route path="*" element={<Donde />} />
         </Routes>
@@ -98,15 +96,15 @@ afterEach(() => {
   contenedor.remove();
 });
 
-describe('la página Operaciones', () => {
-  it('con el filtro Wagyu: la lista lo pide y la Manga muestra solo lo de esa raza (04/12)', async () => {
+describe('la lista de operaciones (pestaña de Historial, 11/12)', () => {
+  it('con el filtro Wagyu, la lista lo pide (04/12)', async () => {
     localStorage.setItem('sapsa.raza', 'WAGYU');
     act(() =>
       root.render(
         <RazaProvider>
-          <MemoryRouter initialEntries={['/pecuaria/operaciones']}>
+          <MemoryRouter initialEntries={['/pecuaria/historial?ver=operaciones']}>
             <Routes>
-              <Route path="/pecuaria/operaciones" element={<OperacionesPage />} />
+              <Route path="/pecuaria/historial" element={<ListaOperaciones />} />
             </Routes>
           </MemoryRouter>
         </RazaProvider>,
@@ -115,55 +113,41 @@ describe('la página Operaciones', () => {
     await act(async () => {});
     await act(async () => {});
     expect(api.getOperaciones).toHaveBeenCalledWith({ campoId: 1, pagina: 1, raza: 'WAGYU' }, 'estancias');
-    // Los 120 Terneros de la Manga son General: con Wagyu, la Manga se ve vacía.
-    expect(contenedor.querySelector('[data-testid="manga-arriba"]').textContent).toBe('Manga vacía');
     localStorage.clear();
   });
 
-  it('la Manga arriba, abiertas y cerradas, y las pestañas abajo', async () => {
-    await montar('/pecuaria/operaciones');
+  it('abiertas y cerradas, sin la Manga arriba (va en Inicio)', async () => {
+    await montar('/pecuaria/historial?ver=operaciones');
     expect(api.getOperaciones).toHaveBeenCalledWith({ campoId: 1, pagina: 1 }, 'estancias');
-    const manga = contenedor.querySelector('[data-testid="manga-arriba"]');
-    expect(manga.textContent).toMatch(/^Manga: 120 Terneros · Op\. #45/);
-    expect(manga.querySelector('a').getAttribute('href')).toBe('/pecuaria/operaciones/45');
+    expect(contenedor.querySelector('[data-testid="manga-arriba"]')).toBeNull();
     const filas = [...contenedor.querySelectorAll('[data-testid="fila-operacion"]')];
     expect(filas.map((f) => f.getAttribute('href'))).toEqual(['/pecuaria/operaciones/45', '/pecuaria/operaciones/44']);
     expect(filas[0].textContent).toContain('#45 Vacunación');
     expect(filas[0].textContent).toContain('120 en la Manga');
     expect(filas[1].textContent).toContain('EJ → OT · 3 pasos');
     expect(filas[1].textContent).toContain('cerrada');
-    const pestanas = [...contenedor.querySelectorAll('nav[aria-label="Operaciones o procesos"] button')];
-    expect(pestanas.map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
-      ['Operaciones', 'true'],
-      ['Procesos', 'false'],
-    ]);
   });
 
-  it('el período filtra; la pestaña Procesos muestra los procesos con las mismas pestañas', async () => {
-    await montar('/pecuaria/operaciones');
+  it('el período filtra', async () => {
+    await montar('/pecuaria/historial?ver=operaciones');
     await click(boton('7 días'));
     expect(api.getOperaciones.mock.calls.at(-1)[0]).toMatchObject({ campoId: 1, desde: expect.any(String), hasta: expect.any(String) });
-    await click(boton('Procesos'));
-    expect(contenedor.querySelector('[data-testid="procesos"]')).not.toBeNull();
-    expect(contenedor.querySelector('nav[aria-label="Operaciones o procesos"]')).not.toBeNull();
   });
 
-  it('?pestana=procesos abre en Procesos (adonde redirige /pecuaria/procesos)', async () => {
-    await montar('/pecuaria/operaciones?pestana=procesos');
-    expect(contenedor.querySelector('[data-testid="procesos"]')).not.toBeNull();
-  });
-
-  it('con "Todas las estancias": las Mangas de todas, con la sigla; sin animales, "Manga vacía"', async () => {
+  it('con "Todas las estancias", las de todas', async () => {
     estancia.todas = true;
-    await montar('/pecuaria/operaciones');
+    await montar('/pecuaria/historial?ver=operaciones');
     expect(api.getOperaciones).toHaveBeenCalledWith({ pagina: 1 }, 'estancias');
-    expect(contenedor.querySelector('[data-testid="manga-arriba"]').textContent).toMatch(/^Manga EJ: 120 Terneros/);
+  });
+
+  it('las direcciones viejas: /pecuaria/operaciones → Historial; ?pestana=procesos → Procesos', async () => {
+    await montar('/pecuaria/operaciones?periodo=7');
+    expect(contenedor.querySelector('[data-testid="lista-operaciones"]')).not.toBeNull();
+    expect(api.getOperaciones.mock.calls.at(-1)[0]).toMatchObject({ desde: expect.any(String) });
     root.unmount();
     root = createRoot(contenedor);
-    estancia.todas = false;
-    api.getManga.mockResolvedValue({ data: { ...MANGA, cabezas: 0, operaciones: [] } });
-    await montar('/pecuaria/operaciones');
-    expect(contenedor.querySelector('[data-testid="manga-arriba"]').textContent).toBe('Manga vacía');
+    await montar('/pecuaria/operaciones?pestana=procesos');
+    expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/procesos');
   });
 
   it('el período: 7 días y este mes', () => {

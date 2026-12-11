@@ -60,7 +60,7 @@ let root;
 const EG = { id: 1, sigla: 'EG', nombre: 'La Gateada' };
 const superadmin = { nombre: 'Superadmin', esSuperadmin: true, roles: [], permisos: [] };
 const capataz = { nombre: 'Capataz', esSuperadmin: false, roles: [{ nombre: 'Capataz' }], permisos: ['pecuaria:CREAR', 'pecuaria:VER', 'tareas:EDITAR', 'tareas:VER'] };
-const direccion = { nombre: 'Dirección', esSuperadmin: false, roles: [{ nombre: 'Dirección' }], permisos: ['pecuaria:VER', 'pecuaria-resumen:VER', 'pecuaria-valor:VER'] };
+const direccion = { nombre: 'Dirección', esSuperadmin: false, roles: [{ nombre: 'Dirección' }], permisos: ['pecuaria:VER', 'pecuaria-procesos:VER', 'pecuaria-resumen:VER', 'pecuaria-valor:VER'] };
 
 // Cuántas veces se armó la pantalla (tirar para actualizar la vuelve a armar).
 let montajes = 0;
@@ -114,11 +114,21 @@ afterEach(() => {
 });
 
 describe('Marco: barras y panel', () => {
-  it('la barra de abajo: Inicio · Tareas · Potreros · Operaciones · Historial y el + en la punta derecha', () => {
+  it('la barra de abajo (11/12): Inicio · Tareas · Potreros · Procesos · Historial y el + aparte en la punta derecha', () => {
     montar();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
     const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
-    expect(partes).toEqual(['Inicio', 'Tareas', 'Potreros', 'Operaciones', 'Historial', 'Registrar']);
+    expect(partes).toEqual(['Inicio', 'Tareas', 'Potreros', 'Procesos', 'Historial', 'Registrar']);
+    // El "+" flota un poco sobre la barra, más grande que antes.
+    expect(contenedor.querySelector('[data-testid="boton-mas"]').className).toMatch(/-translate-y-2/);
+  });
+
+  it('el capataz (11/12): Inicio · Tareas · Potreros · Historial y el +, sin Procesos ni Operaciones', () => {
+    estado.user = capataz;
+    montar();
+    const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
+    const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
+    expect(partes).toEqual(['Inicio', 'Tareas', 'Potreros', 'Historial', 'Registrar']);
   });
 
   it('Inicio (11/12): el capataz lo tiene, y queda marcado también en /pecuaria/resumen', () => {
@@ -156,7 +166,7 @@ describe('Marco: barras y panel', () => {
     montar();
     expect(boton('Registrar')).toBeUndefined();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
-    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Inicio', 'Potreros', 'Operaciones', 'Historial', 'Menú']);
+    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Inicio', 'Potreros', 'Procesos', 'Historial', 'Menú']);
   });
 
   it('con una sola estancia, la muestra fija (sin selector)', () => {
@@ -796,10 +806,11 @@ describe('Marco: el "+" también anota eventos (24/11)', () => {
 });
 
 describe('Marco: Procesos en lugar de Eventos (23/11)', () => {
-  it('Operaciones lleva a su página (Procesos es su pestaña)', () => {
+  it('Procesos lleva a su página (11/12; Operaciones ya no está en la barra)', () => {
     montar();
-    const link = [...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].find((a) => a.textContent.trim() === 'Operaciones');
-    expect(link.getAttribute('href')).toBe('/pecuaria/operaciones');
+    const link = [...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].find((a) => a.textContent.trim() === 'Procesos');
+    expect(link.getAttribute('href')).toBe('/pecuaria/procesos');
+    expect([...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].some((a) => a.textContent.trim() === 'Operaciones')).toBe(false);
   });
 
   it('ya no hay botón Eventos en las barras (está adentro del "+")', () => {

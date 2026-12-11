@@ -6,9 +6,10 @@ const superadmin = { nombre: 'Superadmin', esSuperadmin: true, roles: [], permis
 // Como los roles del seed (vistas por rol, 06/12).
 const DUENO = ['pecuaria-resumen:VER', 'pecuaria-valor:VER'];
 const TAREAS_TODO = ['tareas:ANULAR', 'tareas:CREAR', 'tareas:EDITAR', 'tareas:VER'];
-const encargado = { nombre: 'Encargado', esSuperadmin: false, permisos: [...PECUARIA_TODO, ...DUENO, ...TAREAS_TODO], todasLasEstancias: true };
+const PROCESOS_TODO = ['pecuaria-procesos:CREAR', 'pecuaria-procesos:VER'];
+const encargado = { nombre: 'Encargado', esSuperadmin: false, permisos: [...PECUARIA_TODO, ...DUENO, ...TAREAS_TODO, ...PROCESOS_TODO], todasLasEstancias: true };
 const capataz = { nombre: 'Capataz', esSuperadmin: false, permisos: ['pecuaria:CREAR', 'pecuaria:VER', 'tareas:EDITAR', 'tareas:VER'] };
-const direccion = { nombre: 'Dirección', esSuperadmin: false, permisos: ['auditoria:VER', 'pecuaria:VER', ...DUENO] };
+const direccion = { nombre: 'Dirección', esSuperadmin: false, permisos: ['auditoria:VER', 'pecuaria:VER', 'pecuaria-procesos:VER', ...DUENO] };
 const admin = { nombre: 'Admin', esSuperadmin: false, permisos: ['roles:VER', 'usuarios:CREAR', 'usuarios:EDITAR', 'usuarios:VER'] };
 const sinRol = { nombre: 'Sin rol', esSuperadmin: false, permisos: [] };
 const claves = (items) => items.map((i) => i.clave);
@@ -17,8 +18,8 @@ const panel = (user) => Object.fromEntries(menuPara(user).panel.map((g) => [g.gr
 describe('menuPara', () => {
   it('el superadmin ve todo: lo diario, el panel completo y todo el "+"', () => {
     const m = menuPara(superadmin);
-    expect(claves(m.principal)).toEqual(['inicio', 'tareas', 'potreros', 'operaciones', 'registro']);
-    // Inicio (Objetivos y Resumen) y Tareas, aparte (11/12).
+    expect(claves(m.principal)).toEqual(['inicio', 'tareas', 'potreros', 'procesos', 'registro']);
+    // Inicio (Objetivos y Resumen) y Tareas, aparte (11/12). Operaciones ya no está.
     expect(claves(m.abajo)).toEqual(claves(m.principal));
     expect(panel(superadmin)).toEqual({
       Campo: ['pecuaria', 'parcelas'],
@@ -38,8 +39,9 @@ describe('menuPara', () => {
   it('el capataz: ve y registra, pero no importa ni configura', () => {
     expect(panel(capataz)).toEqual({ Campo: ['pecuaria', 'parcelas'] });
     // Inicio (sus objetivos) y Tareas (11/12).
-    expect(claves(menuPara(capataz).principal)).toEqual(['inicio', 'tareas', 'potreros', 'operaciones', 'registro']);
-    expect(claves(menuPara(capataz).abajo)).toEqual(['inicio', 'tareas', 'potreros', 'operaciones', 'registro']);
+    // Sin Procesos (no tiene pecuaria-procesos:VER).
+    expect(claves(menuPara(capataz).principal)).toEqual(['inicio', 'tareas', 'potreros', 'registro']);
+    expect(claves(menuPara(capataz).abajo)).toEqual(['inicio', 'tareas', 'potreros', 'registro']);
     // Mover entre campos, solo quien ve todas las estancias (Diego, 01/12).
     expect(claves(menuPara(capataz).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'entreCampos' && c !== 'correccion'));
   });
@@ -49,10 +51,15 @@ describe('menuPara', () => {
     expect(menuPara(direccion).procesos).toEqual([]);
   });
 
+  it('el jefe (todo): Procesos entre Potreros e Historial (11/12)', () => {
+    expect(claves(menuPara(encargado).abajo)).toEqual(['inicio', 'tareas', 'potreros', 'procesos', 'registro']);
+    expect(menuPara(encargado).abajo.find((i) => i.clave === 'procesos').ruta).toBe('/pecuaria/procesos');
+  });
+
   it('Dirección: mira, sin el "+"', () => {
     // El dueño, sin Tareas: Inicio es su Resumen.
-    expect(claves(menuPara(direccion).principal)).toEqual(['inicio', 'potreros', 'operaciones', 'registro']);
-    expect(claves(menuPara(direccion).abajo)).toEqual(['inicio', 'potreros', 'operaciones', 'registro']);
+    expect(claves(menuPara(direccion).principal)).toEqual(['inicio', 'potreros', 'procesos', 'registro']);
+    expect(claves(menuPara(direccion).abajo)).toEqual(['inicio', 'potreros', 'procesos', 'registro']);
     expect(menuPara(direccion).registrar).toEqual([]);
   });
 

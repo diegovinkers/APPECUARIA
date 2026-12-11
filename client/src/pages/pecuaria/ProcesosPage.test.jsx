@@ -19,7 +19,8 @@ vi.mock('../../context/EstanciaContext', () => ({
 }));
 const api = vi.hoisted(() => ({ getProcesos: vi.fn(), getProcesosTodas: vi.fn() }));
 vi.mock('../../api/pecuaria', () => api);
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: ['pecuaria:VER', 'pecuaria:CREAR'] } }) }));
+const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:VER'] }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
 // La lista se prueba aparte (ProcesosLista.test.jsx): acá, qué recibe.
 vi.mock('../../components/ProcesosLista', () => ({
   default: ({ campoId, todas }) => <p data-testid="lista">{todas ? 'todas' : `campo ${campoId}`}</p>,
@@ -60,6 +61,7 @@ const procesos = [
 let contenedor;
 let root;
 beforeEach(() => {
+  permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:VER'];
   estancia.campoId = 1;
   estancia.todas = false;
   localStorage.clear();
@@ -94,7 +96,7 @@ const seccion = (clave) => contenedor.querySelector(`[data-testid="seccion-${cla
 const abrir = (...claves) => claves.forEach((c) => act(() => seccion(c).querySelector('h2 button').click()));
 
 describe('la página Procesos', () => {
-  it('sin título a la vista; solo el tablero: sin el selector Tablero / Todos (Trello #55) ni "+ Nuevo" (se empieza desde el "+")', async () => {
+  it('sin título a la vista; solo el tablero: sin el selector Tablero / Todos (Trello #55); sin permiso de procesos, sin "+ Nuevo"', async () => {
     await montar();
     // El título queda solo para los lectores de pantalla; la estancia ya está arriba.
     expect(contenedor.querySelector('h1').className).toMatch(/sr-only/);
@@ -105,6 +107,13 @@ describe('la página Procesos', () => {
     expect(contenedor.querySelector('a[href="/pecuaria/procesos/nuevo"]')).toBeNull();
     expect(api.getProcesos).toHaveBeenCalledWith(1, { estado: 'ABIERTO' });
     expect(lista()).toBeUndefined();
+  });
+
+  it('quien empieza procesos (pecuaria-procesos:CREAR) tiene "+ Nuevo proceso" abajo (11/12)', async () => {
+    permisos.lista = ['pecuaria:VER', 'pecuaria-procesos:VER', 'pecuaria-procesos:CREAR'];
+    await montar();
+    const nuevo = contenedor.querySelector('[data-testid="barra-procesos"] a[href="/pecuaria/procesos/nuevo"]');
+    expect(nuevo.textContent).toBe('+ Nuevo proceso');
   });
 
   it('las 5 secciones arrancan cerradas, sin número, con sus cabezas (acordeón)', async () => {

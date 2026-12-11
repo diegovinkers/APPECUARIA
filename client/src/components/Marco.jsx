@@ -18,10 +18,10 @@ import useTeclado from '../hooks/useTeclado';
 // - arriba: logo, selector de estancia, en la compu Resumen · Potreros ·
 //   Movimientos + "Registrar", y el botón ☰ que despliega el menú (secciones,
 //   perfil, salir);
-// - abajo, en el celular: Resumen · Potreros · + · Registro · Procesos (23/11:
-//   Procesos va donde estaba "Eventos"; el menú sigue en el ☰ de arriba, y
-//   quien no registra, sin "+", ve además "Menú"). Desde el 24/11 el "+"
-//   tiene todo: Movimientos y Eventos (HojaRegistrar);
+// - abajo, en el celular (11/12): Inicio · Tareas · Potreros · Procesos ·
+//   Historial, según los permisos (navegacion/menu.js), y el "+" aparte a la
+//   derecha; quien no registra, sin "+", ve "Menú". El "+" tiene Movimientos y
+//   Eventos (HojaRegistrar);
 // - panel izquierdo: los filtros de la pantalla donde estás (PanelFiltros).
 //   En la compu, fijo; en el celular, se abre con la flechita del borde, con
 //   el botón "Filtros" o deslizando desde el borde. Sin filtros, no aparece.
@@ -683,15 +683,18 @@ function MarcoInterno() {
             <span className="max-w-full truncate px-0.5">{item.texto}</span>
           </NavLink>
         ))}
+        {/* El "+" (11/12, cambios del sábado §3): aparte, a la derecha, más
+            grande y flotando un poco sobre la barra, para que se vea bien. */}
         {menu.registrar.length > 0 && (
-          <div className="flex shrink-0 items-center self-stretch pl-1 pr-3">
+          <div className="flex shrink-0 items-center self-stretch pl-2 pr-3">
             <button
               type="button"
               onClick={() => setRegistrarAbierto(true)}
               aria-label="Registrar"
-              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-trigo-500 text-trigo-900 shadow-md active:bg-trigo-400"
+              data-testid="boton-mas"
+              className="flex h-[3.75rem] w-[3.75rem] -translate-y-2 items-center justify-center rounded-2xl bg-trigo-500 text-trigo-900 shadow-lg ring-4 ring-superficie active:bg-trigo-400"
             >
-              <Icono nombre="mas" className="h-8 w-8" />
+              <Icono nombre="mas" className="h-9 w-9" />
             </button>
           </div>
         )}

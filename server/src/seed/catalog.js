@@ -10,6 +10,10 @@ export const MODULOS = [
   // `acciones`: un módulo que solo tiene algunas (la matriz muestra esas).
   { clave: 'pecuaria-resumen', nombre: 'Pecuaria: Resumen del dueño', orden: 6, acciones: ['VER'] },
   { clave: 'pecuaria-valor', nombre: 'Pecuaria: valor en USD', orden: 7, acciones: ['VER'] },
+  // Procesos (11/12, docs/superpowers/prompts/2026-12-11-cambios-sabado.md §4):
+  // VER, la página Procesos; CREAR, empezar uno y cargar sus pasos (también los
+  // eventos de reproducción que se cuelgan de uno). El capataz no lo tiene.
+  { clave: 'pecuaria-procesos', nombre: 'Pecuaria: Procesos', orden: 9, acciones: ['VER', 'CREAR'] },
   { clave: 'tareas', nombre: 'Objetivos y tareas', orden: 8, acciones: ['VER', 'CREAR', 'EDITAR', 'ANULAR'] },
   { clave: 'gestao-materiais', nombre: 'Gestão de Materiais', orden: 10 },
   { clave: 'compras', nombre: 'Compras', orden: 20 },
@@ -28,8 +32,10 @@ const TODAS = ['VER', 'CREAR', 'EDITAR', 'APROBAR', 'ANULAR'];
 // cada uno no va en el rol: se asigna a cada usuario.
 // Lo que ve el encargado además de Pecuaria (06/12): lo del dueño (el Resumen
 // y el valor) y lo del capataz (objetivos y tareas, que además crea y borra).
+// Desde el 11/12, también los procesos (los empieza y carga sus pasos).
 const ENCARGADO = {
   'pecuaria-resumen': ['VER'],
+  'pecuaria-procesos': ['VER', 'CREAR'],
   'pecuaria-valor': ['VER'],
   tareas: ['VER', 'CREAR', 'EDITAR', 'ANULAR'],
 };
@@ -38,7 +44,7 @@ export const ROLES = [
   {
     nombre: 'Dirección',
     descripcion: 'Ve todo Pecuaria y la auditoría, sin cargar nada.',
-    permisos: { pecuaria: ['VER'], 'pecuaria-resumen': ['VER'], 'pecuaria-valor': ['VER'], auditoria: ['VER'] },
+    permisos: { pecuaria: ['VER'], 'pecuaria-resumen': ['VER'], 'pecuaria-valor': ['VER'], 'pecuaria-procesos': ['VER'], auditoria: ['VER'] },
   },
   {
     nombre: 'Jefe pecuario',

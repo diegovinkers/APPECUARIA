@@ -16,6 +16,9 @@ vi.mock('../../components/MovimientosLista', () => ({
   EsqueletoHistorial: ({ todas }) => <p data-testid="esqueleto">{todas ? 'todas' : 'una estancia'}</p>,
 }));
 
+// La lista de operaciones se prueba aparte (OperacionesPage.test.jsx).
+vi.mock('./OperacionesPage', () => ({ ListaOperaciones: () => <p data-testid="lista">operaciones</p> }));
+
 const { default: RegistroPage } = await import('./RegistroPage.jsx');
 const { RedirigirA } = await import('./comun.jsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -55,7 +58,9 @@ function montar(ruta) {
     ),
   );
 }
-const pestania = (texto) => [...contenedor.querySelectorAll('nav[aria-label="Pestañas del historial"] a')].find((a) => a.textContent === texto);
+const pestanias = () => [...contenedor.querySelectorAll('nav[aria-label="Pestañas del historial"] a')];
+const nombre = (a) => a.getAttribute('aria-label') ?? a.textContent;
+const pestania = (texto) => pestanias().find((a) => nombre(a) === texto);
 const lista = () => contenedor.querySelector('[data-testid="lista"]').textContent;
 const donde = () => contenedor.querySelector('[data-testid="donde"]').textContent;
 
@@ -107,9 +112,18 @@ describe('Historial (antes Registro): pestañas Movimientos y Eventos (20/11)', 
     expect(lista()).toBe('página procesos');
   });
 
-  it('las pestañas son dos y la barra no cambia al pasar a Eventos: anotar va en el "+" (24/11)', () => {
+  it('Operaciones es la tercera pestaña (11/12): la lista de operaciones, sin el botón de filtros; el período no pasa a las otras', () => {
+    montar('/pecuaria/historial?ver=operaciones&periodo=7&pagina=2');
+    expect(pestania('Operaciones').getAttribute('aria-current')).toBe('page');
+    expect(pestania('Operaciones').textContent).toBe('Operac.Operaciones');
+    expect(lista()).toBe('operaciones');
+    act(() => pestania('Eventos').dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 })));
+    expect(donde()).toBe('/pecuaria/historial?ver=eventos');
+  });
+
+  it('las pestañas son tres y la barra no cambia al pasar a Eventos: anotar va en el "+" (24/11)', () => {
     montar('/pecuaria/historial');
-    expect([...contenedor.querySelectorAll('nav[aria-label="Pestañas del historial"] a')].map((a) => a.textContent)).toEqual(['Movimientos', 'Eventos']);
+    expect(pestanias().map(nombre)).toEqual(['Movimientos', 'Eventos', 'Operaciones']);
     const barra = () => contenedor.querySelector('[data-testid="barra-registro"]');
     const hijos = () => [...barra().children].map((c) => c.tagName);
     const antes = hijos();

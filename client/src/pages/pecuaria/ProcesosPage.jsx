@@ -1,10 +1,11 @@
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useEstancia } from '../../context/EstanciaContext';
 import { Notice } from '../../components/ui';
 import ProcesosLista from '../../components/ProcesosLista';
 import TableroProcesos, { useTablero } from '../../components/TableroProcesos';
 import { BarraAbajo, PantallaTabla, SinEstancia } from './comun';
 import { DestinoBotonFiltros } from '../../components/PanelFiltros';
+import usePuede from '../../hooks/usePuede';
 
 // Procesos (24/11, dibujo de Diego): el tablero con las 5 secciones del ciclo (desde el 27/11, con Embriones aparte y sin números)
 // de la vaca una debajo de la otra, como un acordeón (Inseminación, Entore,
@@ -16,9 +17,15 @@ import { DestinoBotonFiltros } from '../../components/PanelFiltros';
 // fue: los procesos se empiezan desde el "+" → Procesos.
 // Fase 5 del diseño (02/12, Trello #55): sin el selector Tablero / Todos; se
 // ve el tablero. ?ver=todos (un enlace viejo) todavía muestra la lista.
-export default function ProcesosPage({ pie = null }) {
+// Desde el 11/12 (cambios del sábado §3 y §4) vuelve a ser su propia página
+// (/pecuaria/procesos, en la barra de abajo de quien tiene pecuaria-procesos:VER)
+// y los procesos se empiezan acá, con "+ Nuevo proceso" (pecuaria-procesos:CREAR):
+// el "+" ya no tiene la pestaña Procesos.
+export default function ProcesosPage() {
   const location = useLocation();
   const [params] = useSearchParams();
+  const puedo = usePuede();
+  const puedeEmpezar = puedo('pecuaria-procesos:CREAR');
   const { campoId, todas, grupo } = useEstancia();
   const hayEstancia = Boolean(campoId || todas);
   // ?seccion=todos es de la primera versión (con pestañas).
@@ -39,13 +46,17 @@ export default function ProcesosPage({ pie = null }) {
         ) : (
           <TableroProcesos tablero={tablero} errors={errors} todas={todas} />
         ))}
-      {/* En la lista (enlace viejo), el botón de los filtros (la lista los manda acá). */}
-      {hayEstancia && verTodos && (
+      {/* Abajo, cerca del pulgar: "+ Nuevo proceso" y, en la lista (enlace viejo), los filtros. */}
+      {hayEstancia && (verTodos || puedeEmpezar) && (
         <BarraAbajo data-testid="barra-procesos">
-          <DestinoBotonFiltros />
+          {puedeEmpezar && (
+            <Link to="/pecuaria/procesos/nuevo" className="flex-1 rounded-lg bg-boton px-3 py-2 text-center text-sm font-semibold text-white shadow-sm hover:bg-boton-hover">
+              + Nuevo proceso
+            </Link>
+          )}
+          {verTodos && <DestinoBotonFiltros />}
         </BarraAbajo>
       )}
-      {pie && <div className={`flex shrink-0 items-center gap-2 pt-2 ${hayEstancia ? '' : 'mt-auto'}`}>{pie}</div>}
     </PantallaTabla>
   );
 }

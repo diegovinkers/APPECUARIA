@@ -21,11 +21,12 @@ export const PRINCIPAL = [
   { clave: 'inicio', texto: 'Inicio', ruta: '/pecuaria/inicio', icono: 'resumen', requiere: ['tareas:VER', 'pecuaria-resumen:VER'], activoEn: ['/pecuaria/inicio', '/pecuaria/resumen'] },
   { clave: 'tareas', texto: 'Tareas', ruta: '/pecuaria/tareas', icono: 'tareas', requiere: 'tareas:VER' },
   { clave: 'potreros', texto: 'Potreros', ruta: '/pecuaria/potreros', icono: 'potreros', requiere: 'pecuaria:VER' },
-  // Operaciones (01/12, operaciones fase 4): en el lugar de Procesos, que pasó
-  // a ser su pestaña (/pecuaria/procesos redirige). Desde la fase 5 del diseño
-  // (02/12) va al lado del "+", y Historial a la derecha de todo.
-  { clave: 'operaciones', texto: 'Operaciones', ruta: '/pecuaria/operaciones', icono: 'procesos', requiere: 'pecuaria:VER' },
-  // Historial (20/11 "Registro"): pestañas Movimientos y Eventos (pages/pecuaria/RegistroPage.jsx).
+  // Procesos (11/12, cambios del sábado §3 y §4): página propia otra vez; ahí
+  // se empieza uno nuevo. La ven el jefe, el encargado y el dueño (su permiso,
+  // pecuaria-procesos:VER); el capataz no (los ve en las fichas). Operaciones
+  // ya no está en la barra: las abiertas van al Inicio y la lista, a Historial.
+  { clave: 'procesos', texto: 'Procesos', ruta: '/pecuaria/procesos', icono: 'procesos', requiere: 'pecuaria-procesos:VER' },
+  // Historial (20/11 "Registro"): pestañas Movimientos, Eventos y Operaciones (pages/pecuaria/RegistroPage.jsx).
   { clave: 'registro', texto: 'Historial', ruta: '/pecuaria/historial', icono: 'registro', requiere: 'pecuaria:VER' },
 ];
 

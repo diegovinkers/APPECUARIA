@@ -186,9 +186,16 @@ export default function ProcesoPage() {
 
   return (
     <main className="flex min-h-full w-full flex-col px-4 lg:px-6 pt-6 sm:pt-10">
-      <Link to="/pecuaria/operaciones?pestana=procesos" className="text-sm text-campo-600 hover:underline">
-        ← Procesos
-      </Link>
+      {/* Quien no tiene la página Procesos (el capataz, 11/12) llega desde una ficha: vuelve a ella. */}
+      {puedo('pecuaria-procesos:VER') ? (
+        <Link to="/pecuaria/procesos" className="text-sm text-campo-600 hover:underline">
+          ← Procesos
+        </Link>
+      ) : (
+        <button type="button" onClick={() => window.history.back()} className="text-sm text-campo-600 hover:underline">
+          ← Volver
+        </button>
+      )}
       <div className="mt-2 flex items-start gap-2">
         <h1 className="min-w-0 flex-1 text-2xl font-bold leading-tight sm:text-3xl">{proceso.nombre}</h1>
         {registra && (

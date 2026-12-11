@@ -5,15 +5,22 @@ import { ErrorList, Notice } from '../../components/ui';
 import MovimientosLista, { EsqueletoHistorial } from '../../components/MovimientosLista';
 import { DestinoBotonFiltros } from '../../components/PanelFiltros';
 import { BarraAbajo, PantallaTabla, SinEstancia } from './comun';
+import { ListaOperaciones } from './OperacionesPage';
 
 // Las pestañas (pedido de Diego, 20/11). `?ver=eventos` abre Eventos; sin
 // nada, Movimientos. Procesos era la tercera: desde el 23/11 es una página
 // propia y `?ver=procesos` redirige a /pecuaria/procesos (con sus filtros).
+// Operaciones (11/12, cambios del sábado §3): la lista de operaciones, que
+// antes era su propia página en la barra de abajo.
 export const PESTANIAS = [
   ['movimientos', 'Movimientos'],
   ['eventos', 'Eventos'],
+  ['operaciones', 'Operac.', 'Operaciones'],
 ];
-export const pestaniaDe = (params) => (params.get('ver') === 'eventos' ? 'eventos' : 'movimientos');
+export const pestaniaDe = (params) => {
+  const ver = params.get('ver');
+  return ver === 'eventos' || ver === 'operaciones' ? ver : 'movimientos';
+};
 
 // Historial (antes "Registro"; nombre nuevo del 25/11): todo lo que pasó en
 // la estancia, en dos pestañas.
@@ -37,6 +44,8 @@ export default function RegistroPage() {
   const enlace = (valor) => {
     const nuevo = new URLSearchParams(params);
     nuevo.delete('mtipo');
+    // Operaciones tiene su período y sus páginas: no pasan de ella a las otras ni al revés.
+    if (ver === 'operaciones' || valor === 'operaciones') for (const clave of ['periodo', 'pagina']) nuevo.delete(clave);
     if (valor === 'movimientos') nuevo.delete('ver');
     else nuevo.set('ver', valor);
     const texto = nuevo.toString();
@@ -57,28 +66,44 @@ export default function RegistroPage() {
       <ErrorList errors={errors} />
       {!campoId && !todas && <SinEstancia />}
       {/* Mientras llegan los potreros, la tabla vacía (la misma que muestra la lista mientras carga). */}
-      {(campoId || todas) && !potreros && !errors.length && <EsqueletoHistorial todas={todas} />}
-      {potreros && <MovimientosLista key={ver} ver={ver} campoId={campoId} potreros={potreros} todas={todas} grupo={grupo} />}
+      {ver === 'operaciones' ? (
+        (campoId || todas) && <ListaOperaciones />
+      ) : (
+        <>
+          {(campoId || todas) && !potreros && !errors.length && <EsqueletoHistorial todas={todas} />}
+          {potreros && <MovimientosLista key={ver} ver={ver} campoId={campoId} potreros={potreros} todas={todas} grupo={grupo} />}
+        </>
+      )}
       {/* Abajo, a lo ancho y cerca del pulgar (24/11): las pestañas y los
           filtros, iguales en las dos (anotar va en el "+"). Con el celular
           acostado se esconde. */}
       <BarraAbajo acostado data-testid="barra-registro">
         <nav aria-label="Pestañas del historial" className="flex min-w-0 flex-1 rounded-lg bg-suelo-200/70 p-1">
-          {PESTANIAS.map(([valor, texto]) => (
+          {PESTANIAS.map(([valor, texto, largo = texto]) => (
             <Link
               key={valor}
               to={enlace(valor)}
               replace
               aria-current={ver === valor ? 'page' : undefined}
+              aria-label={largo !== texto ? largo : undefined}
               className={`min-w-0 flex-1 truncate rounded-md px-1.5 py-1.5 text-center text-sm font-semibold sm:px-3 sm:text-base ${
                 ver === valor ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'
               }`}
             >
-              {texto}
+              {/* En el celular, "Operac." (las tres entran en un renglón). */}
+              {largo === texto ? (
+                texto
+              ) : (
+                <>
+                  <span className="sm:hidden">{texto}</span>
+                  <span className="hidden sm:inline">{largo}</span>
+                </>
+              )}
             </Link>
           ))}
         </nav>
-        <DestinoBotonFiltros />
+        {/* La lista de operaciones no usa el panel de filtros (tiene su período arriba). */}
+        {ver !== 'operaciones' && <DestinoBotonFiltros />}
       </BarraAbajo>
     </PantallaTabla>
   );

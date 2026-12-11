@@ -81,3 +81,14 @@
 - [ ] **"Descargar Excel"** de las tablas (Potreros, Historial).
 - [ ] **El "+" con "Todas las estancias"** (hoy pide elegir una).
 - [ ] **Módulo Parcelas:** mapa, GPS y operaciones; en diseño (`docs/DECISIONES.md` §9).
+
+## 6. Ideas para después (salieron con los cambios del sábado, 11/12)
+
+> El encargo decía: nada que no esté pedido; lo que se ocurra, acá. Ninguna está hecha.
+
+- [ ] **La pregunta del clima dice "¿Está lloviendo en …?"**, pero ahora se hace cuando llovió **ayer** según lo previsto. Quizás conviene "¿Llovió en … desde ayer?". El texto no se cambió.
+- [ ] **"Lo mío" en Historial → Operaciones** (hoy el filtro aplica a Movimientos y Eventos).
+- [ ] **Motivo al borrar una tarea, un rol o al desactivar un usuario:** no son anulaciones del libro del campo y quedaron sin motivo ni aviso.
+- [ ] **Resumen semanal de los avisos** (`avisosEntre(desde, hasta)` en `server/src/avisos/avisos.js` ya los junta).
+- [ ] **Comparar lo previsto con lo anotado** (`lluvia_prevista` al lado de `lectura_lluvia`).
+- [ ] **El borrador del "+" en el múltiple, entre campos, Al feedlot / Sacar a campo y los procesos** (hoy: mover, entradas y salidas, eventos, pasto y lluvia, lo que pedía el encargo).

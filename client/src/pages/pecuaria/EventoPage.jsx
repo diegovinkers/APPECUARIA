@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getLote, getManga, getPotrero, getProcesos, getTiposMovimiento, registrarEventoRegistro, vistaPreviaEventoRegistro } from '../../api/pecuaria';
 import { guardarPorManga, leerPorManga, llevaManga, operacionesAbiertas, rutaDespues, textoSigueAbierta } from '../../components/manga';
 import { EVENTOS_DE_PROCESO, NOMBRE_ETAPA, aplicaServicio, ofreceNuevoServicio, procesosParaEvento, textoSuelto } from '../../components/procesos';
@@ -33,6 +33,7 @@ import { cerrarTecladoConEnter } from '../../hooks/useTeclado';
 import { useRaza } from '../../context/RazaContext';
 import AvisoRaza from '../../components/AvisoRaza';
 import usePuede from '../../hooks/usePuede';
+import useBorrador, { useBorradorARestaurar } from '../../hooks/useBorrador';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -53,25 +54,29 @@ const suma = (lotes) => lotes.reduce((s, l) => s + l.cabezas, 0);
 export default function EventoPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const estancia = useEstancia();
+  // Lo que se estaba cargando, si se volvió con "Seguir" (borrador, 11/12).
+  // Vuelve al paso de los datos como mucho (la revisión se pide de nuevo).
+  const guardado = useBorradorARestaurar();
   const contexto = useMemo(() => ({ potrero: Number(params.get('potrero')) || null, lote: Number(params.get('lote')) || null }), [params]);
 
   // Los de reproducción y la pregunta "¿De qué proceso?", solo para quien carga procesos (11/12).
   const cargaProcesos = usePuede()('pecuaria-procesos:CREAR');
   const [tipos, setTipos] = useState(null);
-  const [tipoId, setTipoId] = useState(Number(params.get('tipo')) || null);
+  const [tipoId, setTipoId] = useState(guardado?.tipoId ?? (Number(params.get('tipo')) || null));
   // La estancia: la del potrero o lote de donde se abrió; si no, la de arriba
   // (con "Todas", se elige acá).
   const [campoContexto, setCampoContexto] = useState(contexto.potrero || contexto.lote ? undefined : null);
-  const [elegida, setElegida] = useState(null);
-  const [paso, setPaso] = useState(params.get('tipo') ? 1 : 0);
-  const [sel, setSel] = useState(SIN_ELEGIR);
-  const [conInicial, setConInicial] = useState(false);
+  const [elegida, setElegida] = useState(guardado?.elegida ?? null);
+  const [paso, setPaso] = useState(guardado ? Math.min(guardado.paso ?? 0, 2) : params.get('tipo') ? 1 : 0);
+  const [sel, setSel] = useState(guardado?.sel ?? SIN_ELEGIR);
+  const [conInicial, setConInicial] = useState(Boolean(guardado));
   const [busqueda, setBusqueda] = useState('');
-  const [datosLote, setDatosLote] = useState({});
-  const [comunes, setComunes] = useState({});
-  const [fecha, setFecha] = useState(hoy());
-  const [nota, setNota] = useState('');
+  const [datosLote, setDatosLote] = useState(guardado?.datosLote ?? {});
+  const [comunes, setComunes] = useState(guardado?.comunes ?? {});
+  const [fecha, setFecha] = useState(guardado?.fecha ?? hoy());
+  const [nota, setNota] = useState(guardado?.nota ?? '');
   const [previa, setPrevia] = useState(null);
   const [errors, setErrors] = useState([]);
   const [ocupado, setOcupado] = useState(false);
@@ -81,10 +86,10 @@ export default function EventoPage() {
   // (o inseminación) empieza un servicio.
   const [enProceso, setEnProceso] = useState(() => new Set());
   const [abiertos, setAbiertos] = useState(null);
-  const [empezar, setEmpezar] = useState(true);
+  const [empezar, setEmpezar] = useState(guardado?.empezar ?? true);
   // "¿De qué proceso?" (pedido de Diego, 20/11): null = todavía no se eligió;
   // 'suelto' o 'nuevo' = sigue el camino de siempre.
-  const [deProceso, setDeProceso] = useState(null);
+  const [deProceso, setDeProceso] = useState(guardado?.deProceso ?? null);
 
   useEffect(() => {
     getTiposMovimiento()
@@ -127,8 +132,8 @@ export default function EventoPage() {
 
   // "¿Por la Manga o derecho?" (operaciones, fase 3): arranca con la última
   // respuesta de este celular. `sumarA`: una operación abierta de la estancia.
-  const [porManga, setPorManga] = useState(() => leerPorManga() === 'manga');
-  const [sumarA, setSumarA] = useState('');
+  const [porManga, setPorManga] = useState(() => guardado?.porManga ?? leerPorManga() === 'manga');
+  const [sumarA, setSumarA] = useState(guardado?.sumarA ?? '');
   const [abiertasManga, setAbiertasManga] = useState([]);
   useEffect(() => {
     setAbiertasManga([]);
@@ -194,6 +199,35 @@ export default function EventoPage() {
     ...(vaPorManga && { porManga: true, ...(sumarA && { operacionId: Number(sumarA) }) }),
   });
 
+  // El borrador (11/12): se guarda en el celular mientras se completa. Arranca
+  // a contar cuando ya está puesto lo de la ficha de donde se abrió.
+  const { borrar } = useBorrador({
+    tipo: 'evento',
+    titulo: [tipo?.nombre ?? 'Anotar un evento', elegidos.length > 0 && `${formatNumero(suma(elegidos))} cab`].filter(Boolean).join(' · '),
+    estado: {
+      tipoId,
+      paso,
+      sel,
+      datosLote,
+      comunes,
+      fecha,
+      nota,
+      porManga,
+      sumarA,
+      deProceso,
+      empezar,
+      elegida: elegida && { id: elegida.id, nombre: elegida.nombre },
+    },
+    listo: Boolean(tipos) && (!tipo || conInicial),
+  });
+  function cancelar() {
+    borrar();
+    if (location.key !== 'default') navigate(-1);
+    else if (contexto.potrero) navigate(`/pecuaria/potreros/${contexto.potrero}`);
+    else if (contexto.lote) navigate(`/pecuaria/lotes/${contexto.lote}`);
+    else navigate('/pecuaria/historial?ver=eventos');
+  }
+
   async function seguir() {
     setErrors([]);
     if (paso === 1) {
@@ -215,6 +249,7 @@ export default function EventoPage() {
       setOcupado(true);
       try {
         const { data } = await registrarEventoRegistro(cuerpo());
+        borrar();
         setRecientes(guardarRecientes(recientesDe(sel, lotes, campoId)));
         setHecho(data);
       } catch (error) {
@@ -284,6 +319,7 @@ export default function EventoPage() {
       actual={paso}
       onIr={irA}
       onSeguir={paso === 0 || preguntaProceso || esDestete(tipo) ? null : seguir}
+      onCancelar={cancelar}
       textoSeguir={paso === 3 ? 'Confirmar' : paso === 2 ? 'Revisar' : 'Seguir'}
       puedeSeguir={!seguirDeshabilitado}
       ocupado={ocupado}

@@ -11,6 +11,7 @@ import HojaRegistrar from './HojaRegistrar';
 import { DestinoFiltros, PanelFiltrosProvider, usePanelFiltros } from './PanelFiltros';
 import Icono from './Icono';
 import PanelAsistente from './PanelAsistente';
+import BorradorPendiente from './BorradorPendiente';
 import useTirarParaActualizar from '../hooks/useTirarParaActualizar';
 import useTeclado from '../hooks/useTeclado';
 
@@ -705,6 +706,16 @@ function MarcoInterno() {
           </button>
         )}
       </nav>
+
+      {/* Una carga sin terminar (11/12): "¿seguís?". Seguir vuelve a armar la
+          pantalla (aunque sea la misma) para que tome lo guardado. */}
+      <BorradorPendiente
+        usuarioId={user.id}
+        onSeguir={(ruta) => {
+          navigate(ruta, { state: { borrador: true } });
+          setVuelta((v) => v + 1);
+        }}
+      />
 
       {registrarAbierto && (
         <HojaRegistrar

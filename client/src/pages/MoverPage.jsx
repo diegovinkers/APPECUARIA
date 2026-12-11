@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getCategorias, getPotrero, getPotreros, registrarMovimiento, vistaPreviaMovimiento } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
-import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
+import { BotonCancelar, ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { ElegirTamano } from '../components/PartidasLote';
 import { UsoBadge, cabezasPorCategoria, formatNumero } from '../components/pecuaria';
 import { categoriasDeRaza, motivoRaza, paraElegir } from '../components/razas';
@@ -11,6 +11,7 @@ import { PastoSelector } from '../components/PastoSelector';
 import { EsqueletoFicha } from '../components/Esqueleto';
 import { esManga, rutaDespues, siguienteEnManga, textoSigue, textoSigueAbierta } from '../components/manga';
 import AvisoRaza from '../components/AvisoRaza';
+import useBorrador, { useBorradorARestaurar } from '../hooks/useBorrador';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -43,7 +44,9 @@ export default function MoverPage() {
   // Desde el "+" → Cambio de categoría: el lote entero, en el mismo potrero.
   const cambioCategoria = params.get('cambio') === 'categoria';
   const destete = params.get('destete') === '1';
-  const [madresId, setMadresId] = useState('');
+  // Lo que se estaba cargando, si se volvió con "Seguir" (borrador, 11/12).
+  const guardado = useBorradorARestaurar();
+  const [madresId, setMadresId] = useState(guardado?.madresId ?? '');
 
   const { raza } = useRaza();
   const [origen, setOrigen] = useState(null);
@@ -52,23 +55,23 @@ export default function MoverPage() {
   const [destino, setDestino] = useState(null);
   const [errors, setErrors] = useState([]);
 
-  const [cabezas, setCabezas] = useState('');
-  const [peso, setPeso] = useState('');
-  const [destinoId, setDestinoId] = useState('');
+  const [cabezas, setCabezas] = useState(guardado?.cabezas ?? '');
+  const [peso, setPeso] = useState(guardado?.peso ?? '');
+  const [destinoId, setDestinoId] = useState(guardado?.destinoId ?? '');
   // La categoría de los que van ('' = la del lote).
-  const [categoriaNueva, setCategoriaNueva] = useState('');
-  const [fecha, setFecha] = useState(hoy());
-  const [nota, setNota] = useState('');
+  const [categoriaNueva, setCategoriaNueva] = useState(guardado?.categoriaNueva ?? '');
+  const [fecha, setFecha] = useState(guardado?.fecha ?? hoy());
+  const [nota, setNota] = useState(guardado?.nota ?? '');
   // Pasto (opcional, 26/11): cómo quedó el potrero que dejan y cómo está al que llegan.
-  const [pastoOrigen, setPastoOrigen] = useState('');
-  const [pastoDestino, setPastoDestino] = useState('');
+  const [pastoOrigen, setPastoOrigen] = useState(guardado?.pastoOrigen ?? '');
+  const [pastoDestino, setPastoDestino] = useState(guardado?.pastoDestino ?? '');
   const [previa, setPrevia] = useState(null);
   // Partidas (fase 2): de cuáles salen, a mano ({ partidaId: '10' }) o null (proporcional).
   const [reparto, setReparto] = useState(null);
   const [delLote, setDelLote] = useState(null);
   // El aparte (fase 2, paso 5): punta / medio / cola de lo que sale y de lo que queda.
-  const [aparteSale, setAparteSale] = useState('');
-  const [aparteQueda, setAparteQueda] = useState('');
+  const [aparteSale, setAparteSale] = useState(guardado?.aparteSale ?? '');
+  const [aparteQueda, setAparteQueda] = useState(guardado?.aparteQueda ?? '');
   const [problema, setProblema] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -77,7 +80,7 @@ export default function MoverPage() {
       const [{ data: p }, { data: cats }] = await Promise.all([getPotrero(potreroId), getCategorias()]);
       setOrigen(p);
       setCategorias(cats.filter((c) => c.activo));
-      if (destete) {
+      if (destete && !guardado) {
         // Las madres: el primer lote de hembras del potrero (que no sea el de los terneros).
         const sexo = new Map(cats.map((c) => [c.id, c.sexo]));
         const otros = (p.stock?.lineas ?? []).filter((l) => l.loteId !== loteId && sexo.get(l.categoriaId) !== 'MACHO');
@@ -85,7 +88,7 @@ export default function MoverPage() {
         if (madres) setMadresId(String(madres.loteId));
       }
       const elegido = p.stock?.lineas.find((l) => l.loteId === loteId);
-      if (cambioCategoria && elegido) {
+      if (cambioCategoria && elegido && !guardado) {
         setCabezas(String(elegido.cabezas));
         setDestinoId(String(p.id));
       }
@@ -163,8 +166,12 @@ export default function MoverPage() {
     return { ...base, ...categoria };
   }, [lote, destinoId, modo, n, fecha, loteId, peso, nota, categoriaNueva, mismoPotrero, destete, madresId, pideOrigen, pideDestino, pastoOrigen, pastoDestino, porManga, operacionId, partidasAMano, aparteSale, aparteQueda, todos]);
 
-  // Al cambiar de destino o de cuántos van, la categoría vuelve a la del lote.
+  // Al cambiar de destino o de cuántos van, la categoría vuelve a la del lote
+  // (no al abrir: si se siguió un borrador, la categoría ya viene puesta).
+  const destinoAntes = useRef(destinoId);
   useEffect(() => {
+    if (destinoAntes.current === destinoId) return;
+    destinoAntes.current = destinoId;
     setCategoriaNueva('');
   }, [destinoId]);
 
@@ -191,10 +198,25 @@ export default function MoverPage() {
     return () => clearTimeout(t);
   }, [cuerpo]);
 
+  // El borrador (11/12): se guarda en el celular mientras se completa.
+  const { borrar } = useBorrador({
+    tipo: 'mover',
+    titulo: [tituloMover({ porManga, destete, cambioCategoria, desdeManga }), lote && `Lote ${lote.lote}`, n > 0 && `${formatNumero(n)} cab`]
+      .filter(Boolean)
+      .join(' · '),
+    estado: { madresId, cabezas, peso, destinoId, categoriaNueva, fecha, nota, pastoOrigen, pastoDestino, aparteSale, aparteQueda },
+    listo: Boolean(origen),
+  });
+  function cancelar() {
+    borrar();
+    navigate(`/pecuaria/potreros/${potreroId}`);
+  }
+
   async function confirmar() {
     setOcupado(true);
     try {
       const { data } = await registrarMovimiento(cuerpo);
+      borrar();
       const m = data.movimiento;
       const op = data.operacion;
       if (porManga) {
@@ -238,9 +260,7 @@ export default function MoverPage() {
           <Notice>{location.state.aviso}</Notice>
         </div>
       )}
-      <h1 className="mb-1 mt-2 text-3xl font-bold">
-        {porManga ? 'Llevar a la Manga' : destete ? 'Destete' : cambioCategoria ? (desdeManga ? 'Cambiar categoría en la Manga' : 'Cambiar categoría') : desdeManga ? 'Sacar de la Manga' : 'Mover animales'}
-      </h1>
+      <h1 className="mb-1 mt-2 text-3xl font-bold">{tituloMover({ porManga, destete, cambioCategoria, desdeManga })}</h1>
       <AvisoRaza />
       <p className="mb-6 text-suelo-600">
         Lote <strong className="text-suelo-800">{lote.lote}</strong> · {lote.categoria} · {formatNumero(lote.cabezas)} cab
@@ -465,8 +485,16 @@ export default function MoverPage() {
       <button type="button" disabled={!previa || ocupado || (reparto && !partidasAMano)} onClick={confirmar} className={`${buttonClass} mt-6`}>
         {ocupado ? 'Registrando…' : porManga ? 'Llevar a la Manga' : destete ? 'Confirmar destete' : 'Confirmar movimiento'}
       </button>
+      <BotonCancelar onCancelar={cancelar} disabled={ocupado} />
     </main>
   );
+}
+
+export function tituloMover({ porManga, destete, cambioCategoria, desdeManga }) {
+  if (porManga) return 'Llevar a la Manga';
+  if (destete) return 'Destete';
+  if (cambioCategoria) return desdeManga ? 'Cambiar categoría en la Manga' : 'Cambiar categoría';
+  return desdeManga ? 'Sacar de la Manga' : 'Mover animales';
 }
 
 // El reparto a mano, listo para mandar si suma lo que sale: [{ partidaId, cabezas }].

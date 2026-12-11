@@ -4,12 +4,27 @@
 // barra con "Atrás" y el botón para seguir. Botones de 44 px como mínimo.
 //   pasos: ['Qué', 'A quién', 'Datos', 'Revisar'] · actual: índice (0, 1...)
 //   onIr(i): volver a un paso anterior · onSeguir: el botón principal
+//   onCancelar: "Cancelar" arriba, al lado del título (borra el borrador, 11/12)
 export const PASOS_EVENTO = ['Qué', 'A quién', 'Datos', 'Revisar'];
 
-export default function Camino({ titulo, pasos = PASOS_EVENTO, actual, onIr, onSeguir, textoSeguir = 'Seguir', puedeSeguir = true, ocupado = false, ayuda, children }) {
+export default function Camino({ titulo, pasos = PASOS_EVENTO, actual, onIr, onSeguir, onCancelar, textoSeguir = 'Seguir', puedeSeguir = true, ocupado = false, ayuda, children }) {
   return (
     <main className="mx-auto flex min-h-full max-w-3xl flex-col px-4 pt-3 sm:pt-6">
-      {titulo && <h1 className="text-xl font-bold leading-tight sm:text-2xl">{titulo}</h1>}
+      {(titulo || onCancelar) && (
+        <div className="flex items-start gap-3">
+          {titulo && <h1 className="min-w-0 flex-1 text-xl font-bold leading-tight sm:text-2xl">{titulo}</h1>}
+          {onCancelar && (
+            <button
+              type="button"
+              onClick={onCancelar}
+              disabled={ocupado}
+              className="ml-auto min-h-9 shrink-0 rounded-md border border-suelo-300 px-3 text-sm font-medium text-suelo-800 disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+          )}
+        </div>
+      )}
       <ol className="mt-2 flex items-center gap-1 text-xs" aria-label="Pasos">
         {pasos.map((p, i) => {
           const hecho = i < actual;

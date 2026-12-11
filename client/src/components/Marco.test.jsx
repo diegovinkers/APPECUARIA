@@ -858,3 +858,27 @@ describe('el celular acostado', () => {
     expect(arriba().className).toMatch(/acostado:hidden/);
   });
 });
+
+// Una carga sin terminar (11/12, cambios del sábado §7): al volver se pregunta.
+describe('Marco: la carga sin terminar', () => {
+  it('pregunta "¿seguís?"; Seguir vuelve a armar la pantalla de la carga', async () => {
+    const { guardarBorrador } = await import('../borrador');
+    estado.user = { ...capataz, id: 70 };
+    guardarBorrador(70, { ruta: '/pecuaria/mover?potrero=1&lote=7', titulo: 'Mover animales · Lote 26-07', estado: { cabezas: '20' }, token: 'viejo' });
+    montar('/pecuaria/inicio');
+    const cartel = contenedor.querySelector('[data-testid="borrador-pendiente"]');
+    expect(cartel.textContent).toContain('Tenés una carga sin terminar, ¿seguís?');
+    const antes = montajes;
+    click([...cartel.querySelectorAll('button')].find((b) => b.textContent === 'Seguir'));
+    expect(donde()).toBe('/pecuaria/mover?potrero=1&lote=7');
+    expect(montajes).toBeGreaterThan(antes);
+  });
+
+  it('sin borrador, o de otra persona, nada', async () => {
+    const { guardarBorrador } = await import('../borrador');
+    estado.user = { ...capataz, id: 70 };
+    guardarBorrador(71, { ruta: '/x', estado: {}, token: 'otro' });
+    montar('/pecuaria/inicio');
+    expect(contenedor.querySelector('[data-testid="borrador-pendiente"]')).toBeNull();
+  });
+});

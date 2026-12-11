@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getPotrero, registrarRecorridaPasto } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
@@ -12,6 +12,7 @@ import Icono from '../../components/Icono';
 import { EsqueletoLista } from '../../components/Esqueleto';
 import { filtrarBusqueda, textosPotrero } from '../../components/busqueda';
 import { cerrarTecladoConEnter } from '../../hooks/useTeclado';
+import useBorrador, { useBorradorARestaurar } from '../../hooks/useBorrador';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 // Recorrida de pasto (docs/superpowers/plans/2026-11-26-pasto.md): la altura de
@@ -23,7 +24,9 @@ export default function PastoPage() {
   const inicial = Number(params.get('potrero')) || null;
   const estancia = useEstancia();
   const [campoInicial, setCampoInicial] = useState(null);
-  const [elegida, setElegida] = useState(null);
+  // Con "Todas": la estancia de lo que se estaba cargando, si se volvió con "Seguir" (borrador, 11/12).
+  const guardado = useBorradorARestaurar();
+  const [elegida, setElegida] = useState(guardado?.campo ?? null);
   const [errors, setErrors] = useState([]);
 
   // Desde la ficha de un potrero: su estancia, aunque arriba diga "Todas".
@@ -72,10 +75,15 @@ export default function PastoPage() {
 
 function Recorrida({ campo, inicial, onCambiarEstancia }) {
   const { potreros, errors: errorsLista } = usePotreros(campo.id);
-  const [marcas, setMarcas] = useState({});
+  const navigate = useNavigate();
+  const location = useLocation();
+  // Lo que se estaba cargando, si se volvió con "Seguir" y es de esta estancia (borrador, 11/12).
+  const restaurar = useBorradorARestaurar();
+  const guardado = restaurar?.campo?.id === campo.id ? restaurar : null;
+  const [marcas, setMarcas] = useState(guardado?.marcas ?? {});
   const [busqueda, setBusqueda] = useState('');
-  const [fecha, setFecha] = useState(hoy());
-  const [nota, setNota] = useState('');
+  const [fecha, setFecha] = useState(guardado?.fecha ?? hoy());
+  const [nota, setNota] = useState(guardado?.nota ?? '');
   const [errors, setErrors] = useState([]);
   const [ocupado, setOcupado] = useState(false);
   const [listo, setListo] = useState(null); // cuántos se guardaron
@@ -91,11 +99,25 @@ function Recorrida({ campo, inicial, onCambiarEstancia }) {
 
   const lecturas = lecturasDe(marcas);
 
+  // El borrador (11/12): se guarda en el celular mientras se completa.
+  const { borrar } = useBorrador({
+    tipo: 'pasto',
+    titulo: ['Pasto', campo.nombre, lecturas.length > 0 && `${lecturas.length} ${lecturas.length === 1 ? 'potrero' : 'potreros'}`].filter(Boolean).join(' · '),
+    estado: { campo: { id: campo.id, nombre: campo.nombre }, marcas, fecha, nota },
+    listo: Boolean(potreros),
+  });
+  function cancelar() {
+    borrar();
+    if (location.key !== 'default') navigate(-1);
+    else navigate(inicial ? `/pecuaria/potreros/${inicial}` : '/pecuaria/potreros');
+  }
+
   async function guardar() {
     setOcupado(true);
     setErrors([]);
     try {
       await registrarRecorridaPasto({ fecha, lecturas, nota });
+      borrar();
       setListo(lecturas.length);
       setMarcas({});
       setNota('');
@@ -201,9 +223,14 @@ function Recorrida({ campo, inicial, onCambiarEstancia }) {
           </label>
           {/* El botón queda a mano mientras se baja por la lista. */}
           <div className="sticky bottom-0 -mx-4 mt-3 bg-suelo-50/95 px-4 py-3 backdrop-blur">
-            <button type="button" disabled={!lecturas.length || ocupado} onClick={guardar} className={buttonClass}>
-              {ocupado ? 'Guardando…' : lecturas.length ? `Guardar (${lecturas.length} ${lecturas.length === 1 ? 'potrero' : 'potreros'})` : 'Marcá al menos un potrero'}
-            </button>
+            <div className="flex gap-2">
+              <button type="button" onClick={cancelar} disabled={ocupado} className="shrink-0 rounded-md border border-suelo-300 bg-superficie px-4 text-sm font-medium text-suelo-800 disabled:opacity-50">
+                Cancelar
+              </button>
+              <button type="button" disabled={!lecturas.length || ocupado} onClick={guardar} className={buttonClass}>
+                {ocupado ? 'Guardando…' : lecturas.length ? `Guardar (${lecturas.length} ${lecturas.length === 1 ? 'potrero' : 'potreros'})` : 'Marcá al menos un potrero'}
+              </button>
+            </div>
           </div>
         </>
       )}

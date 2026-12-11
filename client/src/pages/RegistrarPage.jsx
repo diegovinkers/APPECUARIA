@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   getCampos,
@@ -12,7 +12,7 @@ import {
   vistaPreviaEntradaSalida,
 } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
-import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
+import { BotonCancelar, ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { esManga, rutaDespues, textoSigueAbierta } from '../components/manga';
 import { formatNumero, formatUsd, opcionPotrero } from '../components/pecuaria';
 import { categoriasDeRaza, paraElegir, razasDelPotrero } from '../components/razas';
@@ -21,6 +21,7 @@ import CamposPrecioVenta, { cuerpoVenta } from '../components/PrecioVenta';
 import { useVeValor } from '../hooks/usePuede';
 import { EsqueletoFicha } from '../components/Esqueleto';
 import AvisoRaza from '../components/AvisoRaza';
+import useBorrador, { useBorradorARestaurar } from '../hooks/useBorrador';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto ?? '').trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -63,21 +64,23 @@ export default function RegistrarPage() {
   const [campos, setCampos] = useState([]);
   const [errors, setErrors] = useState([]);
 
-  const [tipoId, setTipoId] = useState('');
-  const [loteId, setLoteId] = useState(loteParam);
-  const [cabezas, setCabezas] = useState('');
-  const [peso, setPeso] = useState('');
-  const [precioVenta, setPrecioVenta] = useState('');
-  const [precioPor, setPrecioPor] = useState('KG');
+  // Lo que se estaba cargando, si se volvió con "Seguir" (borrador, 11/12).
+  const guardado = useBorradorARestaurar();
+  const [tipoId, setTipoId] = useState(guardado?.tipoId ?? '');
+  const [loteId, setLoteId] = useState(guardado?.loteId ?? loteParam);
+  const [cabezas, setCabezas] = useState(guardado?.cabezas ?? '');
+  const [peso, setPeso] = useState(guardado?.peso ?? '');
+  const [precioVenta, setPrecioVenta] = useState(guardado?.precioVenta ?? '');
+  const [precioPor, setPrecioPor] = useState(guardado?.precioPor ?? 'KG');
   // Quien no ve el valor en USD no anota el precio de la venta (11/12).
   const veoValor = useVeValor();
-  const [lineas, setLineas] = useState([lineaVacia()]);
-  const [madresId, setMadresId] = useState('');
-  const [causaId, setCausaId] = useState('');
-  const [guia, setGuia] = useState('');
-  const [campoOtroId, setCampoOtroId] = useState('');
-  const [fecha, setFecha] = useState(hoy());
-  const [nota, setNota] = useState('');
+  const [lineas, setLineas] = useState(guardado?.lineas ?? [lineaVacia()]);
+  const [madresId, setMadresId] = useState(guardado?.madresId ?? '');
+  const [causaId, setCausaId] = useState(guardado?.causaId ?? '');
+  const [guia, setGuia] = useState(guardado?.guia ?? '');
+  const [campoOtroId, setCampoOtroId] = useState(guardado?.campoOtroId ?? '');
+  const [fecha, setFecha] = useState(guardado?.fecha ?? hoy());
+  const [nota, setNota] = useState(guardado?.nota ?? '');
   const [previa, setPrevia] = useState(null);
   const [problema, setProblema] = useState(null);
   const [ocupado, setOcupado] = useState(false);
@@ -141,8 +144,12 @@ export default function RegistrarPage() {
   const opcionesPotrero = potrero && !visibles.some((p) => p.id === potrero.id) ? [potrero, ...visibles] : visibles;
   const lote = lotes.find((l) => String(l.loteId) === loteId);
 
-  // Al cambiar de entrada a salida (o al revés) se empieza de nuevo.
+  // Al cambiar de entrada a salida (o al revés) se empieza de nuevo (no al
+  // abrir: si se siguió un borrador, el tipo ya viene puesto).
+  const efectoAntes = useRef(efecto);
   useEffect(() => {
+    if (efectoAntes.current === efecto) return;
+    efectoAntes.current = efecto;
     setTipoId('');
     setCausaId('');
   }, [efecto]);
@@ -219,10 +226,24 @@ export default function RegistrarPage() {
     return () => clearTimeout(t);
   }, [cuerpo]);
 
+  // El borrador (11/12): se guarda en el celular mientras se completa. Arranca
+  // a contar cuando llegaron los catálogos y, si vino elegido, el tipo.
+  const { borrar } = useBorrador({
+    tipo: 'entrada-salida',
+    titulo: [tipo?.nombre ?? (sale ? 'Salida de animales' : 'Entrada de animales'), potrero?.nombre].filter(Boolean).join(' · '),
+    estado: { tipoId, loteId, cabezas, peso, precioVenta, precioPor, lineas, madresId, causaId, guia, campoOtroId, fecha, nota },
+    listo: Boolean(potrero && tipos.length && categorias.length && (!tipoParam || tipoId)),
+  });
+  function cancelar() {
+    borrar();
+    navigate(potrero && !esManga(potrero) ? `/pecuaria/potreros/${potrero.id}` : '/pecuaria/potreros');
+  }
+
   async function confirmar() {
     setOcupado(true);
     try {
       const { data } = await registrarEntradaSalida(cuerpo);
+      borrar();
       const total = data.movimientos.reduce((s, m) => s + m.cabezas, 0);
       const hecho = `${tipo.nombre} registrada: ${sale ? 'salen' : 'entran'} ${formatNumero(total)} cabezas ${sale ? 'de' : 'a'} ${potrero.nombre}.`;
       const aviso = [hecho, textoSigueAbierta(data.operacion)].filter(Boolean).join(' ');
@@ -497,6 +518,7 @@ export default function RegistrarPage() {
           {ocupado ? 'Registrando…' : `Confirmar ${tipo.nombre.toLowerCase()}`}
         </button>
       )}
+      <BotonCancelar onCancelar={cancelar} disabled={ocupado} className={tipo ? 'mt-2' : 'mt-6'} />
     </main>
   );
 }

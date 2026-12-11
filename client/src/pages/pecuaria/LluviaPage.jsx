@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getLluviaDelDia, getPotrero, registrarLluvia } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
@@ -10,6 +10,7 @@ import Icono from '../../components/Icono';
 import { EsqueletoLista } from '../../components/Esqueleto';
 import { filtrarBusqueda, textosPotrero } from '../../components/busqueda';
 import { cerrarTecladoConEnter } from '../../hooks/useTeclado';
+import useBorrador, { useBorradorARestaurar } from '../../hooks/useBorrador';
 import { fechaDeAtajo, lecturasParaGuardar, numeroMm, resumenCarga, textoMm, valorDe } from '../../components/lluvia';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
@@ -26,7 +27,9 @@ export default function LluviaPage() {
   const inicial = Number(params.get('potrero')) || null;
   const estancia = useEstancia();
   const [campoInicial, setCampoInicial] = useState(null);
-  const [elegida, setElegida] = useState(null);
+  // Con "Todas": la estancia de lo que se estaba cargando, si se volvió con "Seguir" (borrador, 11/12).
+  const guardado = useBorradorARestaurar();
+  const [elegida, setElegida] = useState(guardado?.campo ?? null);
   const [errors, setErrors] = useState([]);
 
   // Desde la ficha de un potrero: su estancia, aunque arriba diga "Todas".
@@ -74,13 +77,18 @@ export default function LluviaPage() {
 
 function Carga({ campo, inicial, onCambiarEstancia }) {
   const { potreros, errors: errorsLista } = usePotreros(campo.id);
-  const [atajo, setAtajo] = useState('hoy'); // hoy | ayer | otro
-  const [fecha, setFecha] = useState(hoy());
-  const [paraTodos, setParaTodos] = useState('');
-  const [corregidos, setCorregidos] = useState({}); // potreroId → texto
+  const navigate = useNavigate();
+  const location = useLocation();
+  // Lo que se estaba cargando, si se volvió con "Seguir" y es de esta estancia (borrador, 11/12).
+  const restaurar = useBorradorARestaurar();
+  const guardado = restaurar?.campo?.id === campo.id ? restaurar : null;
+  const [atajo, setAtajo] = useState(guardado?.atajo ?? 'hoy'); // hoy | ayer | otro
+  const [fecha, setFecha] = useState(guardado?.fecha ?? hoy());
+  const [paraTodos, setParaTodos] = useState(guardado?.paraTodos ?? '');
+  const [corregidos, setCorregidos] = useState(guardado?.corregidos ?? {}); // potreroId → texto
   const [yaTiene, setYaTiene] = useState({}); // potreroId → mm de ese día
   const [busqueda, setBusqueda] = useState('');
-  const [nota, setNota] = useState('');
+  const [nota, setNota] = useState(guardado?.nota ?? '');
   const [errors, setErrors] = useState([]);
   const [ocupado, setOcupado] = useState(false);
   const [listo, setListo] = useState(null); // cuántos se guardaron
@@ -123,6 +131,19 @@ function Carga({ campo, inicial, onCambiarEstancia }) {
     if (a !== 'otro') setFecha(fechaDeAtajo(a, hoy()));
   };
 
+  // El borrador (11/12): se guarda en el celular mientras se completa.
+  const { borrar } = useBorrador({
+    tipo: 'lluvia',
+    titulo: ['Lluvia', campo.nombre, paraTodos.trim() && `${paraTodos.trim()} mm`].filter(Boolean).join(' · '),
+    estado: { campo: { id: campo.id, nombre: campo.nombre }, atajo, fecha, paraTodos, corregidos, nota },
+    listo: Boolean(potreros),
+  });
+  function cancelar() {
+    borrar();
+    if (location.key !== 'default') navigate(-1);
+    else navigate(inicial ? `/pecuaria/potreros/${inicial}` : '/pecuaria/potreros');
+  }
+
   async function guardar() {
     const repetidos = lecturas.filter((l) => yaTiene[l.potreroId] != null).length;
     if (repetidos && !window.confirm(`Ya hay lluvia anotada ese día en ${plural(repetidos, 'potrero', 'potreros')}. ¿Es otra lluvia?`)) return;
@@ -131,6 +152,7 @@ function Carga({ campo, inicial, onCambiarEstancia }) {
     try {
       const todosMm = numeroMm(paraTodos);
       await registrarLluvia({ campoId: campo.id, fecha, lecturas, ...(todosMm != null && { mmParaTodos: todosMm }), nota });
+      borrar();
       setListo(lecturas.length);
       setParaTodos('');
       setCorregidos({});
@@ -262,9 +284,14 @@ function Carga({ campo, inicial, onCambiarEstancia }) {
             <p className="mb-2 text-xs text-suelo-600" data-testid="resumen-lluvia">
               Se anotan {resumen.anotan} · {plural(resumen.corregidos, 'corregido', 'corregidos')} · {resumen.sinDato} sin dato
             </p>
-            <button type="button" disabled={!lecturas.length || hayInvalidos || ocupado} onClick={guardar} className={buttonClass}>
-              {ocupado ? 'Guardando…' : lecturas.length ? `Guardar (${plural(lecturas.length, 'potrero', 'potreros')})` : 'Escribí los mm'}
-            </button>
+            <div className="flex gap-2">
+              <button type="button" onClick={cancelar} disabled={ocupado} className="shrink-0 rounded-md border border-suelo-300 bg-superficie px-4 text-sm font-medium text-suelo-800 disabled:opacity-50">
+                Cancelar
+              </button>
+              <button type="button" disabled={!lecturas.length || hayInvalidos || ocupado} onClick={guardar} className={buttonClass}>
+                {ocupado ? 'Guardando…' : lecturas.length ? `Guardar (${plural(lecturas.length, 'potrero', 'potreros')})` : 'Escribí los mm'}
+              </button>
+            </div>
           </div>
         </>
       )}

@@ -8,6 +8,21 @@ export const inputClass =
 export const buttonClass =
   'w-full rounded-md bg-boton px-4 py-2 font-medium text-white transition hover:bg-boton-hover disabled:opacity-50';
 
+// Cancelar una carga antes de confirmarla (11/12): borra el borrador del
+// celular y vuelve. Salir con "←" deja el borrador ("¿seguís?").
+export function BotonCancelar({ onCancelar, disabled = false, className = 'mt-2' }) {
+  return (
+    <button
+      type="button"
+      onClick={onCancelar}
+      disabled={disabled}
+      className={`${className} w-full rounded-md border border-suelo-300 px-4 py-2 text-sm font-medium text-suelo-800 hover:border-suelo-400 disabled:opacity-50`}
+    >
+      Cancelar
+    </button>
+  );
+}
+
 export function Card({ title, children }) {
   return (
     <div className="mx-4 mt-10 rounded-lg border border-suelo-200 bg-superficie p-6 shadow-sm sm:mx-auto sm:mt-16 sm:w-full sm:max-w-md sm:p-8">

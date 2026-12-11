@@ -67,7 +67,7 @@ let jefe;
 let mirador;
 beforeEach(async () => {
   await usuarioCon(JEFE, { permisos: PECUARIA_TODO, todas: true });
-  await usuarioCon(MIRADOR, { permisos: ['pecuaria:VER'], todas: true });
+  await usuarioCon(MIRADOR, { permisos: ['pecuaria:VER', 'pecuaria-valor:VER'], todas: true });
   jefe = await loggedAgent(JEFE);
   mirador = await loggedAgent(MIRADOR);
 });

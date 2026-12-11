@@ -91,7 +91,7 @@ describe('repartir en potreros al empezar', () => {
   it('anular el inicio deja los potreros como estaban', async () => {
     const { agent, V, P8, P12 } = await preparar();
     const { proceso, grupoId } = await crear(agent, { fecha: '2026-11-15', modalidad: 'TOROS', lineas: [{ loteId: V.id, reparto: [{ potreroId: P12.id, cabezas: 20 }] }] });
-    await agent.post(`${API}/procesos/${proceso.id}/cargas/${grupoId}/anular`).expect(200);
+    await agent.post(`${API}/procesos/${proceso.id}/cargas/${grupoId}/anular`).send({ motivo: 'Prueba' }).expect(200);
     expect(await lineas(agent, P8)).toEqual([['Lote V', 50]]);
     expect(await lineas(agent, P12)).toEqual([]);
     expect(await roles(proceso.id)).toEqual([['Lote V', 'VIENTRES']]);

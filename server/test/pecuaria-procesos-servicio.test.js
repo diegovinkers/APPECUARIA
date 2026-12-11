@@ -222,7 +222,7 @@ describe('toros y tandas: reglas y anular', () => {
     const fin = await etapa(base.agent, proceso.id, 'FIN_SERVICIO', { fecha: '2026-11-01', salenToros: [{ toroId: base.toros['T-014'].id, potreroId: base.P3.id }, { toroId: base.toros['T-022'].id, potreroId: base.P3.id }] });
     expect((await stock(base.campo.id)).porPotrero['P3 Toros']).toBe(4);
     // Anular pide ANULAR: Alice (prepararCampo) tiene todo Pecuaria.
-    await base.agent.post(`${API}/procesos/${proceso.id}/cargas/${fin.grupoId}/anular`).expect(200);
+    await base.agent.post(`${API}/procesos/${proceso.id}/cargas/${fin.grupoId}/anular`).send({ motivo: 'Prueba' }).expect(200);
     const s = await stock(base.campo.id);
     expect(s.porPotrero).toMatchObject({ 'P1 Toros': 2, 'P3 Toros': 2 });
     expect(s.porCategoria).toEqual(SIEMPRE);
@@ -237,7 +237,7 @@ describe('toros y tandas: reglas y anular', () => {
     const proceso = await empezar(base);
     const tanda = await etapa(base.agent, proceso.id, 'TANDA', { fecha: '2026-08-05', lineas: [{ loteId: base.Vacas2.id, reparto: [{ potreroId: base.P8.id, cabezas: 20 }] }] });
     expect((await stock(base.campo.id)).porPotrero).toMatchObject({ 'P5 Vacas de cría': 30, 'P8 Vacas de cría': 20 });
-    await base.agent.post(`${API}/procesos/${proceso.id}/cargas/${tanda.grupoId}/anular`).expect(200);
+    await base.agent.post(`${API}/procesos/${proceso.id}/cargas/${tanda.grupoId}/anular`).send({ motivo: 'Prueba' }).expect(200);
     const s = await stock(base.campo.id);
     expect(s.porPotrero['P5 Vacas de cría']).toBe(50);
     expect(s.porPotrero['P8 Vacas de cría']).toBeUndefined();

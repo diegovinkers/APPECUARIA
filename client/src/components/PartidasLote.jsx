@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { anotarAparte, anularAparte, completarPartida } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList, inputClass } from './ui';
+import ConfirmarConMotivo from './ConfirmarConMotivo';
 import { formatFecha, formatNumero } from './pecuaria';
 
 // Partidas, fase 2 (plan 2026-12-02-partidas-fase2): en la ficha del lote,
@@ -180,6 +181,8 @@ export function AparteLote({ loteId, aparteTexto, apartes = [], puedeAnotar, pue
   const [fecha, setFecha] = useState(hoy());
   const [errors, setErrors] = useState([]);
   const [ocupado, setOcupado] = useState(false);
+  // Anular un aparte (11/12): con el motivo, en la ventana de la app.
+  const [anulando, setAnulando] = useState(null);
   if (!apartes.length && !(puedeAnotar && activo)) return null;
 
   async function hacer(fn, texto) {
@@ -236,13 +239,26 @@ export function AparteLote({ loteId, aparteTexto, apartes = [], puedeAnotar, pue
                 {a.heredado ? ' · heredado del lote de origen' : a.movimientoId ? ' · al moverlo' : ''}
               </span>
               {puedeAnular && !a.anulado && !a.movimientoId && !a.heredado && (
-                <button type="button" disabled={ocupado} onClick={() => hacer(() => anularAparte(a.id), 'Aparte anulado.')} className="text-xs text-red-700 hover:underline">
+                <button type="button" disabled={ocupado} onClick={() => setAnulando(a)} className="text-xs text-red-700 hover:underline">
                   Anular
                 </button>
               )}
             </li>
           ))}
         </ul>
+      )}
+      {anulando && (
+        <ConfirmarConMotivo
+          titulo="¿Anular el aparte?"
+          lineas={[`${TAMANOS.find(([c]) => c === anulando.tamano)?.[1] ?? 'Aparte'} del ${formatFecha(anulando.fecha)}`]}
+          boton="Anular"
+          onCerrar={() => setAnulando(null)}
+          onConfirmar={async (motivo) => {
+            await anularAparte(anulando.id, motivo);
+            setAnulando(null);
+            onListo('Aparte anulado.');
+          }}
+        />
       )}
     </section>
   );

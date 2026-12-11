@@ -95,14 +95,14 @@ export async function anotarAparte(loteIdTexto, { tamano, fecha }, usuarioId) {
 }
 
 // Anular un aparte anotado suelto (los de un movimiento se anulan revirtiéndolo).
-export async function anularAparte(idTexto, usuarioId) {
+export async function anularAparte(idTexto, usuarioId, { motivo = null } = {}) {
   const id = parseId(idTexto);
   const a = id && (await prisma.aparte.findUnique({ where: { id }, include: { lote: { select: { nombre: true, campoId: true } } } }));
   if (!a) throw notFound('Aparte no encontrado');
   if (a.anuladoEn) throw badRequest('Ese aparte ya está anulado');
   if (a.movimientoId != null) throw badRequest('Ese aparte se anotó en un movimiento: se anula revirtiendo el movimiento');
-  await prisma.aparte.update({ where: { id }, data: { anuladoEn: new Date(), anuladoPorId: usuarioId } });
-  return { auditoria: { loteId: a.loteId, lote: a.lote.nombre, tamano: a.tamano, fecha: iso(a.fecha) } };
+  await prisma.aparte.update({ where: { id }, data: { anuladoEn: new Date(), anuladoPorId: usuarioId, motivoAnulacion: motivo } });
+  return { auditoria: { loteId: a.loteId, lote: a.lote.nombre, tamano: a.tamano, fecha: iso(a.fecha), motivo } };
 }
 
 // El lote de un aparte (para el alcance de la ruta de anular).

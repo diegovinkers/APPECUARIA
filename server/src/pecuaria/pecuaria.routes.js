@@ -140,6 +140,7 @@ import {
   recorridaPastoSchema,
   lluviaSchema,
   revertirSchema,
+  motivoSchema,
   corregirSchema,
   corregirPesoSchema,
 } from './pecuaria.schema.js';
@@ -279,13 +280,13 @@ router.put('/potreros/:id/uso', registrar, alcance('potrero'), validateBody(usoS
 // ganado; el que se anota al mover va con el movimiento. Anular pide revertir.
 router.get('/potreros/:id/pasto', ver, alcance('potrero'), getPastoPotrero);
 router.post('/pasto', registrar, validateBody(recorridaPastoSchema), alcanceRecorridaPasto, postRecorridaPasto);
-router.post('/pasto/:id/anular', revertir, alcance('lecturaPasto'), postAnularPasto);
+router.post('/pasto/:id/anular', revertir, alcance('lecturaPasto'), validateBody(motivoSchema), postAnularPasto);
 // Lluvia (docs/superpowers/specs/2026-11-30-lluvia-design.md): una lluvia para
 // la estancia (con los potreros corregidos); anular una lectura o la carga.
 router.get('/campos/:campoId/lluvia', ver, alcance('campo', 'campoId'), getLluviaDelDia);
 router.post('/lluvia', registrar, validateBody(lluviaSchema), alcanceLluvia, postLluvia);
-router.post('/lluvia/:id/anular', revertir, alcance('lecturaLluvia'), postAnularLluvia);
-router.post('/lluvia/grupo/:grupoId/anular', revertir, alcanceGrupoLluvia, postAnularGrupoLluvia);
+router.post('/lluvia/:id/anular', revertir, alcance('lecturaLluvia'), validateBody(motivoSchema), postAnularLluvia);
+router.post('/lluvia/grupo/:grupoId/anular', revertir, alcanceGrupoLluvia, validateBody(motivoSchema), postAnularGrupoLluvia);
 
 router.get('/lotes/:id', ver, alcance('lote'), getLote);
 router.patch('/lotes/:id', registrar, alcance('lote'), validateBody(loteSchema), patchLote);
@@ -293,7 +294,7 @@ router.patch('/lotes/:id', registrar, alcance('lote'), validateBody(loteSchema),
 router.patch('/lotes/:id/partidas/:partidaId', configurar, alcance('lote'), validateBody(partidaSchema), patchPartida);
 // El aparte suelto de un lote: punta / medio / cola (fase 2).
 router.post('/lotes/:id/apartes', registrar, alcance('lote'), validateBody(aparteSchema), postAparte);
-router.post('/apartes/:id/anular', revertir, alcance('aparte'), postAnularAparte);
+router.post('/apartes/:id/anular', revertir, alcance('aparte'), validateBody(motivoSchema), postAnularAparte);
 router.get('/campos/:campoId/movimientos', ver, alcance('campo', 'campoId'), getMovimientos);
 // La vista previa no guarda nada, pero solo tiene sentido para quien registra.
 router.post('/movimientos/vista-previa', registrar, validateBody(movimientoSchema), alcanceMovimiento, postVistaPreviaMovimiento);
@@ -359,9 +360,9 @@ router.post('/procesos/:id/etapas/:etapa', ...procesar, envio('procesos-etapas')
 // Lo que quedó para decidir después con las vacías (venta, invernada, reentore).
 router.post('/procesos/:id/decision/vista-previa', ...procesar, alcance('proceso'), validateBody(etapaProcesoSchema), postVistaPreviaDecision);
 router.post('/procesos/:id/decision', ...procesar, alcance('proceso'), validateBody(etapaProcesoSchema), postDecision);
-router.post('/procesos/:id/cargas/:grupoId/anular', revertir, alcance('proceso'), postAnularCarga);
+router.post('/procesos/:id/cargas/:grupoId/anular', revertir, alcance('proceso'), validateBody(motivoSchema), postAnularCarga);
 router.post('/procesos/:id/cerrar', ...procesar, alcance('proceso'), validateBody(cerrarProcesoSchema), postCerrarProceso);
-router.post('/procesos/:id/anular', revertir, alcance('proceso'), postAnularProceso);
+router.post('/procesos/:id/anular', revertir, alcance('proceso'), validateBody(motivoSchema), postAnularProceso);
 router.post('/procesos/:id/sugerencias', ...procesar, alcance('proceso'), validateBody(sugerenciaSchema), postSugerencia);
 // Eventos de reproducción sueltos de los lotes del proceso, para sumarlos.
 router.get('/procesos/:id/sueltos', ver, alcance('proceso'), getSueltos);

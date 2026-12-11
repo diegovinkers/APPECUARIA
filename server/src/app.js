@@ -13,6 +13,7 @@ import usersRoutes from './users/users.routes.js';
 import rolesRoutes from './roles/roles.routes.js';
 import pecuariaRoutes from './pecuaria/pecuaria.routes.js';
 import tareasRoutes from './tareas/tareas.routes.js';
+import avisosRoutes from './avisos/avisos.routes.js';
 import asistenteRoutes from './asistente/asistente.routes.js';
 
 const app = express();
@@ -51,6 +52,7 @@ app.use('/api/users', usersRoutes);
 app.use('/api/roles', rolesRoutes);
 app.use('/api/pecuaria', pecuariaRoutes);
 app.use('/api/tareas', tareasRoutes);
+app.use('/api/avisos', avisosRoutes);
 app.use('/api/asistente', asistenteRoutes);
 
 // El front compilado, en la misma dirección (ver front.js). En desarrollo no

@@ -63,7 +63,7 @@ const ficha = async (agent, id) => (await agent.get(`${API}/procesos/${id}`).exp
 const anularUltima = async (agent, id, clave) => {
   const f = await ficha(agent, id);
   const cargas = f.etapas.find((e) => e.clave === clave).cargas.filter((c) => !c.anulada);
-  await agent.post(`${API}/procesos/${id}/cargas/${cargas.at(-1).grupoId}/anular`).expect(200);
+  await agent.post(`${API}/procesos/${id}/cargas/${cargas.at(-1).grupoId}/anular`).send({ motivo: 'Prueba' }).expect(200);
 };
 const rol = (procesoId, loteId) => prisma.procesoLote.findUnique({ where: { procesoId_loteId: { procesoId, loteId } } });
 

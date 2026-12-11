@@ -54,6 +54,8 @@ const TRAZOS = {
   embriones: 'M5 12a7 7 0 1 0 14 0 7 7 0 1 0-14 0M8.5 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M11.5 15a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
   tratamiento: 'M4 7h16v12H4zM9 7V5h6v2M12 10v6M9 13h6',
   check: 'M5 12l5 5L20 7',
+  // Avisos al superadmin (11/12): una campana.
+  campana: 'M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2 2 0 0 0 4 0',
   // Objetivos y tareas (06/12): una tablilla con un tilde.
   tareas: 'M9 3h6v3H9zM8 4.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1h-2M9 14l2 2 4-4',
   // Pasto de los potreros (26/11): unas matas de pasto sobre el suelo.

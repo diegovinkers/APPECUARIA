@@ -24,7 +24,7 @@ describe('menuPara', () => {
     expect(panel(superadmin)).toEqual({
       Campo: ['pecuaria', 'parcelas'],
       Pecuaria: ['importar', 'configuracion'],
-      Administración: ['usuarios', 'roles'],
+      Administración: ['usuarios', 'roles', 'avisos'],
     });
     expect(claves(m.registrar)).toEqual(claves(REGISTRAR));
   });
@@ -61,6 +61,14 @@ describe('menuPara', () => {
     expect(claves(menuPara(direccion).principal)).toEqual(['inicio', 'potreros', 'procesos', 'registro']);
     expect(claves(menuPara(direccion).abajo)).toEqual(['inicio', 'potreros', 'procesos', 'registro']);
     expect(menuPara(direccion).registrar).toEqual([]);
+  });
+
+  it('Avisos (anulaciones y reversiones, 11/12): solo el superadmin', () => {
+    const item = menuPara(superadmin).panel.flatMap((g) => g.items).find((i) => i.clave === 'avisos');
+    expect(item.ruta).toBe('/avisos');
+    for (const user of [encargado, capataz, direccion, admin]) {
+      expect(menuPara(user).panel.flatMap((g) => g.items).some((i) => i.clave === 'avisos'), user.nombre).toBe(false);
+    }
   });
 
   it('un administrador sin Pecuaria ve solo Administración', () => {

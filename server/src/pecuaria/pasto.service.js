@@ -140,7 +140,7 @@ export async function campoDeLectura(id) {
 
 // Anula una lectura de una recorrida. Las de un movimiento se anulan
 // revirtiendo el movimiento.
-export async function anularLectura(id, usuarioId) {
+export async function anularLectura(id, usuarioId, { motivo = null } = {}) {
   const lid = parseId(id);
   const l = lid && (await prisma.lecturaPasto.findUnique({ where: { id: lid }, include: { potrero: { select: { nombre: true } } } }));
   if (!l) throw notFound('Lectura de pasto no encontrada');
@@ -148,12 +148,12 @@ export async function anularLectura(id, usuarioId) {
   if (l.movimientoId != null) throw badRequest('Esta lectura se anotó con un movimiento: se anula revirtiendo el movimiento');
   const anulada = await prisma.lecturaPasto.update({
     where: { id: l.id },
-    data: { anulada: true, anuladaEn: new Date(), anuladaPorId: usuarioId },
+    data: { anulada: true, anuladaEn: new Date(), anuladaPorId: usuarioId, motivoAnulacion: motivo },
     include: { usuario: { select: { nombre: true } } },
   });
   return {
     lectura: aLectura(anulada),
-    auditoria: { id: l.id, potrero: l.potrero.nombre, fecha: fechaISO(l.fecha), altura: l.altura, momento: l.momento, grupoId: l.grupoId },
+    auditoria: { id: l.id, potrero: l.potrero.nombre, fecha: fechaISO(l.fecha), altura: l.altura, momento: l.momento, grupoId: l.grupoId, motivo },
   };
 }
 

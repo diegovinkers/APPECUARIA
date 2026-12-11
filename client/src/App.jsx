@@ -18,6 +18,8 @@ import ProfilePage from './pages/ProfilePage';
 import RegistrarPage from './pages/RegistrarPage';
 import RolesPage from './pages/RolesPage';
 import UsersPage from './pages/UsersPage';
+import AvisosPage from './pages/AvisosPage';
+import { SOLO_SUPERADMIN } from './navegacion/menu';
 import RegistroPage from './pages/pecuaria/RegistroPage';
 import HistorialDetallePage from './pages/pecuaria/HistorialDetallePage';
 import MoverEntreCamposPage from './pages/pecuaria/MoverEntreCamposPage';
@@ -123,6 +125,10 @@ export default function App() {
                   </Route>
                   <Route element={<ProtectedRoute permiso="roles:VER" />}>
                     <Route path="/roles" element={<RolesPage />} />
+                  </Route>
+                  {/* Las anulaciones y reversiones de todos (11/12): solo el superadmin. */}
+                  <Route element={<ProtectedRoute permiso={SOLO_SUPERADMIN} />}>
+                    <Route path="/avisos" element={<AvisosPage />} />
                   </Route>
 
                   <Route path="*" element={<Navigate to="/" replace />} />

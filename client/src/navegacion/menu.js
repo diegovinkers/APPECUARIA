@@ -51,6 +51,8 @@ export const PANEL = [
     items: [
       { clave: 'usuarios', texto: 'Usuarios', ruta: '/users', icono: 'usuarios', requiere: 'usuarios:VER' },
       { clave: 'roles', texto: 'Roles y permisos', ruta: '/roles', icono: 'roles', requiere: 'roles:VER' },
+      // Las anulaciones y reversiones de todos (11/12): solo el superadmin.
+      { clave: 'avisos', texto: 'Avisos', ruta: '/avisos', icono: 'campana', requiere: SOLO_SUPERADMIN },
     ],
   },
 ];

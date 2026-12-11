@@ -199,7 +199,7 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
     expect((await stock(campo.id)).porCategoria).toEqual(SIEMPRE);
 
     // Anular la ecografía: la parte deja también el proceso viejo.
-    await agent.post(`${API}/procesos/${nuevo.id}/cargas/${eco.grupoId ?? eco.ficha.etapas.find((e) => e.clave === 'DIAGNOSTICO').cargas[0].grupoId}/anular`).expect(200);
+    await agent.post(`${API}/procesos/${nuevo.id}/cargas/${eco.grupoId ?? eco.ficha.etapas.find((e) => e.clave === 'DIAGNOSTICO').cargas[0].grupoId}/anular`).send({ motivo: 'Prueba' }).expect(200);
     expect(await prisma.procesoLote.count({ where: { loteId: parteVacias.id } })).toBe(0);
     expect(await lote(paridas)).toMatchObject({ cabezas: 50 });
     // (la reversión queda con la fecha de hoy: lo que sigue va desde hoy)
@@ -236,7 +236,7 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
 
     // Anular el destete: las madres vuelven a estar paridas en el viejo.
     const grupo = destete.ficha.etapas.find((e) => e.clave === 'DESTETE').cargas[0].grupoId;
-    await agent.post(`${API}/procesos/${proceso.id}/cargas/${grupo}/anular`).expect(200);
+    await agent.post(`${API}/procesos/${proceso.id}/cargas/${grupo}/anular`).send({ motivo: 'Prueba' }).expect(200);
     expect(await roles(proceso.id)).toEqual(
       expect.arrayContaining([
         [paridas.nombre, 'PARIDAS', '2026-09', 'está'],
@@ -260,7 +260,7 @@ describe('nuevo entore con ternero al pie y destete (fase 7)', () => {
     await parirSeptiembre(base);
     const paridas = await paridasDe(base.proceso.id, '2026-09');
     const nuevo = (await base.agent.post(`${API}/procesos`).send({ fecha: '2026-11-01', modalidad: 'TOROS', lineas: [{ loteId: paridas.id }] }).expect(201)).body.proceso;
-    await base.agent.post(`${API}/procesos/${nuevo.id}/anular`).expect(200);
+    await base.agent.post(`${API}/procesos/${nuevo.id}/anular`).send({ motivo: 'Prueba' }).expect(200);
     expect(await prisma.procesoLote.findFirst({ where: { procesoId: base.proceso.id, loteId: paridas.id } })).toMatchObject({ rol: 'PARIDAS', hasta: null });
   });
 });

@@ -12,6 +12,7 @@ import { DestinoFiltros, PanelFiltrosProvider, usePanelFiltros } from './PanelFi
 import Icono from './Icono';
 import PanelAsistente from './PanelAsistente';
 import BorradorPendiente from './BorradorPendiente';
+import { EVENTO_AVISOS, getCuantosAvisos } from '../api/avisos';
 import useTirarParaActualizar from '../hooks/useTirarParaActualizar';
 import useTeclado from '../hooks/useTeclado';
 
@@ -260,7 +261,7 @@ export function RuedaActualizar({ distancia, listo, actualizando }) {
 // Es activo si la dirección empieza con la ruta (o con `activoEn`).
 const activo = (pathname, item) => pathname === item.ruta || pathname.startsWith(`${item.activoEn ?? item.ruta}/`) || pathname === item.activoEn;
 
-export function ContenidoPanel({ menu, achicado = false, onCerrar, onSalir }) {
+export function ContenidoPanel({ menu, achicado = false, cuentas = {}, onCerrar, onSalir }) {
   const { pathname } = useLocation();
   const { campos, campo } = useEstancia();
   const { user } = useAuth();
@@ -300,6 +301,12 @@ export function ContenidoPanel({ menu, achicado = false, onCerrar, onSalir }) {
                   <Icono nombre={item.icono} />
                   {!achicado && item.texto}
                   {achicado && <span className="sr-only">{item.texto}</span>}
+                  {/* Cuántos nuevos (los avisos del superadmin, 11/12). */}
+                  {cuentas[item.clave] > 0 && (
+                    <span className="ml-auto rounded-full bg-red-600 px-2 text-xs font-bold leading-5 text-white" data-testid={`cuenta-${item.clave}`}>
+                      {cuentas[item.clave]}
+                    </span>
+                  )}
                 </Link>
               ),
             )}
@@ -420,6 +427,24 @@ function MarcoInterno() {
   const conAsistente = conMenu && puede(user, 'pecuaria:VER');
   // El filtro de raza, también solo para quien ve Pecuaria.
   const conPecuaria = conAsistente;
+  // Avisos al superadmin (11/12): cuántas anulaciones o reversiones no vio.
+  // Se pide al cambiar de pantalla y cuando marca uno como visto.
+  const esSuper = conMenu && Boolean(user?.esSuperadmin);
+  const [avisosNuevos, setAvisosNuevos] = useState(0);
+  useEffect(() => {
+    if (!esSuper) return undefined;
+    let vigente = true;
+    const pedir = () =>
+      getCuantosAvisos()
+        .then(({ data }) => vigente && setAvisosNuevos(data?.nuevos ?? 0))
+        .catch(() => {});
+    pedir();
+    window.addEventListener(EVENTO_AVISOS, pedir);
+    return () => {
+      vigente = false;
+      window.removeEventListener(EVENTO_AVISOS, pedir);
+    };
+  }, [esSuper, location.pathname]);
 
   async function salir() {
     setMenuAbierto(false);
@@ -554,9 +579,18 @@ function MarcoInterno() {
           onClick={() => setMenuAbierto((a) => !a)}
           aria-label="Menú"
           aria-expanded={menuAbierto}
-          className="rounded-md p-1.5 hover:bg-white/15"
+          className="relative rounded-md p-1.5 hover:bg-white/15"
         >
           <Icono nombre={menuAbierto ? 'cerrar' : 'menu'} className="h-6 w-6" />
+          {avisosNuevos > 0 && !menuAbierto && (
+            <span
+              className="absolute -right-1 -top-1 min-w-[1.15rem] rounded-full bg-red-600 px-1 text-center text-[11px] font-bold leading-[1.15rem] text-white"
+              data-testid="avisos-nuevos"
+              title={`${avisosNuevos} ${avisosNuevos === 1 ? 'aviso nuevo' : 'avisos nuevos'}`}
+            >
+              {avisosNuevos > 99 ? '99+' : avisosNuevos}
+            </span>
+          )}
         </button>
       </header>
 
@@ -571,7 +605,7 @@ function MarcoInterno() {
             aria-label="Menú"
             className="absolute right-2 top-[56px] flex max-h-[calc(100vh-72px)] w-[min(20rem,calc(100vw-1rem))] flex-col rounded-xl border border-suelo-200 bg-superficie p-3 shadow-xl"
           >
-            <ContenidoPanel menu={menu} onCerrar={() => setMenuAbierto(false)} onSalir={salir} />
+            <ContenidoPanel menu={menu} cuentas={{ avisos: avisosNuevos }} onCerrar={() => setMenuAbierto(false)} onSalir={salir} />
           </div>
         </div>
       )}

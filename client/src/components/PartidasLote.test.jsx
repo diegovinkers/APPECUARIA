@@ -10,6 +10,19 @@ const { AparteLote, DeDondeSon, cuerpoCompletar } = await import('./PartidasLote
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+// Toda anulación pide el motivo (11/12): la ventana de la app, no el cartel del navegador.
+async function conMotivo(contenedor, texto = 'Se cargó mal') {
+  const ventana = contenedor.querySelector('[data-testid="confirmar-con-motivo"]');
+  if (!ventana) throw new Error('No apareció la ventana del motivo');
+  const t = ventana.querySelector('textarea');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, texto);
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => ventana.querySelector('button[type="submit"]').click());
+}
+
+
 const partidas = [
   { id: 1, origen: 'EXISTENCIA_INICIAL', yaEstaban: true, zafra: null, cabezas: 30, estimado: true, texto: 'Ya estaban · sin dato', falta: ['origen', 'zafra', 'nacimiento'] },
   { id: 2, origen: 'NACIDO', yaEstaban: false, zafra: '26', nacimientoDesde: '2026-09-15', nacimientoHasta: '2026-09-15', cabezas: 10, estimado: false, texto: 'Nacidos acá el 15/09/2026 · zafra 26', falta: [] },
@@ -83,6 +96,7 @@ describe('las partidas y el aparte en la ficha del lote', () => {
     await act(async () => boton('Guardar').click());
     expect(api.anotarAparte).toHaveBeenCalledWith(5, expect.objectContaining({ tamano: 'COLA' }));
     await act(async () => boton('Anular').click());
-    expect(api.anularAparte).toHaveBeenCalledWith(7);
+    await conMotivo(contenedor, 'No era punta');
+    expect(api.anularAparte).toHaveBeenCalledWith(7, 'No era punta');
   });
 });

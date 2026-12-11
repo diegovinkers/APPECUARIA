@@ -72,6 +72,8 @@ model Usuario {
   lluviaAnulada       LecturaLluvia[]    @relation("LecturaLluviaAnulador")
   tareasCreadas       Tarea[]            @relation("TareaCreador")
   tareasHechas        Tarea[]            @relation("TareaHecha")
+  avisosHechos        Aviso[]            @relation("AvisoQuien")
+  avisosVistos        Aviso[]            @relation("AvisoVisto")
 
   preciosCorregidos      PrecioMercado[]     @relation("PrecioCorregidoPor")
   partidas               Partida[]
@@ -212,6 +214,7 @@ model Auditoria {
   ip        String?  @db.VarChar(45)
 
   usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  avisos  Aviso[]
 
   @@index([fecha])
   @@index([usuarioId])
@@ -1460,20 +1463,22 @@ enum MomentoPasto {
 /// del movimiento (y se anulan si se revierte); las de una recorrida
 /// comparten `grupoId`. Nada se borra: se anula.
 model LecturaPasto {
-  id           Int          @id @default(autoincrement())
-  potreroId    Int          @map("potrero_id")
-  campoId      Int          @map("campo_id")
-  fecha        DateTime     @db.Date
-  altura       AlturaPasto
-  momento      MomentoPasto
-  movimientoId Int?         @map("movimiento_id")
-  grupoId      String?      @map("grupo_id") @db.VarChar(36)
-  nota         String?      @db.VarChar(255)
-  usuarioId    Int?         @map("usuario_id")
-  creadoEn     DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
-  anulada      Boolean      @default(false)
-  anuladaEn    DateTime?    @map("anulada_en") @db.Timestamptz(3)
-  anuladaPorId Int?         @map("anulada_por_id")
+  id              Int          @id @default(autoincrement())
+  potreroId       Int          @map("potrero_id")
+  campoId         Int          @map("campo_id")
+  fecha           DateTime     @db.Date
+  altura          AlturaPasto
+  momento         MomentoPasto
+  movimientoId    Int?         @map("movimiento_id")
+  grupoId         String?      @map("grupo_id") @db.VarChar(36)
+  nota            String?      @db.VarChar(255)
+  usuarioId       Int?         @map("usuario_id")
+  creadoEn        DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  anulada         Boolean      @default(false)
+  anuladaEn       DateTime?    @map("anulada_en") @db.Timestamptz(3)
+  anuladaPorId    Int?         @map("anulada_por_id")
+  /// Por qué se anuló (obligatorio desde el 11/12/2026).
+  motivoAnulacion String?      @map("motivo_anulacion") @db.VarChar(255)
 
   potrero    Potrero     @relation(fields: [potreroId], references: [id], onDelete: Restrict)
   campo      Campo       @relation(fields: [campoId], references: [id], onDelete: Restrict)
@@ -1493,18 +1498,20 @@ model LecturaPasto {
 /// corrigiendo los potreros que se quiera. Los acumulados y las medias se
 /// calculan (lluvia.js). 0 mm = "se miró y no llovió". Nada se edita: se anula.
 model LecturaLluvia {
-  id           Int       @id @default(autoincrement())
-  potreroId    Int       @map("potrero_id")
-  campoId      Int       @map("campo_id")
-  fecha        DateTime  @db.Date
-  mm           Decimal   @db.Decimal(5, 1)
-  grupoId      String    @map("grupo_id") @db.VarChar(36)
-  nota         String?   @db.VarChar(255)
-  usuarioId    Int?      @map("usuario_id")
-  creadoEn     DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
-  anulada      Boolean   @default(false)
-  anuladaEn    DateTime? @map("anulada_en") @db.Timestamptz(3)
-  anuladaPorId Int?      @map("anulada_por_id")
+  id              Int       @id @default(autoincrement())
+  potreroId       Int       @map("potrero_id")
+  campoId         Int       @map("campo_id")
+  fecha           DateTime  @db.Date
+  mm              Decimal   @db.Decimal(5, 1)
+  grupoId         String    @map("grupo_id") @db.VarChar(36)
+  nota            String?   @db.VarChar(255)
+  usuarioId       Int?      @map("usuario_id")
+  creadoEn        DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  anulada         Boolean   @default(false)
+  anuladaEn       DateTime? @map("anulada_en") @db.Timestamptz(3)
+  anuladaPorId    Int?      @map("anulada_por_id")
+  /// Por qué se anuló (obligatorio desde el 11/12/2026).
+  motivoAnulacion String?   @map("motivo_anulacion") @db.VarChar(255)
 
   potrero    Potrero  @relation(fields: [potreroId], references: [id], onDelete: Restrict)
   campo      Campo    @relation(fields: [campoId], references: [id], onDelete: Restrict)
@@ -1537,23 +1544,51 @@ enum MedidaTarea {
   PASTO_SEMANAL
 }
 
+/// Avisos al superadmin (11/12/2026, cambios del sábado §8): cada vez que
+/// alguien anula o revierte algo, qué fue, quién, cuándo y el motivo. Se marca
+/// "Visto". Nada se borra; sirve también para un resumen semanal (por fecha).
+model Aviso {
+  id          Int       @id @default(autoincrement())
+  /// El código de la auditoría: MOVIMIENTO_REVERTIDO, EVENTO_ANULADO...
+  accion      String    @db.VarChar(50)
+  /// Qué fue, en una oración ("Se revirtió un movimiento: 20 Terneros de 8.1 a 12").
+  que         String    @db.VarChar(500)
+  motivo      String?   @db.VarChar(255)
+  usuarioId   Int?      @map("usuario_id")
+  /// La fila de la auditoría con todo el detalle.
+  auditoriaId Int?      @map("auditoria_id")
+  entidad     String?   @db.VarChar(50)
+  entidadId   String?   @map("entidad_id") @db.VarChar(50)
+  creadoEn    DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+  vistoEn     DateTime? @map("visto_en") @db.Timestamptz(3)
+  vistoPorId  Int?      @map("visto_por_id")
+
+  usuario   Usuario?   @relation("AvisoQuien", fields: [usuarioId], references: [id], onDelete: Restrict)
+  vistoPor  Usuario?   @relation("AvisoVisto", fields: [vistoPorId], references: [id], onDelete: Restrict)
+  auditoria Auditoria? @relation(fields: [auditoriaId], references: [id], onDelete: Restrict)
+
+  @@index([creadoEn])
+  @@index([vistoEn])
+  @@map("aviso")
+}
+
 model Tarea {
-  id            Int         @id @default(autoincrement())
-  tipo          TipoTarea   @default(TAREA)
-  titulo        String      @db.VarChar(120)
-  campoId       Int         @map("campo_id")
-  potreroId     Int?        @map("potrero_id")
+  id            Int          @id @default(autoincrement())
+  tipo          TipoTarea    @default(TAREA)
+  titulo        String       @db.VarChar(120)
+  campoId       Int          @map("campo_id")
+  potreroId     Int?         @map("potrero_id")
   /// Para cuándo (una tarea) o el plazo (un objetivo).
-  fecha         DateTime    @db.Date
-  estado        EstadoTarea @default(PENDIENTE)
+  fecha         DateTime     @db.Date
+  estado        EstadoTarea  @default(PENDIENTE)
   /// Si se mide solo (un objetivo): qué cuenta y la meta (N).
   medida        MedidaTarea?
   meta          Int?
-  hechaEn       DateTime?   @map("hecha_en") @db.Timestamptz(3)
-  hechaPorId    Int?        @map("hecha_por_id")
-  creadoPorId   Int         @map("creado_por_id")
-  creadoEn      DateTime    @default(now()) @map("creado_en") @db.Timestamptz(3)
-  actualizadoEn DateTime    @updatedAt @map("actualizado_en") @db.Timestamptz(3)
+  hechaEn       DateTime?    @map("hecha_en") @db.Timestamptz(3)
+  hechaPorId    Int?         @map("hecha_por_id")
+  creadoPorId   Int          @map("creado_por_id")
+  creadoEn      DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  actualizadoEn DateTime     @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
   campo     Campo    @relation(fields: [campoId], references: [id], onDelete: Restrict)
   potrero   Potrero? @relation(fields: [potreroId], references: [id], onDelete: Restrict)
@@ -1672,18 +1707,20 @@ enum TamanoAparte {
 /// apartó por tamaño. Con historial: nada se borra; el vigente es el último
 /// sin anular. Una parte que se separa hereda el del lote del que salió.
 model Aparte {
-  id           Int          @id @default(autoincrement())
-  loteId       Int          @map("lote_id")
-  tamano       TamanoAparte
-  fecha        DateTime     @db.Date
+  id              Int          @id @default(autoincrement())
+  loteId          Int          @map("lote_id")
+  tamano          TamanoAparte
+  fecha           DateTime     @db.Date
   /// El movimiento donde se hizo (al separar o sacar de la Manga). null si se anotó suelto.
-  movimientoId Int?         @map("movimiento_id")
+  movimientoId    Int?         @map("movimiento_id")
   /// Si se heredó del lote del que salió la parte: ese aparte.
-  heredadoDeId Int?         @map("heredado_de_id")
-  usuarioId    Int?         @map("usuario_id")
-  creadoEn     DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
-  anuladoEn    DateTime?    @map("anulado_en") @db.Timestamptz(3)
-  anuladoPorId Int?         @map("anulado_por_id")
+  heredadoDeId    Int?         @map("heredado_de_id")
+  usuarioId       Int?         @map("usuario_id")
+  creadoEn        DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+  anuladoEn       DateTime?    @map("anulado_en") @db.Timestamptz(3)
+  anuladoPorId    Int?         @map("anulado_por_id")
+  /// Por qué se anuló (obligatorio desde el 11/12/2026).
+  motivoAnulacion String?      @map("motivo_anulacion") @db.VarChar(255)
 
   lote       Lote        @relation(fields: [loteId], references: [id], onDelete: Restrict)
   movimiento Movimiento? @relation(fields: [movimientoId], references: [id], onDelete: Restrict)

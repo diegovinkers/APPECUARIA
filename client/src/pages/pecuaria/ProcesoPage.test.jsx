@@ -25,6 +25,19 @@ vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { esSupera
 const { default: ProcesoPage } = await import('./ProcesoPage.jsx');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+// Toda anulación pide el motivo (11/12): la ventana de la app, no el cartel del navegador.
+async function conMotivo(contenedor, texto = 'Se cargó mal') {
+  const ventana = contenedor.querySelector('[data-testid="confirmar-con-motivo"]');
+  if (!ventana) throw new Error('No apareció la ventana del motivo');
+  const t = ventana.querySelector('textarea');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, texto);
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => ventana.querySelector('button[type="submit"]').click());
+}
+
+
 const etapa = (clave, nombre, estado, extra = {}) => ({ clave, nombre, linea: true, unica: true, estado, fecha: null, cargas: [], ...extra });
 const FIN = {
   clave: 'FIN_SERVICIO',
@@ -208,7 +221,9 @@ describe('cronograma, stock y lo que se cargó', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     await montar();
     await act(async () => boton('Anular', cargada('INICIO')).click());
-    expect(api.anularCargaProceso).toHaveBeenCalledWith(7, 'g1');
+    await conMotivo(contenedor, 'Se cargó en el proceso equivocado');
+    expect(api.anularCargaProceso).toHaveBeenCalledWith(7, 'g1', 'Se cargó en el proceso equivocado');
+    expect(window.confirm).not.toHaveBeenCalled();
   });
 });
 

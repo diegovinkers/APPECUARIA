@@ -219,15 +219,15 @@ describe('recorrida', () => {
     const { agent, A, P1, P2 } = await preparar();
     await agent.post('/api/pecuaria/pasto').send({ fecha: '2026-11-20', lecturas: [{ potreroId: P1.id, altura: 'ALTO' }] }).expect(201);
     const [recorrida] = await lecturas();
-    await agent.post(`/api/pecuaria/pasto/${recorrida.id}/anular`).expect(200);
+    await agent.post(`/api/pecuaria/pasto/${recorrida.id}/anular`).send({ motivo: 'Prueba' }).expect(200);
     expect((await prisma.lecturaPasto.findUnique({ where: { id: recorrida.id } })).anulada).toBe(true);
-    await agent.post(`/api/pecuaria/pasto/${recorrida.id}/anular`).expect(409);
+    await agent.post(`/api/pecuaria/pasto/${recorrida.id}/anular`).send({ motivo: 'Prueba' }).expect(409);
     const [audit] = await auditoria('PASTO_ANULADO');
     expect(audit.detalle).toMatchObject({ id: recorrida.id, potrero: '1', altura: 'ALTO' });
 
     await mover(agent, { loteOrigenId: A.id, cabezas: 100, destinoPotreroId: P2.id, fecha: '2026-11-21', pastoDestino: 'ALTO' }).expect(201);
     const deMov = (await lecturas()).find((l) => l.movimientoId != null);
-    const res = await agent.post(`/api/pecuaria/pasto/${deMov.id}/anular`).expect(400);
+    const res = await agent.post(`/api/pecuaria/pasto/${deMov.id}/anular`).send({ motivo: 'Prueba' }).expect(400);
     expect(res.body.errors[0]).toMatch(/revirtiendo el movimiento/);
   });
 });
@@ -240,7 +240,7 @@ describe('listas y fichas', () => {
     await mover(agent, { loteOrigenId: A.id, cabezas: 100, destinoPotreroId: P2.id, fecha: '2026-11-16', pastoOrigen: 'MEDIO', pastoDestino: 'ALTO' }).expect(201);
     await agent.post('/api/pecuaria/pasto').send({ fecha: '2026-11-18', lecturas: [{ potreroId: P2.id, altura: 'BAJO' }] }).expect(201);
     const ultima = (await lecturas()).at(-1);
-    await agent.post(`/api/pecuaria/pasto/${ultima.id}/anular`).expect(200);
+    await agent.post(`/api/pecuaria/pasto/${ultima.id}/anular`).send({ motivo: 'Prueba' }).expect(200);
 
     const p1 = await enLista(agent, campo, P1);
     expect(p1.pasto).toEqual({ altura: 'MEDIO', fecha: '2026-11-16', momento: 'SALIDA' });
@@ -306,6 +306,6 @@ describe('permisos y alcance', () => {
     await bob.post('/api/pecuaria/pasto').send({ lecturas: [{ potreroId: P1.id, altura: 'BAJO' }] }).expect(201);
     // Anular pide ANULAR.
     const [l] = await lecturas();
-    await bob.post(`/api/pecuaria/pasto/${l.id}/anular`).expect(403);
+    await bob.post(`/api/pecuaria/pasto/${l.id}/anular`).send({ motivo: 'Prueba' }).expect(403);
   });
 });

@@ -38,3 +38,11 @@ export function soloSesion(req, res, next) {
   next();
 }
 soloSesion.permiso = 'sesion';
+
+// Solo el superadmin (los avisos de las anulaciones, 11/12/2026).
+export const SOLO_SUPERADMIN = 'Esto lo ve solo el superadministrador';
+export function soloSuperadmin(req, res, next) {
+  if (!req.user?.esSuperadmin) throw forbidden(SOLO_SUPERADMIN);
+  next();
+}
+soloSuperadmin.permiso = 'superadmin';

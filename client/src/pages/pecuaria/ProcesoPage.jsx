@@ -4,6 +4,7 @@ import { anularCargaProceso, anularProceso, asociarSueltos, cerrarProceso, desca
 import { NOMBRE_ETAPA, esEmbriones, porTandas } from '../../components/procesos';
 import { getErrorMessages } from '../../api/axios';
 import usePuede from '../../hooks/usePuede';
+import ConfirmarConMotivo from '../../components/ConfirmarConMotivo';
 import { ErrorList, Notice, inputClass } from '../../components/ui';
 import { formatFecha, formatNumero } from '../../components/pecuaria';
 import {
@@ -39,6 +40,8 @@ export default function ProcesoPage() {
   const [errors, setErrors] = useState([]);
   const [aviso, setAviso] = useState(location.state?.aviso ?? null);
   const [menu, setMenu] = useState(false);
+  // Anular una carga o el proceso (11/12): con el motivo, en la ventana de la app.
+  const [anulando, setAnulando] = useState(null); // { titulo, lineas, ok, hacer(motivo) }
   const [renombrando, setRenombrando] = useState(false);
   const [nombre, setNombre] = useState('');
   // Eventos sueltos de los lotes del proceso, para sumarlos (diseño §13).
@@ -69,18 +72,16 @@ export default function ProcesoPage() {
     }
   }
 
-  async function anular(carga, etapa) {
-    const movidos = carga.movimientos?.length ? ' Sus movimientos se deshacen (los potreros vuelven a como estaban).' : '';
-    if (!window.confirm(`¿Anular ${etapa.nombre.toLowerCase()} del ${formatFecha(carga.fecha)}?${movidos} Queda registrado, tachado, y se puede volver a cargar.`)) return;
-    try {
-      await anularCargaProceso(Number(id), carga.grupoId);
-      setErrors([]);
-      setAviso('Anulado.');
-      await cargar();
-    } catch (error) {
-      setAviso(null);
-      setErrors(getErrorMessages(error, 'No se pudo anular'));
-    }
+  function anular(carga, etapa) {
+    setAnulando({
+      titulo: `¿Anular ${etapa.nombre.toLowerCase()} del ${formatFecha(carga.fecha)}?`,
+      lineas: [
+        ...(carga.movimientos?.length ? ['Sus movimientos se deshacen (los potreros vuelven a como estaban).'] : []),
+        'Queda registrado, tachado, y se puede volver a cargar.',
+      ],
+      ok: 'Anulado.',
+      hacer: (motivo) => anularCargaProceso(Number(id), carga.grupoId, motivo),
+    });
   }
 
   async function descartar(item, descartada) {
@@ -132,17 +133,14 @@ export default function ProcesoPage() {
     }
   }
 
-  async function anularTodo() {
+  function anularTodo() {
     setMenu(false);
-    if (!window.confirm('¿Anular el proceso entero? Queda registrado, tachado. Solo se puede si ninguna carga movió animales.')) return;
-    try {
-      await anularProceso(Number(id));
-      setErrors([]);
-      setAviso('El proceso quedó anulado.');
-      await cargar();
-    } catch (error) {
-      setErrors(getErrorMessages(error, 'No se pudo anular el proceso'));
-    }
+    setAnulando({
+      titulo: '¿Anular el proceso entero?',
+      lineas: ['Queda registrado, tachado. Solo se puede si ninguna carga movió animales.'],
+      ok: 'El proceso quedó anulado.',
+      hacer: (motivo) => anularProceso(Number(id), motivo),
+    });
   }
 
   if (!datos) {
@@ -389,6 +387,21 @@ export default function ProcesoPage() {
             ))}
           </ol>
         </>
+      )}
+      {anulando && (
+        <ConfirmarConMotivo
+          titulo={anulando.titulo}
+          lineas={anulando.lineas}
+          boton="Anular"
+          onCerrar={() => setAnulando(null)}
+          onConfirmar={async (motivo) => {
+            await anulando.hacer(motivo);
+            setAnulando(null);
+            setErrors([]);
+            setAviso(anulando.ok);
+            await cargar();
+          }}
+        />
       )}
     </main>
   );

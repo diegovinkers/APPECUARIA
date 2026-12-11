@@ -1658,7 +1658,7 @@ async function revisarCierre(tx, procesoId) {
 // Anula una carga: revierte sus movimientos (del último al primero; solo si
 // después no hubo otros cambios en esos potreros), anula sus anclas y deja los
 // lotes del proceso como estaban antes. Todo junto o nada.
-export async function anularCarga(id, grupoId, usuarioId) {
+export async function anularCarga(id, grupoId, usuarioId, { motivo = null } = {}) {
   const procesoId = parseId(id);
   const r = await prisma.$transaction(async (tx) => {
     const proceso = procesoId && (await tx.proceso.findUnique({ where: { id: procesoId } }));
@@ -1728,7 +1728,7 @@ export async function anularCarga(id, grupoId, usuarioId) {
         }
       }
     }
-    await tx.eventoRegistro.updateMany({ where: { id: { in: anclas.map((a) => a.id) }, anulado: false }, data: { anulado: true, anuladoEn: new Date(), anuladoPorId: usuarioId } });
+    await tx.eventoRegistro.updateMany({ where: { id: { in: anclas.map((a) => a.id) }, anulado: false }, data: { anulado: true, anuladoEn: new Date(), anuladoPorId: usuarioId, motivoAnulacion: motivo } });
     await revisarCierre(tx, proceso.id);
     return { proceso, anclas, movimientos };
   }, TX);
@@ -1742,6 +1742,7 @@ export async function anularCarga(id, grupoId, usuarioId) {
       registros: r.anclas.map((a) => a.id),
       lotes: r.anclas.map((a) => ({ lote: a.lote?.nombre ?? null, cabezas: a.cabezas })),
       movimientosRevertidos: r.movimientos,
+      motivo,
     },
   };
 }
@@ -1758,7 +1759,7 @@ export async function cerrar(id, { nota } = {}) {
 
 // Anular el proceso entero: solo si ninguna carga vigente movió animales
 // (esas se anulan primero, de la última a la primera).
-export async function anularProceso(id, usuarioId) {
+export async function anularProceso(id, usuarioId, { motivo = null } = {}) {
   const procesoId = parseId(id);
   const r = await prisma.$transaction(async (tx) => {
     const p = procesoId && (await tx.proceso.findUnique({ where: { id: procesoId } }));
@@ -1767,11 +1768,11 @@ export async function anularProceso(id, usuarioId) {
     if (p.estado === 'ANULADO') throw conflict('El proceso ya está anulado');
     const conMovimientos = await tx.eventoMovimiento.count({ where: { procesoId: p.id, tipo: 'PROCESO', revertidoPor: null, movimientos: { some: {} } } });
     if (conMovimientos) throw conflict('Este proceso tiene cargas que movieron animales: anulalas primero, de la última a la primera');
-    const anuladas = await tx.eventoRegistro.updateMany({ where: { procesoId: p.id, anulado: false }, data: { anulado: true, anuladoEn: new Date(), anuladoPorId: usuarioId } });
+    const anuladas = await tx.eventoRegistro.updateMany({ where: { procesoId: p.id, anulado: false }, data: { anulado: true, anuladoEn: new Date(), anuladoPorId: usuarioId, motivoAnulacion: motivo } });
     const despues = await tx.proceso.update({ where: { id: p.id }, data: { estado: 'ANULADO' } });
     return { p, despues, anclas: anuladas.count };
   }, TX);
-  return { proceso: toProceso(r.despues), auditoria: { nombre: r.p.nombre, anclasAnuladas: r.anclas } };
+  return { proceso: toProceso(r.despues), auditoria: { nombre: r.p.nombre, anclasAnuladas: r.anclas, motivo } };
 }
 
 const CARGAS = {

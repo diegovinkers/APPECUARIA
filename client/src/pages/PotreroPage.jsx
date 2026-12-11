@@ -17,6 +17,7 @@ import { ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { EnProceso, Hectareas, UsoBadge, aprox, formatFecha, formatNumero } from '../components/pecuaria';
 import usePuede, { useVeValor } from '../hooks/usePuede';
 import HistorialPotrero from '../components/HistorialPotrero';
+import ConfirmarConMotivo from '../components/ConfirmarConMotivo';
 import { altura, diasCortos, hace } from '../components/pasto';
 import { rutaLluvia, rutaPasto } from '../navegacion/menu';
 import useFeedlotCampo from '../hooks/useFeedlotCampo';
@@ -46,6 +47,8 @@ export default function PotreroPage() {
   const [potrero, setPotrero] = useState(null);
   const [historial, setHistorial] = useState(null);
   const [modo, setModo] = useState(null); // 'stock' | 'uso' | 'hectareas'
+  // Anular pasto o lluvia (11/12): con el motivo, en la ventana de la app.
+  const [anulando, setAnulando] = useState(null); // { titulo, lineas, boton, ok, hacer(motivo) }
   const [errors, setErrors] = useState([]);
   const [aviso, setAviso] = useState(location.state?.aviso ? { texto: location.state.aviso, tono: 'ok' } : null);
   // El filtro de raza de toda la app (04/12): los lotes de hoy y los números
@@ -241,22 +244,45 @@ export default function PotreroPage() {
             potreroId={potrero.id}
             acciones={{
               puedeAnular: puedo('pecuaria:ANULAR'),
-              anularPasto: (l) => {
-                if (!window.confirm(`¿Anular el pasto ${l.altura.toLowerCase()} del ${formatFecha(l.fecha)}?`)) return;
-                guardar(() => anularPasto(l.id).then(() => null), 'Lectura de pasto anulada.');
-              },
-              anularLluvia: (l) => {
-                if (!window.confirm(`¿Anular la lluvia de ${textoMm(l.mm)} del ${formatFecha(l.fecha)} en este potrero?`)) return;
-                guardar(() => anularLluvia(l.id).then(() => null), 'Lluvia anulada.');
-              },
-              anularCargaLluvia: (l) => {
-                if (!window.confirm(`¿Anular la lluvia del ${formatFecha(l.fecha)} en todos los potreros donde se anotó junto con esta?`)) return;
-                guardar(() => anularCargaLluvia(l.grupoId).then(() => null), 'Lluvia anulada en toda la estancia.');
-              },
+              anularPasto: (l) =>
+                setAnulando({
+                  titulo: '¿Anular el pasto?',
+                  lineas: [`Pasto ${l.altura.toLowerCase()} del ${formatFecha(l.fecha)} en ${potrero.nombre}`],
+                  ok: 'Lectura de pasto anulada.',
+                  hacer: (motivo) => anularPasto(l.id, motivo),
+                }),
+              anularLluvia: (l) =>
+                setAnulando({
+                  titulo: '¿Anular la lluvia?',
+                  lineas: [`${textoMm(l.mm)} del ${formatFecha(l.fecha)} en ${potrero.nombre}`],
+                  ok: 'Lluvia anulada.',
+                  hacer: (motivo) => anularLluvia(l.id, motivo),
+                }),
+              anularCargaLluvia: (l) =>
+                setAnulando({
+                  titulo: '¿Anular la lluvia en toda la estancia?',
+                  lineas: [`La lluvia del ${formatFecha(l.fecha)} en todos los potreros donde se anotó junto con esta`],
+                  ok: 'Lluvia anulada en toda la estancia.',
+                  hacer: (motivo) => anularCargaLluvia(l.grupoId, motivo),
+                }),
             }}
           />
           {potrero.stock?.kilosEstimados && <p className="mt-1.5 text-xs text-suelo-500">≈ Lotes sin pesar: se usa el peso promedio de su categoría (Configuración).</p>}
         </>
+      )}
+      {anulando && (
+        <ConfirmarConMotivo
+          titulo={anulando.titulo}
+          lineas={anulando.lineas}
+          boton="Anular"
+          onCerrar={() => setAnulando(null)}
+          onConfirmar={async (motivo) => {
+            await anulando.hacer(motivo);
+            const ok = anulando.ok;
+            setAnulando(null);
+            await guardar(() => null, ok);
+          }}
+        />
       )}
     </main>
   );

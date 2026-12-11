@@ -97,7 +97,7 @@ describe('anotar', () => {
     await anotar(agent, { campoId: campo.id, fecha: '2026-11-20', lecturas: [{ potreroId: P1.id, mm: 15 }, { potreroId: P2.id, mm: 9 }] }).expect(201);
     await anotar(agent, { campoId: campo.id, fecha: '2026-11-21', lecturas: [{ potreroId: P1.id, mm: 4 }] }).expect(201);
     const l2 = (await lecturas()).find((l) => l.potreroId === P2.id);
-    await agent.post(`/api/pecuaria/lluvia/${l2.id}/anular`).expect(200);
+    await agent.post(`/api/pecuaria/lluvia/${l2.id}/anular`).send({ motivo: 'Prueba' }).expect(200);
     const { body } = await agent.get(`/api/pecuaria/campos/${campo.id}/lluvia?fecha=2026-11-20`).expect(200);
     expect(body.fecha).toBe('2026-11-20');
     expect(body.lecturas).toEqual([expect.objectContaining({ potreroId: P1.id, mm: 15 })]);
@@ -116,16 +116,16 @@ describe('anular', () => {
       ],
     }).expect(201);
     const [l1] = await lecturas({ potreroId: P1.id });
-    await agent.post(`/api/pecuaria/lluvia/${l1.id}/anular`).expect(200);
+    await agent.post(`/api/pecuaria/lluvia/${l1.id}/anular`).send({ motivo: 'Prueba' }).expect(200);
     expect((await prisma.lecturaLluvia.findUnique({ where: { id: l1.id } })).anulada).toBe(true);
-    await agent.post(`/api/pecuaria/lluvia/${l1.id}/anular`).expect(409);
-    await agent.post('/api/pecuaria/lluvia/999999/anular').expect(404);
+    await agent.post(`/api/pecuaria/lluvia/${l1.id}/anular`).send({ motivo: 'Prueba' }).expect(409);
+    await agent.post('/api/pecuaria/lluvia/999999/anular').send({ motivo: 'Prueba' }).expect(404);
 
-    const res = await agent.post(`/api/pecuaria/lluvia/grupo/${body.grupoId}/anular`).expect(200);
+    const res = await agent.post(`/api/pecuaria/lluvia/grupo/${body.grupoId}/anular`).send({ motivo: 'Prueba' }).expect(200);
     expect(res.body.anuladas).toBe(1);
     expect((await lecturas()).every((l) => l.anulada)).toBe(true);
-    await agent.post(`/api/pecuaria/lluvia/grupo/${body.grupoId}/anular`).expect(409);
-    await agent.post('/api/pecuaria/lluvia/grupo/00000000-0000-0000-0000-000000000000/anular').expect(404);
+    await agent.post(`/api/pecuaria/lluvia/grupo/${body.grupoId}/anular`).send({ motivo: 'Prueba' }).expect(409);
+    await agent.post('/api/pecuaria/lluvia/grupo/00000000-0000-0000-0000-000000000000/anular').send({ motivo: 'Prueba' }).expect(404);
 
     const audits = await auditoria('LLUVIA_ANULADA');
     expect(audits).toHaveLength(2);
@@ -147,8 +147,8 @@ describe('permisos y alcance', () => {
     await bob.get(`/api/pecuaria/campos/${otra.id}/lluvia`).expect(404);
     const { body } = await anotar(bob, { campoId: campo.id, lecturas: [{ potreroId: P1.id, mm: 10 }] }).expect(201);
     const [l] = await lecturas();
-    await bob.post(`/api/pecuaria/lluvia/${l.id}/anular`).expect(403);
-    await bob.post(`/api/pecuaria/lluvia/grupo/${body.grupoId}/anular`).expect(403);
+    await bob.post(`/api/pecuaria/lluvia/${l.id}/anular`).send({ motivo: 'Prueba' }).expect(403);
+    await bob.post(`/api/pecuaria/lluvia/grupo/${body.grupoId}/anular`).send({ motivo: 'Prueba' }).expect(403);
   });
 });
 
@@ -160,7 +160,7 @@ describe('ficha', () => {
     await anotar(agent, { campoId: campo.id, fecha: '2026-11-20', lecturas: [{ potreroId: P1.id, mm: 30 }, { potreroId: P2.id, mm: 15 }] }).expect(201);
     await anotar(agent, { campoId: campo.id, fecha: '2026-11-21', lecturas: [{ potreroId: P1.id, mm: 99 }] }).expect(201);
     const mala = (await lecturas()).find((l) => Number(l.mm) === 99);
-    await agent.post(`/api/pecuaria/lluvia/${mala.id}/anular`).expect(200);
+    await agent.post(`/api/pecuaria/lluvia/${mala.id}/anular`).send({ motivo: 'Prueba' }).expect(200);
     return base;
   }
   const potreroDe = (p) => prisma.potrero.findUnique({ where: { id: p.id }, select: { id: true, campoId: true, hectareas: true, tipo: true, campo: { select: { tipo: true } } } });

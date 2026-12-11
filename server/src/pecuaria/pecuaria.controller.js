@@ -411,7 +411,7 @@ export async function postAparte(req, res) {
 }
 
 export async function postAnularAparte(req, res) {
-  const { auditoria } = await anularAparte(req.params.id, req.user.id);
+  const { auditoria } = await anularAparte(req.params.id, req.user.id, { motivo: req.body.motivo });
   await registrar(req, { accion: ACCION.APARTE_ANULADO, entidad: 'aparte', entidadId: Number(req.params.id), detalle: auditoria });
   res.json({ ok: true });
 }
@@ -699,7 +699,7 @@ export async function postDecision(req, res) {
 
 // Anular una carga de un proceso (con sus movimientos).
 export async function postAnularCarga(req, res) {
-  const { auditoria, ...resultado } = await procesos.anularCarga(req.params.id, req.params.grupoId, req.user.id);
+  const { auditoria, ...resultado } = await procesos.anularCarga(req.params.id, req.params.grupoId, req.user.id, { motivo: req.body.motivo });
   await registrar(req, { accion: ACCION.EVENTO_ANULADO, entidad: 'proceso', entidadId: resultado.ficha.proceso.id, detalle: auditoria });
   res.json(resultado);
 }
@@ -711,7 +711,7 @@ export async function postCerrarProceso(req, res) {
 }
 
 export async function postAnularProceso(req, res) {
-  const { auditoria, ...resultado } = await procesos.anularProceso(req.params.id, req.user.id);
+  const { auditoria, ...resultado } = await procesos.anularProceso(req.params.id, req.user.id, { motivo: req.body.motivo });
   await registrar(req, { accion: ACCION.PROCESO_ANULADO, entidad: 'proceso', entidadId: resultado.proceso.id, detalle: auditoria });
   res.json(resultado);
 }
@@ -783,7 +783,7 @@ export async function postRecorridaPasto(req, res) {
 }
 
 export async function postAnularPasto(req, res) {
-  const { auditoria, ...resultado } = await pasto.anularLectura(req.params.id, req.user.id);
+  const { auditoria, ...resultado } = await pasto.anularLectura(req.params.id, req.user.id, { motivo: req.body.motivo });
   await registrar(req, { accion: ACCION.PASTO_ANULADO, entidad: 'lectura_pasto', entidadId: auditoria.id, detalle: auditoria });
   res.json(resultado);
 }
@@ -808,13 +808,13 @@ export async function getLluviaDelDia(req, res) {
 }
 
 export async function postAnularLluvia(req, res) {
-  const { auditoria, ...resultado } = await lluvia.anularLecturaLluvia(req.params.id, req.user.id);
+  const { auditoria, ...resultado } = await lluvia.anularLecturaLluvia(req.params.id, req.user.id, { motivo: req.body.motivo });
   await registrar(req, { accion: ACCION.LLUVIA_ANULADA, entidad: 'lectura_lluvia', entidadId: auditoria.id, detalle: auditoria });
   res.json(resultado);
 }
 
 export async function postAnularGrupoLluvia(req, res) {
-  const { auditoria, ...resultado } = await lluvia.anularGrupoLluvia(req.params.grupoId, req.user.id);
+  const { auditoria, ...resultado } = await lluvia.anularGrupoLluvia(req.params.grupoId, req.user.id, { motivo: req.body.motivo });
   await registrar(req, { accion: ACCION.LLUVIA_ANULADA, entidad: 'lectura_lluvia', entidadId: auditoria.grupoId, detalle: auditoria });
   res.json(resultado);
 }

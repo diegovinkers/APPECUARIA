@@ -38,7 +38,7 @@ async function preparar({ parir = true } = {}) {
 
 const cargar = async (agent, id, etapa, body, esperado = 201) => (await agent.post(`${API}/procesos/${id}/etapas/${etapa}`).send(body).expect(esperado)).body;
 const ficha = async (agent, id) => (await agent.get(`${API}/procesos/${id}`).expect(200)).body;
-const anularCarga = (agent, id, grupoId, esperado = 200) => agent.post(`${API}/procesos/${id}/cargas/${grupoId}/anular`).expect(esperado);
+const anularCarga = (agent, id, grupoId, esperado = 200) => agent.post(`${API}/procesos/${id}/cargas/${grupoId}/anular`).send({ motivo: 'Prueba' }).expect(esperado);
 const lineas = async (agent, potrero) =>
   ((await agent.get(`${API}/potreros/${potrero.id}`).expect(200)).body.stock?.lineas ?? []).map((l) => [l.lote, l.categoria, l.cabezas]).sort((a, b) => a[0].localeCompare(b[0]));
 
@@ -133,13 +133,13 @@ describe('anular', () => {
 
   it('anular el proceso con cargas que movieron animales no se puede', async () => {
     const { agent, proceso } = await preparar();
-    expect((await agent.post(`${API}/procesos/${proceso.id}/anular`).expect(409)).body.errors[0]).toMatch(/movieron animales/);
+    expect((await agent.post(`${API}/procesos/${proceso.id}/anular`).send({ motivo: 'Prueba' }).expect(409)).body.errors[0]).toMatch(/movieron animales/);
     expect((await ficha(agent, proceso.id)).proceso.estado).toBe('ABIERTO');
   });
 
   it('anular un proceso sin movimientos', async () => {
     const { agent, proceso } = await preparar({ parir: false });
-    const r = (await agent.post(`${API}/procesos/${proceso.id}/anular`).expect(200)).body;
+    const r = (await agent.post(`${API}/procesos/${proceso.id}/anular`).send({ motivo: 'Prueba' }).expect(200)).body;
     expect(r.proceso.estado).toBe('ANULADO');
     expect(await prisma.eventoRegistro.count({ where: { procesoId: proceso.id, anulado: false } })).toBe(0);
     expect((await auditoria('PROCESO_ANULADO')).length).toBe(1);

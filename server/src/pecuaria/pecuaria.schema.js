@@ -942,6 +942,8 @@ const motivoObligatorio = z
   .max(255, 'El motivo no puede superar los 255 caracteres');
 // paso: "Anular el último paso" manda el que la pantalla cree que es el último.
 export const revertirSchema = z.object({ motivo: motivoObligatorio, paso: z.number().int().positive().optional() });
+// Toda anulación pide el motivo (11/12/2026): pasto, lluvia, apartes y procesos.
+export const motivoSchema = z.object({ motivo: motivoObligatorio });
 
 // Corregir sin revertir (regla d): el peso de una pesada o de un movimiento,
 // el conteo de un recuento. Queda un registro nuevo que dice qué corrige.

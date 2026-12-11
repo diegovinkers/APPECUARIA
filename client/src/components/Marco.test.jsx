@@ -43,6 +43,15 @@ vi.mock('../api/pecuaria', () => ({
   getManga: () => Promise.resolve({ data: estado.manga ?? { operaciones: [] } }),
   getMangas: () => Promise.resolve({ data: estado.manga ? [estado.manga] : [] }),
 }));
+// Avisos al superadmin (11/12): cuántos no vio.
+const avisos = vi.hoisted(() => ({ nuevos: 0, pedidos: 0 }));
+vi.mock('../api/avisos', () => ({
+  EVENTO_AVISOS: 'sapsa:avisos',
+  getCuantosAvisos: () => {
+    avisos.pedidos++;
+    return Promise.resolve({ data: { nuevos: avisos.nuevos } });
+  },
+}));
 vi.mock('../api/asistente', () => ({
   estadoAsistente: () => Promise.resolve({ configurado: true }),
   listarConversaciones: () => Promise.resolve([]),
@@ -102,6 +111,8 @@ beforeEach(() => {
   estado.grupo = 'estancias';
   estado.setCampoId = null;
   estado.manga = null;
+  avisos.nuevos = 0;
+  avisos.pedidos = 0;
   window.localStorage.clear();
   contenedor = document.createElement('div');
   document.body.appendChild(contenedor);
@@ -880,5 +891,41 @@ describe('Marco: la carga sin terminar', () => {
     guardarBorrador(71, { ruta: '/x', estado: {}, token: 'otro' });
     montar('/pecuaria/inicio');
     expect(contenedor.querySelector('[data-testid="borrador-pendiente"]')).toBeNull();
+  });
+});
+
+describe('Marco: avisos al superadmin (11/12)', () => {
+  it('con avisos sin ver, el ☰ lleva el número y el menú también', async () => {
+    avisos.nuevos = 3;
+    await act(async () => montar());
+    expect(contenedor.querySelector('[data-testid="avisos-nuevos"]').textContent).toBe('3');
+    click(boton('Menú'));
+    expect(links()).toContain('Avisos3');
+    expect(contenedor.querySelector('[data-testid="cuenta-avisos"]').textContent).toBe('3');
+  });
+
+  it('marcar uno como visto vuelve a pedir el número', async () => {
+    avisos.nuevos = 2;
+    await act(async () => montar());
+    const antes = avisos.pedidos;
+    avisos.nuevos = 1;
+    await act(async () => window.dispatchEvent(new Event('sapsa:avisos')));
+    expect(avisos.pedidos).toBe(antes + 1);
+    expect(contenedor.querySelector('[data-testid="avisos-nuevos"]').textContent).toBe('1');
+  });
+
+  it('sin avisos, no hay número', async () => {
+    await act(async () => montar());
+    expect(contenedor.querySelector('[data-testid="avisos-nuevos"]')).toBeNull();
+  });
+
+  it('el capataz no pide avisos ni ve el ítem', async () => {
+    estado.user = capataz;
+    avisos.nuevos = 5;
+    await act(async () => montar());
+    expect(avisos.pedidos).toBe(0);
+    expect(contenedor.querySelector('[data-testid="avisos-nuevos"]')).toBeNull();
+    click(boton('Menú'));
+    expect(links().some((l) => l.startsWith('Avisos'))).toBe(false);
   });
 });

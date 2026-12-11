@@ -95,31 +95,31 @@ export async function campoDeGrupoLluvia(grupoId) {
 
 // --- Anular ---
 
-async function anular(where, usuarioId) {
+async function anular(where, usuarioId, motivo = null) {
   const rows = await prisma.lecturaLluvia.findMany({ where: { ...where, anulada: false }, orderBy: { id: 'asc' }, include: { potrero: { select: { nombre: true } } } });
   await prisma.lecturaLluvia.updateMany({
     where: { id: { in: rows.map((r) => r.id) }, anulada: false },
-    data: { anulada: true, anuladaEn: new Date(), anuladaPorId: usuarioId },
+    data: { anulada: true, anuladaEn: new Date(), anuladaPorId: usuarioId, motivoAnulacion: motivo },
   });
   return rows;
 }
 
 const potrerosAnulados = (rows) => rows.map((r) => ({ potrero: r.potrero.nombre, fecha: fechaISO(r.fecha), mm: Number(r.mm) }));
 
-export async function anularLecturaLluvia(id, usuarioId) {
+export async function anularLecturaLluvia(id, usuarioId, { motivo = null } = {}) {
   const lid = parseId(id);
   const l = lid && (await prisma.lecturaLluvia.findUnique({ where: { id: lid }, select: { id: true, anulada: true, grupoId: true } }));
   if (!l) throw notFound('Lluvia no encontrada');
   if (l.anulada) throw conflict('Esta lluvia ya está anulada');
-  const rows = await anular({ id: l.id }, usuarioId);
-  return { anuladas: rows.length, auditoria: { id: l.id, grupoId: l.grupoId, potreros: potrerosAnulados(rows) } };
+  const rows = await anular({ id: l.id }, usuarioId, motivo);
+  return { anuladas: rows.length, auditoria: { id: l.id, grupoId: l.grupoId, potreros: potrerosAnulados(rows), motivo } };
 }
 
-export async function anularGrupoLluvia(grupoId, usuarioId) {
+export async function anularGrupoLluvia(grupoId, usuarioId, { motivo = null } = {}) {
   if (!(await campoDeGrupoLluvia(grupoId))) throw notFound('Lluvia no encontrada');
-  const rows = await anular({ grupoId }, usuarioId);
+  const rows = await anular({ grupoId }, usuarioId, motivo);
   if (!rows.length) throw conflict('Esta lluvia ya está anulada');
-  return { anuladas: rows.length, auditoria: { grupoId, potreros: potrerosAnulados(rows) } };
+  return { anuladas: rows.length, auditoria: { grupoId, potreros: potrerosAnulados(rows), motivo } };
 }
 
 // --- Para la ficha ---

@@ -40,6 +40,19 @@ const { default: PotreroPage } = await import('./PotreroPage.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+// Toda anulación pide el motivo (11/12): la ventana de la app, no el cartel del navegador.
+async function conMotivo(contenedor, texto = 'Se cargó mal') {
+  const ventana = contenedor.querySelector('[data-testid="confirmar-con-motivo"]');
+  if (!ventana) throw new Error('No apareció la ventana del motivo');
+  const t = ventana.querySelector('textarea');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, texto);
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => ventana.querySelector('button[type="submit"]').click());
+}
+
+
 const linea = { loteId: 7, lote: '8.1 · Terneros chicos', familiaId: 7, categoriaId: 3, categoria: 'Terneros chicos', cabezas: 272, pesoPromedioKg: 250, desde: '2026-11-13', dias: 18 };
 const potrero = {
   id: 1,
@@ -436,7 +449,10 @@ describe('el pasto en la ficha del potrero (26/11)', () => {
     const detalle = contenedor.querySelector('[data-testid="detalle-historial"]');
     expect(detalle.textContent).toContain('Pasto bajo (menos de 10 cm), anotado en una recorrida.');
     await act(async () => [...detalle.querySelectorAll('button')].find((b) => b.textContent === 'Anular').click());
-    expect(api.anularPasto).toHaveBeenCalledWith(3);
+    expect(contenedor.querySelector('[data-testid="confirmar-con-motivo"]').textContent).toContain('¿Anular el pasto?');
+    await conMotivo(contenedor, 'Era otro potrero');
+    expect(api.anularPasto).toHaveBeenCalledWith(3, 'Era otro potrero');
+    expect(window.confirm).not.toHaveBeenCalled();
   });
 
   it('una lectura anulada o sin el permiso de anular, no hay "Anular"', async () => {
@@ -572,9 +588,11 @@ describe('la lluvia en la ficha (30/11)', () => {
     act(() => deLluvia[0].click());
     const botones = [...contenedor.querySelectorAll('[data-testid="detalle-historial"] button')];
     await act(async () => botones.find((b) => b.textContent === 'Anular').click());
-    expect(api.anularLluvia).toHaveBeenCalledWith(3);
+    await conMotivo(contenedor, 'Se anotó dos veces');
+    expect(api.anularLluvia).toHaveBeenCalledWith(3, 'Se anotó dos veces');
     await act(async () => botones.find((b) => b.textContent === 'Anular en toda la estancia').click());
-    expect(api.anularCargaLluvia).toHaveBeenCalledWith('g2');
+    await conMotivo(contenedor, 'Era de otro día');
+    expect(api.anularCargaLluvia).toHaveBeenCalledWith('g2', 'Era de otro día');
   });
 
   it('el filtro "Lluvia y pasto" deja solo esas filas (y los usos de suelo)', async () => {

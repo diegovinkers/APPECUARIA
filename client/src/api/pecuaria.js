@@ -149,7 +149,8 @@ export const crearProceso = (datos) => api.post('/pecuaria/procesos', datos);
 export const editarProceso = (id, datos) => api.patch(`/pecuaria/procesos/${id}`, datos);
 export const vistaPreviaEtapa = (id, etapa, datos) => api.post(`/pecuaria/procesos/${id}/etapas/${etapa}/vista-previa`, datos);
 export const registrarEtapa = (id, etapa, datos) => enviarConUid(`/pecuaria/procesos/${id}/etapas/${etapa}`, datos);
-export const anularCargaProceso = (id, grupoId) => api.post(`/pecuaria/procesos/${id}/cargas/${grupoId}/anular`);
+// Toda anulación pide el motivo (11/12/2026).
+export const anularCargaProceso = (id, grupoId, motivo) => api.post(`/pecuaria/procesos/${id}/cargas/${grupoId}/anular`, { motivo });
 // Plazos, avisos y nombres de los estados de los procesos (docs/PECUARIA.md §9).
 // Descartar una sugerencia del cronograma (o volver a activarla). Devuelve la ficha.
 export const descartarSugerencia = (id, clave, descartada) => api.post(`/pecuaria/procesos/${id}/sugerencias`, { clave, descartada });
@@ -160,7 +161,7 @@ export const getToros = (campoId, { todos = false } = {}) => api.get(`/pecuaria/
 export const crearToro = (campoId, datos) => api.post(`/pecuaria/campos/${campoId}/toros`, datos);
 export const editarToro = (id, datos) => api.patch(`/pecuaria/toros/${id}`, datos);
 export const cerrarProceso = (id, datos = {}) => api.post(`/pecuaria/procesos/${id}/cerrar`, datos);
-export const anularProceso = (id) => api.post(`/pecuaria/procesos/${id}/anular`);
+export const anularProceso = (id, motivo) => api.post(`/pecuaria/procesos/${id}/anular`, { motivo });
 export const getSueltos = (id) => api.get(`/pecuaria/procesos/${id}/sueltos`);
 export const asociarSueltos = (id, registroIds) => api.post(`/pecuaria/procesos/${id}/asociar`, { registroIds });
 
@@ -168,19 +169,19 @@ export const asociarSueltos = (id, registroIds) => api.post(`/pecuaria/procesos/
 // recorrida ({ fecha?, lecturas: [{ potreroId, altura }], nota? }) y anular
 // una lectura. El que se anota al mover va con el movimiento (pastoOrigen, pastoDestino).
 export const registrarRecorridaPasto = (datos) => api.post('/pecuaria/pasto', datos);
-export const anularPasto = (id) => api.post(`/pecuaria/pasto/${id}/anular`);
+export const anularPasto = (id, motivo) => api.post(`/pecuaria/pasto/${id}/anular`, { motivo });
 // Lluvia de los potreros (docs/superpowers/specs/2026-11-30-lluvia-design.md):
 // una lluvia para la estancia ({ campoId, fecha, mmParaTodos?, lecturas: [{ potreroId, mm }], nota? }),
 // lo anotado un día (para avisar "ya tiene"), y anular una lectura o la carga entera.
 export const registrarLluvia = (datos) => api.post('/pecuaria/lluvia', datos);
 export const getLluviaDelDia = (campoId, fecha) => api.get(`/pecuaria/campos/${campoId}/lluvia`, { params: { fecha } });
-export const anularLluvia = (id) => api.post(`/pecuaria/lluvia/${id}/anular`);
-export const anularCargaLluvia = (grupoId) => api.post(`/pecuaria/lluvia/grupo/${grupoId}/anular`);
+export const anularLluvia = (id, motivo) => api.post(`/pecuaria/lluvia/${id}/anular`, { motivo });
+export const anularCargaLluvia = (grupoId, motivo) => api.post(`/pecuaria/lluvia/grupo/${grupoId}/anular`, { motivo });
 
 // Partidas, fase 2: completar una partida (carga firme), apartes y opciones de las categorías.
 export const completarPartida = (loteId, partidaId, datos) => api.patch(`/pecuaria/lotes/${loteId}/partidas/${partidaId}`, datos);
 export const anotarAparte = (loteId, datos) => api.post(`/pecuaria/lotes/${loteId}/apartes`, datos);
-export const anularAparte = (id) => api.post(`/pecuaria/apartes/${id}/anular`);
+export const anularAparte = (id, motivo) => api.post(`/pecuaria/apartes/${id}/anular`, { motivo });
 export const getOpcionesCategoria = () => api.get('/pecuaria/categorias/opciones');
 // Las razas (05/12): salen de los datos; se agregan en Configuración.
 export const getRazas = () => api.get('/pecuaria/razas');

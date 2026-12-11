@@ -1,6 +1,7 @@
 // Registro de auditoría: quién, qué, cuándo, sobre qué registro y desde qué IP.
 // Solo se agregan filas; nada de la app las edita ni las borra.
 import { prisma } from '../db.js';
+import { avisarSiCorresponde } from '../avisos/avisos.js';
 
 // Códigos de acción. Fijos, para poder filtrar y contar con SQL.
 export const ACCION = {
@@ -176,7 +177,7 @@ export function desdeElAsistente(req) {
 // tipeada en el campo equivocado.
 export async function registrar(req, { accion, usuarioId = req.user?.id ?? null, entidad = null, entidadId = null, detalle }) {
   const asistente = desdeElAsistente(req);
-  await prisma.auditoria.create({
+  const fila = await prisma.auditoria.create({
     data: {
       accion,
       usuarioId,
@@ -186,4 +187,6 @@ export async function registrar(req, { accion, usuarioId = req.user?.id ?? null,
       ip: req.ip?.slice(0, 45) ?? null,
     },
   });
+  // Una anulación o una reversión: aviso al superadmin (11/12/2026).
+  await avisarSiCorresponde(fila);
 }

@@ -135,12 +135,12 @@ describe('el aparte', () => {
     const ficha = (await agent.get(`${API}/potreros/${P1.id}`).expect(200)).body;
     expect(ficha.stock.lineas.find((l) => l.loteId === A.id)).toMatchObject({ aparteTexto: 'medio' });
     expect((await agent.get(`${API}/lotes/${A.id}`).expect(200)).body.apartes.map((x) => x.tamano)).toEqual(['MEDIO', 'COLA']);
-    await agent.post(`${API}/apartes/${a.id}/anular`).send({}).expect(200);
-    await agent.post(`${API}/apartes/${a.id}/anular`).send({}).expect(400);
+    await agent.post(`${API}/apartes/${a.id}/anular`).send({ motivo: 'Prueba' }).expect(200);
+    await agent.post(`${API}/apartes/${a.id}/anular`).send({ motivo: 'Prueba' }).expect(400);
     expect((await agent.get(`${API}/lotes/${A.id}`).expect(200)).body.actual.aparte.tamano).toBe('COLA');
     // Los de un movimiento no se anulan sueltos.
     const delMov = await prisma.aparte.findFirst({ where: { movimientoId: r.body.movimiento.id } });
-    await agent.post(`${API}/apartes/${delMov.id}/anular`).send({}).expect(400);
+    await agent.post(`${API}/apartes/${delMov.id}/anular`).send({ motivo: 'Prueba' }).expect(400);
     expect((await auditoria('APARTE_ANOTADO')).length).toBe(1);
     // Al sumar a otro grupo no se anota el aparte.
     await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 2, destinoPotreroId: P2.id, modo: 'NUEVO', mismoLote: true }).expect(201);

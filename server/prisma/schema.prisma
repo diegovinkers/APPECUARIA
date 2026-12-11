@@ -1530,6 +1530,13 @@ enum EstadoTarea {
   HECHA
 }
 
+/// Un objetivo que se mide solo (11/12, cambios del sábado §5). Sin medida, se
+/// marca a mano como siempre.
+enum MedidaTarea {
+  /// Pasto anotado en N potreros distintos de la estancia, de lunes a domingo.
+  PASTO_SEMANAL
+}
+
 model Tarea {
   id            Int         @id @default(autoincrement())
   tipo          TipoTarea   @default(TAREA)
@@ -1539,6 +1546,9 @@ model Tarea {
   /// Para cuándo (una tarea) o el plazo (un objetivo).
   fecha         DateTime    @db.Date
   estado        EstadoTarea @default(PENDIENTE)
+  /// Si se mide solo (un objetivo): qué cuenta y la meta (N).
+  medida        MedidaTarea?
+  meta          Int?
   hechaEn       DateTime?   @map("hecha_en") @db.Timestamptz(3)
   hechaPorId    Int?        @map("hecha_por_id")
   creadoPorId   Int         @map("creado_por_id")

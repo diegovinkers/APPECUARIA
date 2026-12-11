@@ -23,13 +23,35 @@ const titulo = z
 
 const tipo = z.enum(['OBJETIVO', 'TAREA'], { error: 'El tipo es Objetivo o Tarea' });
 
-export const crearTareaSchema = z.object({
-  tipo: tipo.default('TAREA'),
-  titulo,
-  campoId: id('Elegí la estancia'),
-  potreroId: id('Elegí el potrero').nullish(),
-  fecha,
-});
+// Un objetivo que se mide solo (11/12): qué cuenta y la meta (N potreros).
+const medida = z.enum(['PASTO_SEMANAL'], { error: 'Esa medida no existe' });
+const meta = z
+  .int({ error: 'La meta tiene que ser un número entero' })
+  .min(1, 'La meta tiene que ser 1 o más')
+  .max(500, 'La meta no puede superar los 500 potreros');
+
+// Con medida: es un objetivo, con meta; el título y la fecha los pone el servidor.
+export const crearTareaSchema = z
+  .object({
+    tipo: tipo.default('TAREA'),
+    titulo: titulo.optional(),
+    campoId: id('Elegí la estancia'),
+    potreroId: id('Elegí el potrero').nullish(),
+    fecha: fecha.optional(),
+    medida: medida.nullish(),
+    meta: meta.nullish(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.medida) {
+      if (v.tipo !== 'OBJETIVO') ctx.addIssue({ code: 'custom', message: 'Solo un objetivo se mide solo' });
+      if (v.meta == null) ctx.addIssue({ code: 'custom', message: 'Poné en cuántos potreros por semana' });
+      if (v.potreroId != null) ctx.addIssue({ code: 'custom', message: 'El objetivo de pasto es de toda la estancia, no de un potrero' });
+      return;
+    }
+    if (v.meta != null) ctx.addIssue({ code: 'custom', message: 'La meta va con un objetivo que se mide solo' });
+    if (!v.titulo) ctx.addIssue({ code: 'custom', message: 'Escribí qué hay que hacer' });
+    if (!v.fecha) ctx.addIssue({ code: 'custom', message: 'La fecha tiene que tener el formato AAAA-MM-DD' });
+  });
 
 export const editarTareaSchema = z
   .object({
@@ -37,6 +59,8 @@ export const editarTareaSchema = z
     titulo: titulo.optional(),
     potreroId: id('Elegí el potrero').nullish(),
     fecha: fecha.optional(),
+    // Solo en un objetivo que se mide solo.
+    meta: meta.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'No hay nada para cambiar');
 

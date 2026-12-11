@@ -8,7 +8,7 @@ import usePotreros from '../../hooks/usePotreros';
 import Icono from '../../components/Icono';
 import { EsqueletoLista } from '../../components/Esqueleto';
 import { ErrorList, inputClass } from '../../components/ui';
-import { TONO_CUANDO, cuando, cuantas, donde, separar, textoHecha } from '../../components/tareas';
+import { TONO_CUANDO, cuando, cuantas, donde, porcentajeAvance, seMideSolo, separar, textoAvance, textoHecha, textoSemana } from '../../components/tareas';
 import { SIMULADO, estanciasParaClima, guardarRespuesta, leerRespuesta } from '../../components/clima';
 import { rutaLluvia } from '../../navegacion/menu';
 import { Encabezado, SinEstancia } from './comun';
@@ -185,7 +185,48 @@ function Lista({ titulo, items, hoy, conSigla, puedeMarcar, puedeEditar, onMarca
   );
 }
 
+// Un objetivo que se mide solo (11/12): el avance de la semana, sin marcar a
+// mano, sin rojo ni "vencido". Al llegar a la meta, en verde.
+function ItemMedido({ tarea, conSigla, puedeEditar, onEditar }) {
+  const a = tarea.avance;
+  const lugar = donde(tarea, { conSigla });
+  const texto = (
+    <>
+      <span className="block break-words font-medium text-suelo-900">{tarea.titulo}</span>
+      <span className="mt-0.5 block text-sm">
+        {lugar && <span className="text-suelo-600">{lugar} · </span>}
+        <span className={a?.cumplido ? 'font-semibold text-campo-700' : 'text-suelo-700'} data-testid="avance">
+          {textoAvance(tarea)}
+        </span>
+      </span>
+      {a && (
+        <>
+          <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-suelo-200" aria-hidden="true">
+            <span className={`block h-full rounded-full ${a.cumplido ? 'bg-campo-600' : 'bg-trigo-500'}`} style={{ width: `${porcentajeAvance(a)}%` }} />
+          </span>
+          <span className="mt-1 block text-xs text-suelo-500">Se cuenta solo, {textoSemana(a)}. Vale el pasto que anote cualquiera.</span>
+        </>
+      )}
+    </>
+  );
+  return (
+    <li className="flex items-start gap-3 rounded-lg border border-suelo-200 bg-superficie p-3" data-testid={`tarea-${tarea.id}`}>
+      <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${a?.cumplido ? 'bg-campo-600 text-white' : 'bg-trigo-100 text-trigo-700'}`} aria-hidden="true">
+        <Icono nombre="pasto" className="h-5 w-5" />
+      </span>
+      {puedeEditar ? (
+        <button type="button" onClick={() => onEditar(tarea)} className="min-w-0 flex-1 text-left" aria-label={`Editar: ${tarea.titulo}`}>
+          {texto}
+        </button>
+      ) : (
+        <div className="min-w-0 flex-1">{texto}</div>
+      )}
+    </li>
+  );
+}
+
 function Item({ tarea, hoy, conSigla, puedeMarcar, puedeEditar, onMarcar, onEditar }) {
+  if (seMideSolo(tarea)) return <ItemMedido tarea={tarea} conSigla={conSigla} puedeEditar={puedeEditar} onEditar={onEditar} />;
   const hecha = tarea.estado === 'HECHA';
   const c = cuando(tarea, hoy);
   const lugar = donde(tarea, { conSigla });
@@ -228,6 +269,9 @@ function Item({ tarea, hoy, conSigla, puedeMarcar, puedeEditar, onMarcar, onEdit
 // El tipo lo da la página (Tareas o los Objetivos del Inicio).
 function FormTarea({ tipo: tipoDeLaPagina, tarea, estancias, hoy, puedeBorrar, onGuardar, onBorrar, onCancelar }) {
   const tipo = tarea?.tipo ?? tipoDeLaPagina;
+  // Un objetivo puede medirse solo (11/12): "Pasto en N potreros por semana".
+  const [medida, setMedida] = useState(tarea?.medida ?? '');
+  const [meta, setMeta] = useState(tarea?.meta != null ? String(tarea.meta) : '');
   const [titulo, setTitulo] = useState(tarea?.titulo ?? '');
   const [campoId, setCampoId] = useState(tarea?.campo.id ?? (estancias.length === 1 ? estancias[0].id : ''));
   const [potreroId, setPotreroId] = useState(tarea?.potrero?.id ?? '');
@@ -236,22 +280,68 @@ function FormTarea({ tipo: tipoDeLaPagina, tarea, estancias, hoy, puedeBorrar, o
   const [enviando, setEnviando] = useState(false);
   const { potreros } = usePotreros(campoId ? Number(campoId) : null);
 
-  const listo = titulo.trim() && campoId && fecha;
+  const metaN = Number(meta);
+  const metaValida = Number.isInteger(metaN) && metaN >= 1 && metaN <= 500;
+  const listo = medida ? metaValida && campoId : titulo.trim() && campoId && fecha;
   const guardar = async (e) => {
     e.preventDefault();
     if (!listo || enviando) return;
     setEnviando(true);
-    const datos = { tipo, titulo: titulo.trim(), potreroId: potreroId ? Number(potreroId) : null, fecha };
-    const ok = await onGuardar(tarea ? datos : { ...datos, campoId: Number(campoId) });
+    let datos;
+    if (medida) datos = tarea ? { meta: metaN } : { tipo, medida, meta: metaN, campoId: Number(campoId) };
+    else {
+      datos = { tipo, titulo: titulo.trim(), potreroId: potreroId ? Number(potreroId) : null, fecha };
+      if (!tarea) datos.campoId = Number(campoId);
+    }
+    const ok = await onGuardar(datos);
     if (!ok) setEnviando(false);
   };
 
   return (
     <form onSubmit={guardar} className="mb-4 space-y-3 rounded-lg border border-suelo-200 bg-superficie p-4 shadow-sm" aria-label={tarea ? 'Editar' : tipo === 'OBJETIVO' ? 'Nuevo objetivo' : 'Nueva tarea'}>
-      <label className="block text-sm font-medium">
-        {tipo === 'OBJETIVO' ? '¿Cuál es el objetivo?' : '¿Qué hay que hacer?'}
-        <input value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} required className={`${inputClass} mt-1`} placeholder="Ej.: recorrer el 8.1 y contar terneros" />
-      </label>
+      {/* Un objetivo nuevo: se marca a mano o se cuenta solo (el de pasto). */}
+      {tipo === 'OBJETIVO' && !tarea && (
+        <div role="group" aria-label="Cómo se cumple" className="flex flex-wrap gap-1.5">
+          {[
+            ['', 'Lo marco a mano'],
+            ['PASTO_SEMANAL', 'Pasto por semana (se cuenta solo)'],
+          ].map(([valor, texto]) => (
+            <button
+              key={valor || 'mano'}
+              type="button"
+              aria-pressed={medida === valor}
+              onClick={() => setMedida(valor)}
+              className={`rounded-full px-3 py-1 text-sm ${medida === valor ? 'bg-boton text-white' : 'bg-suelo-200/70 text-suelo-700 hover:bg-suelo-300/60'}`}
+            >
+              {texto}
+            </button>
+          ))}
+        </div>
+      )}
+      {medida ? (
+        <label className="block text-sm font-medium">
+          ¿En cuántos potreros por semana?
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={500}
+            value={meta}
+            onChange={(e) => setMeta(e.target.value)}
+            required
+            className={`${inputClass} mt-1 w-28`}
+            aria-describedby="ayuda-meta"
+          />
+          <span id="ayuda-meta" className="mt-1 block text-xs font-normal text-suelo-500">
+            Cuenta los potreros de la estancia con pasto anotado de lunes a domingo, por quien sea. Se renueva solo cada semana.
+          </span>
+        </label>
+      ) : (
+        <label className="block text-sm font-medium">
+          {tipo === 'OBJETIVO' ? '¿Cuál es el objetivo?' : '¿Qué hay que hacer?'}
+          <input value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} required className={`${inputClass} mt-1`} placeholder="Ej.: recorrer el 8.1 y contar terneros" />
+        </label>
+      )}
       {!tarea && estancias.length > 1 && (
         <label className="block text-sm font-medium">
           Estancia
@@ -273,24 +363,26 @@ function FormTarea({ tipo: tipoDeLaPagina, tarea, estancias, hoy, puedeBorrar, o
           </select>
         </label>
       )}
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-        <label className="block min-w-0 text-sm font-medium">
-          Potrero <span className="font-normal text-suelo-500">(si es de uno)</span>
-          <select value={potreroId} onChange={(e) => setPotreroId(e.target.value)} disabled={!campoId} className={`${inputClass} mt-1`}>
-            <option value="">Toda la estancia</option>
-            {tarea?.potrero && !potreros?.some((p) => p.id === tarea.potrero.id) && <option value={tarea.potrero.id}>{tarea.potrero.nombre}</option>}
-            {(potreros ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombre}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm font-medium">
-          {tipo === 'OBJETIVO' ? 'Plazo' : 'Para cuándo'}
-          <input type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} required className={`${inputClass} mt-1 w-auto`} />
-        </label>
-      </div>
+      {!medida && (
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+          <label className="block min-w-0 text-sm font-medium">
+            Potrero <span className="font-normal text-suelo-500">(si es de uno)</span>
+            <select value={potreroId} onChange={(e) => setPotreroId(e.target.value)} disabled={!campoId} className={`${inputClass} mt-1`}>
+              <option value="">Toda la estancia</option>
+              {tarea?.potrero && !potreros?.some((p) => p.id === tarea.potrero.id) && <option value={tarea.potrero.id}>{tarea.potrero.nombre}</option>}
+              {(potreros ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-medium">
+            {tipo === 'OBJETIVO' ? 'Plazo' : 'Para cuándo'}
+            <input type="date" value={fecha} onChange={(e) => e.target.value && setFecha(e.target.value)} required className={`${inputClass} mt-1 w-auto`} />
+          </label>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={!listo || enviando} className="rounded-md bg-boton px-4 py-2 text-sm font-medium text-white hover:bg-boton-hover disabled:opacity-50">
           {tarea ? 'Guardar' : 'Crear'}

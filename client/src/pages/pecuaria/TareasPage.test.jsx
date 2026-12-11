@@ -206,6 +206,49 @@ describe('Inicio: Objetivos y Resumen (11/12)', () => {
     expect(contenedor.querySelector('[data-testid="pestanas-inicio"] [aria-current="page"]').textContent).toBe('Resumen');
   });
 
+  it('el objetivo de pasto (11/12): el avance de la semana, sin marcar ni "vencido"; el encargado lo crea con la meta', async () => {
+    const PASTO = {
+      id: 9,
+      tipo: 'OBJETIVO',
+      titulo: 'Pasto en 5 potreros por semana',
+      // La fecha es la de creación: ya pasó, pero no está "vencido".
+      fecha: '2026-11-30',
+      estado: 'PENDIENTE',
+      medida: 'PASTO_SEMANAL',
+      meta: 5,
+      avance: { hechos: 3, meta: 5, desde: '2026-11-30', hasta: '2026-12-06', cumplido: false },
+      campo: EG,
+      potrero: null,
+    };
+    api.getTareas.mockResolvedValue({ data: { hoy: '2026-12-06', tareas: [...TAREAS, PASTO] } });
+    await inicio();
+    const item = contenedor.querySelector('[data-testid="tarea-9"]');
+    expect(item.querySelector('[data-testid="avance"]').textContent).toBe('3 de 5 potreros esta semana');
+    expect(item.textContent).toContain('del lunes 30/11 al domingo 06/12');
+    expect(item.textContent).not.toMatch(/vencido|atrasad/);
+    expect(item.innerHTML).not.toMatch(/red-/);
+    // Va primero y no se marca a mano (el capataz no tiene el círculo).
+    expect(contenedor.querySelector('section[aria-label="Objetivos"] li').dataset.testid).toBe('tarea-9');
+    expect(boton('Marcar hecha: Pasto en 5 potreros por semana')).toBeUndefined();
+
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    sesion.user = ENCARGADO;
+    await inicio();
+    await click(boton('+ Nuevo'));
+    await click(boton('Pasto por semana (se cuenta solo)'));
+    const form = contenedor.querySelector('form[aria-label="Nuevo objetivo"]');
+    expect(form.querySelector('input[type="date"]')).toBeNull();
+    const meta = form.querySelector('input[type="number"]');
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(meta, '6');
+      meta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(boton('Crear'));
+    expect(api.crearTarea).toHaveBeenCalledWith({ tipo: 'OBJETIVO', medida: 'PASTO_SEMANAL', meta: 6, campoId: 1 });
+  });
+
   it('el dueño (sin tareas): solo el Resumen', async () => {
     sesion.user = DUENO;
     await inicio();

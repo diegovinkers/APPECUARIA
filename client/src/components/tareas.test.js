@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cuando, diasEntre, donde, separar, textoHecha } from './tareas';
+import { cuando, diasEntre, donde, porcentajeAvance, seMideSolo, separar, textoAvance, textoHecha, textoSemana } from './tareas';
 
 const t = (datos) => ({ id: 1, tipo: 'TAREA', titulo: 'X', fecha: '2026-12-06', estado: 'PENDIENTE', campo: { id: 1, sigla: 'EG' }, potrero: null, ...datos });
 
@@ -40,5 +40,26 @@ describe('objetivos y tareas (06/12)', () => {
   it('quién la hizo y cuándo', () => {
     expect(textoHecha(t({ estado: 'HECHA', hechaEn: '2026-12-06T13:00:00Z', hechaPor: 'Capataz Test' }))).toBe('Hecha el 06/12/2026 por Capataz Test');
     expect(textoHecha(t({ estado: 'HECHA' }))).toBe('Hecha');
+  });
+});
+
+describe('el objetivo que se mide solo (11/12)', () => {
+  const avance = (hechos, meta) => ({ hechos, meta, desde: '2026-12-07', hasta: '2026-12-13', cumplido: hechos >= meta });
+  it('el avance, la semana y la barra', () => {
+    expect(seMideSolo({ medida: 'PASTO_SEMANAL' })).toBe(true);
+    expect(seMideSolo({ medida: null })).toBe(false);
+    expect(textoAvance({ avance: avance(3, 5) })).toBe('3 de 5 potreros esta semana');
+    expect(textoAvance({ avance: avance(1, 1) })).toBe('1 de 1 potrero esta semana ✓');
+    expect(textoSemana(avance(0, 5))).toBe('del lunes 07/12 al domingo 13/12');
+    expect(porcentajeAvance(avance(3, 5))).toBe(60);
+    expect(porcentajeAvance(avance(7, 5))).toBe(100);
+  });
+
+  it('va primero entre los pendientes', () => {
+    const lista = [
+      { id: 1, tipo: 'OBJETIVO', fecha: '2026-12-01', estado: 'PENDIENTE' },
+      { id: 2, tipo: 'OBJETIVO', fecha: '2026-12-20', estado: 'PENDIENTE', medida: 'PASTO_SEMANAL' },
+    ];
+    expect(separar(lista, 'PENDIENTE').objetivos.map((t) => t.id)).toEqual([2, 1]);
   });
 });

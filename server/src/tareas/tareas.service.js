@@ -7,6 +7,7 @@ import { prisma } from '../db.js';
 import { badRequest, notFound, parseId } from '../errors.js';
 import { filtroCampos, puedeCampo } from '../pecuaria/alcance.js';
 import { aFecha, fechaISO, hoyISO } from '../pecuaria/importaciones.service.js';
+import { conAvance, tituloDe } from './tareas.medida.js';
 
 const NO_ENCONTRADA = 'Tarea no encontrada';
 
@@ -19,6 +20,8 @@ const select = {
   titulo: true,
   fecha: true,
   estado: true,
+  medida: true,
+  meta: true,
   hechaEn: true,
   creadoEn: true,
   campo: { select: { id: true, sigla: true, nombre: true } },
@@ -33,6 +36,9 @@ const aTarea = (t) => ({
   titulo: t.titulo,
   fecha: fechaISO(t.fecha),
   estado: t.estado,
+  // Un objetivo que se mide solo (11/12): la medida, la meta y (en la lista) el avance.
+  medida: t.medida ?? null,
+  meta: t.meta ?? null,
   campo: t.campo,
   potrero: t.potrero,
   hechaEn: t.hechaEn,
@@ -65,7 +71,8 @@ export async function listar(user, { campoId } = {}) {
     select,
     orderBy: [{ fecha: 'asc' }, { id: 'asc' }],
   });
-  return { hoy: hoyISO(), tareas: filas.map(aTarea) };
+  const hoy = hoyISO();
+  return { hoy, tareas: await conAvance(filas.map(aTarea), hoy) };
 }
 
 async function buscar(user, valor) {
@@ -89,28 +96,42 @@ export async function crear(user, body) {
   const campo = await prisma.campo.findUnique({ where: { id: body.campoId }, select: { id: true } });
   if (!campo) throw badRequest('La estancia no existe');
   await controlarPotrero(body.campoId, body.potreroId ?? null);
+  // Un objetivo que se mide solo: el título dice la meta; la fecha (no se
+  // muestra: se renueva cada semana) es el día en que se creó.
+  const medida = body.medida ?? null;
   const t = await prisma.tarea.create({
     data: {
       tipo: body.tipo,
-      titulo: body.titulo,
+      titulo: medida ? tituloDe(medida, body.meta) : body.titulo,
       campoId: body.campoId,
-      potreroId: body.potreroId ?? null,
-      fecha: aFecha(body.fecha),
+      potreroId: medida ? null : (body.potreroId ?? null),
+      fecha: aFecha(body.fecha ?? hoyISO()),
+      medida,
+      meta: medida ? body.meta : null,
       creadoPorId: user.id,
     },
     select,
   });
-  return { tarea: aTarea(t), auditoria: resumen(t) };
+  const [tarea] = await conAvance([aTarea(t)], hoyISO());
+  return { tarea, auditoria: { ...resumen(t), ...(medida && { medida, meta: t.meta }) } };
 }
 
 export async function editar(user, valor, body) {
   const antes = await buscar(user, valor);
-  if (body.potreroId !== undefined) await controlarPotrero(antes.campoId, body.potreroId);
   const data = {};
-  if (body.tipo) data.tipo = body.tipo;
-  if (body.titulo) data.titulo = body.titulo;
-  if (body.fecha) data.fecha = aFecha(body.fecha);
-  if (body.potreroId !== undefined) data.potreroId = body.potreroId ?? null;
+  if (antes.medida) {
+    // Un objetivo que se mide solo: solo cambia la meta (y con ella el título).
+    if (body.meta == null) throw badRequest('De este objetivo solo se cambia la meta');
+    data.meta = body.meta;
+    data.titulo = tituloDe(antes.medida, body.meta);
+  } else {
+    if (body.meta != null) throw badRequest('La meta va con un objetivo que se mide solo');
+    if (body.potreroId !== undefined) await controlarPotrero(antes.campoId, body.potreroId);
+    if (body.tipo) data.tipo = body.tipo;
+    if (body.titulo) data.titulo = body.titulo;
+    if (body.fecha) data.fecha = aFecha(body.fecha);
+    if (body.potreroId !== undefined) data.potreroId = body.potreroId ?? null;
+  }
   const t = await prisma.tarea.update({ where: { id: antes.id }, data, select });
   const a = resumen(antes);
   const d = resumen(t);
@@ -121,11 +142,18 @@ export async function editar(user, valor, body) {
       cambio.despues[k] = d[k];
     }
   }
-  return { tarea: aTarea(t), auditoria: { titulo: t.titulo, ...cambio } };
+  if (antes.meta !== t.meta) {
+    cambio.antes.meta = antes.meta;
+    cambio.despues.meta = t.meta;
+  }
+  const [tarea] = await conAvance([aTarea(t)], hoyISO());
+  return { tarea, auditoria: { titulo: t.titulo, ...cambio } };
 }
 
 export async function cambiarEstado(user, valor, estado) {
   const antes = await buscar(user, valor);
+  // Se mide solo y se renueva cada semana: no se marca a mano.
+  if (antes.medida) throw badRequest('Este objetivo se cuenta solo: no se marca');
   if (antes.estado === estado) return { tarea: aTarea(antes), auditoria: null };
   const hecha = estado === 'HECHA';
   const t = await prisma.tarea.update({

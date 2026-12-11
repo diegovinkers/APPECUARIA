@@ -57,7 +57,7 @@ export async function stockManga(campoId) {
           cabezas: true,
           pesoPromedioKg: true,
           categoria: { select: { id: true, nombre: true, orden: true, raza: true } },
-          lote: { select: { nombre: true, operacion: { select: { id: true, titulo: true, estado: true } } } },
+          lote: { select: { nombre: true, operacion: { select: { id: true, titulo: true, estado: true, creadoEn: true } } } },
         },
       },
     },

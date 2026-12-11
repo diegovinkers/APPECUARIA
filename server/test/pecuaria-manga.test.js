@@ -271,7 +271,8 @@ describe('stock', () => {
       [opA.id, '2026-11-27', 40],
       [opB.id, '2026-11-28', 5],
     ]);
-    expect(body.operaciones[0].operacion).toEqual({ id: opA.id, titulo: 'Vacunación', estado: 'ABIERTA' });
+    // Con la hora en que se abrió (el Inicio dice "desde las 09:40", 11/12).
+    expect(body.operaciones[0].operacion).toEqual({ id: opA.id, titulo: 'Vacunación', estado: 'ABIERTA', creadoEn: expect.any(String) });
     expect(body.operaciones[0].lotes.map((l) => [l.lote, l.categoria, l.cabezas, l.pesoPromedioKg])).toEqual([
       ['Terneros A', 'Terneros', 30, 180],
       ['Vacas A', 'Vacas', 10, null],

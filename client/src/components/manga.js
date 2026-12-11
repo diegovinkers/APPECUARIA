@@ -81,6 +81,20 @@ export function textoDesde(desde, hoy) {
   return `hace ${dias} d`;
 }
 
+// Inicio (11/12): "desde las 09:40" (hoy), "desde ayer 09:40" o "desde el
+// 09/12 09:40", con la hora de Montevideo en que se abrió la operación.
+export function textoDesdeHora(momento, hoy) {
+  if (!momento) return '';
+  const d = new Date(momento);
+  const zona = { timeZone: 'America/Montevideo' };
+  const dia = d.toLocaleDateString('sv-SE', zona);
+  const hora = d.toLocaleTimeString('es-UY', { ...zona, hour: '2-digit', minute: '2-digit', hour12: false });
+  const dias = Math.round((Date.parse(`${hoy}T00:00:00Z`) - Date.parse(`${dia}T00:00:00Z`)) / 86_400_000);
+  if (dias <= 0) return `desde las ${hora}`;
+  if (dias === 1) return `desde ayer ${hora}`;
+  return `desde el ${dia.slice(8, 10)}/${dia.slice(5, 7)} ${hora}`;
+}
+
 // "120 Terneros · 12 Vacas" (lotes: [{ categoria, cabezas }]).
 export function textoEnLaManga(lotes) {
   const porCategoria = new Map();
@@ -90,14 +104,24 @@ export function textoEnLaManga(lotes) {
 
 // Las operaciones abiertas con animales en la Manga, de lo que devuelve
 // GET /campos/:id/manga (uno) o GET /manga (una lista).
-// → [{ id, titulo, campo, desde, cabezas, texto }]
+// → [{ id, titulo, campo, desde, abierta, cabezas, lotes, texto }] (abierta:
+// cuándo se abrió la operación, con la hora).
 export function operacionesAbiertas(mangas) {
   const lista = Array.isArray(mangas) ? mangas : mangas ? [mangas] : [];
   const res = [];
   for (const m of lista) {
     for (const g of m.operaciones ?? []) {
       if (!g.operacion || g.operacion.estado !== 'ABIERTA' || !g.cabezas) continue;
-      res.push({ id: g.operacion.id, titulo: g.operacion.titulo, campo: m.campo, desde: g.desde, cabezas: g.cabezas, texto: textoEnLaManga(g.lotes) });
+      res.push({
+        id: g.operacion.id,
+        titulo: g.operacion.titulo,
+        campo: m.campo,
+        desde: g.desde,
+        abierta: g.operacion.creadoEn ?? null,
+        cabezas: g.cabezas,
+        lotes: (g.lotes ?? []).length,
+        texto: textoEnLaManga(g.lotes),
+      });
     }
   }
   return res;

@@ -14,10 +14,11 @@ export const SOLO_SUPERADMIN = 'superadmin';
 
 // Trabajo diario: barra de abajo en el celular, navbar en la compu.
 export const PRINCIPAL = [
-  // Vistas por rol (06/12): el Resumen es lo del dueño (y del encargado) y
-  // Tareas, lo del capataz (y del encargado). Quien ve los dos los tiene en un
-  // solo lugar de la barra de abajo, "Inicio" (INICIO), con pestañas arriba.
-  { clave: 'resumen', texto: 'Resumen', ruta: '/pecuaria/resumen', icono: 'resumen', requiere: 'pecuaria-resumen:VER' },
+  // Inicio (11/12, docs/superpowers/prompts/2026-12-11-cambios-sabado.md §2):
+  // las pestañas Objetivos (tareas:VER) y Resumen (pecuaria-resumen:VER), con
+  // la Manga abierta arriba. Lo tiene quien tiene alguna de las dos. Tareas
+  // (las sueltas y el clima) va aparte.
+  { clave: 'inicio', texto: 'Inicio', ruta: '/pecuaria/inicio', icono: 'resumen', requiere: ['tareas:VER', 'pecuaria-resumen:VER'], activoEn: ['/pecuaria/inicio', '/pecuaria/resumen'] },
   { clave: 'tareas', texto: 'Tareas', ruta: '/pecuaria/tareas', icono: 'tareas', requiere: 'tareas:VER' },
   { clave: 'potreros', texto: 'Potreros', ruta: '/pecuaria/potreros', icono: 'potreros', requiere: 'pecuaria:VER' },
   // Operaciones (01/12, operaciones fase 4): en el lugar de Procesos, que pasó
@@ -33,7 +34,7 @@ export const PANEL = [
   {
     grupo: 'Campo',
     items: [
-      { clave: 'pecuaria', texto: 'Pecuaria', ruta: '/pecuaria/resumen', activoEn: '/pecuaria', icono: 'pecuaria', requiere: 'pecuaria:VER' },
+      { clave: 'pecuaria', texto: 'Pecuaria', ruta: '/pecuaria/inicio', activoEn: '/pecuaria', icono: 'pecuaria', requiere: 'pecuaria:VER' },
       { clave: 'parcelas', texto: 'Parcelas', icono: 'parcelas', pronto: true },
     ],
   },
@@ -223,6 +224,8 @@ export function rutaEvento(tipoId, { potrero, lote } = {}) {
 // El superadmin puede todo; los demás, lo que den sus roles.
 export function puede(user, requiere) {
   if (!requiere) return true;
+  // Una lista: alcanza con uno (el Inicio: Objetivos o Resumen).
+  if (Array.isArray(requiere)) return requiere.some((r) => puede(user, r));
   if (!user || user.debeCambiarPassword) return false;
   if (requiere === SOLO_SUPERADMIN) return Boolean(user.esSuperadmin);
   if (user.esSuperadmin) return true;
@@ -240,32 +243,12 @@ export const veValor = (user) => !user || puede(user, VER_VALOR);
 // ¿Ve todas las estancias? (la marca "Todas las estancias" de Usuarios).
 export const veTodas = (user) => Boolean(user?.esSuperadmin || user?.todasLasEstancias);
 
-// El lugar "Inicio" de la barra de abajo, para quien ve el Resumen y Tareas.
-export const INICIO = {
-  clave: 'inicio',
-  texto: 'Inicio',
-  ruta: '/pecuaria/resumen',
-  icono: 'resumen',
-  activoEn: ['/pecuaria/resumen', '/pecuaria/tareas'],
-};
-
-// La barra de abajo del celular no crece (06/12): el Resumen y Tareas, si van
-// los dos, comparten un lugar.
-function barraDeAbajo(principal) {
-  const claves = principal.map((i) => i.clave);
-  if (!claves.includes('resumen') || !claves.includes('tareas')) return principal;
-  return principal.filter((i) => i.clave !== 'tareas').map((i) => (i.clave === 'resumen' ? INICIO : i));
-}
-
-// ¿Ve el Resumen y Tareas? Entonces las dos páginas llevan las pestañas.
-export const veInicioDoble = (user) => puede(user, 'pecuaria-resumen:VER') && puede(user, 'tareas:VER');
-
 export function menuPara(user) {
   const visible = (item) => item.pronto || (puede(user, item.requiere) && (!item.soloTodas || veTodas(user)));
   const principal = PRINCIPAL.filter(visible);
   return {
     principal,
-    abajo: barraDeAbajo(principal),
+    abajo: principal,
     panel: PANEL.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.some((i) => !i.pronto)),
     registrar: REGISTRAR.filter(visible),
     eventos: puede(user, EVENTOS.requiere) ? EVENTOS : null,
@@ -273,9 +256,8 @@ export function menuPara(user) {
   };
 }
 
-// A dónde va al entrar: la primera pantalla que puede usar (el dueño y el
-// encargado, el Resumen; el capataz, Tareas; un administrador sin Pecuaria,
-// Usuarios).
+// A dónde va al entrar: la primera pantalla que puede usar (casi todos, el
+// Inicio; un administrador sin Pecuaria, Usuarios).
 export function inicioPara(user) {
   const m = menuPara(user);
   return m.principal[0]?.ruta ?? m.panel.flatMap((g) => g.items).find((i) => i.ruta)?.ruta ?? '/profile';

@@ -21,7 +21,6 @@ import FeedlotAnalisis from '../../components/FeedlotAnalisis';
 import { BotonOjo, ConPlata, PlataProvider } from '../../components/Plata';
 import { Encabezado, SinEstancia } from './comun';
 import { EsqueletoBloques } from '../../components/Esqueleto';
-import PestanasInicio from '../../components/PestanasInicio';
 import { useVeValor } from '../../hooks/usePuede';
 import { evolucionSinValor, feedlotSinValor, resumenSinValor } from '../../components/valor';
 
@@ -48,7 +47,8 @@ import { evolucionSinValor, feedlotSinValor, resumenSinValor } from '../../compo
 // tocar una mitad cambia el filtro de raza de toda la app (el mismo del botón
 // T / G / R de la barra de arriba; se recuerda, como la estancia). Con un
 // filtro puesto, arriba sale "Solo Raza · Ver todo".
-export default function ResumenPage() {
+// arriba: lo que va antes de todo (en el Inicio, la Manga abierta y las pestañas).
+export default function ResumenPage({ arriba = null }) {
   const location = useLocation();
   const { campoId, todas, esFeedlot } = useEstancia();
   const { raza, setRaza } = useRaza();
@@ -64,7 +64,7 @@ export default function ResumenPage() {
       {/* Abajo, lugar para el botón redondo del asistente (05/12: que no tape
           lo último de la página en el celular). */}
       <main className="w-full px-4 pb-28 pt-5 sm:pt-8 lg:px-6 lg:pb-10">
-        <PestanasInicio actual="resumen" />
+        {arriba}
         <Notice tone="ok">{location.state?.aviso}</Notice>
         {contenido ?? (
           <>

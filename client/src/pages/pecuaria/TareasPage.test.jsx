@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// La página del capataz (vistas por rol, 06/12): clima simulado, objetivos y
-// tareas; qué puede hacer cada rol.
+// Tareas (vistas por rol, 06/12; separadas de los objetivos el 11/12): clima
+// simulado y las tareas sueltas; los objetivos van en el Inicio, con el Resumen.
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -24,7 +24,11 @@ vi.mock('../../context/EstanciaContext', () => ({
 const sesion = vi.hoisted(() => ({ user: null }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: sesion.user }) }));
 
+vi.mock('../../api/pecuaria', () => ({ getManga: vi.fn(() => Promise.resolve({ data: { operaciones: [] } })), getMangas: vi.fn() }));
+// El Resumen tiene su propio test: acá alcanza con saber que se ve.
+vi.mock('./ResumenPage', () => ({ default: ({ arriba }) => <main>{arriba}<p data-testid="resumen">Resumen del rodeo</p></main> }));
 const { default: TareasPage } = await import('./TareasPage.jsx');
+const { default: InicioPage, pestanasDeInicio } = await import('./InicioPage.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let contenedor;
@@ -60,41 +64,41 @@ afterEach(() => {
   contenedor.remove();
 });
 
-async function montar(ruta = '/pecuaria/tareas') {
+async function montar(ruta = '/pecuaria/tareas', Pagina = TareasPage) {
   await act(async () => {
     root.render(
       <MemoryRouter initialEntries={[ruta]}>
-        <TareasPage />
+        <Pagina />
       </MemoryRouter>,
     );
   });
 }
+const inicio = (ruta = '/pecuaria/inicio') => montar(ruta, InicioPage);
 const texto = () => contenedor.textContent;
 const boton = (t) => [...contenedor.querySelectorAll('button')].find((b) => b.textContent.trim() === t || b.getAttribute('aria-label') === t);
 const click = async (el) => act(async () => el.click());
 
-describe('Tareas (vistas por rol, 06/12)', () => {
-  it('el capataz ve las pendientes de su estancia, separadas en objetivos y tareas', async () => {
+describe('Tareas (las sueltas y el clima)', () => {
+  it('el capataz ve las tareas pendientes de su estancia; los objetivos no están acá', async () => {
     await montar();
     expect(api.getTareas).toHaveBeenCalledWith(1);
-    const objetivos = contenedor.querySelector('section[aria-label="Objetivos"]');
     const tareas = contenedor.querySelector('section[aria-label="Tareas"]');
-    expect(objetivos.textContent).toContain('Destetar antes de fin de mes');
-    expect(objetivos.textContent).toContain('plazo 31/12/2026');
     expect(tareas.textContent).toContain('Recorrer el 8.1');
     expect(tareas.textContent).toContain('8.1 · atrasada 1 d');
+    expect(contenedor.querySelector('section[aria-label="Objetivos"]')).toBeNull();
+    expect(texto()).not.toContain('Destetar antes de fin de mes');
     // Lo de otra estancia y lo hecho no están en Pendientes.
     expect(texto()).not.toContain('En El Silencio');
     expect(texto()).not.toContain('Arreglar el bebedero');
-    expect(texto()).toContain('Pendientes(2)');
+    expect(texto()).toContain('Pendientes(1)');
     expect(texto()).toContain('Hechas(1)');
-    // No crea ni edita, y no tiene las pestañas Resumen / Tareas.
+    // No crea ni edita, y no hay pestañas.
     expect(boton('+ Nueva')).toBeUndefined();
     expect(boton('Editar: Recorrer el 8.1')).toBeUndefined();
     expect(contenedor.querySelector('[data-testid="pestanas-inicio"]')).toBeNull();
   });
 
-  it('la marca hecha; en Hechas, quién y cuándo', async () => {
+  it('la marca hecha; en Hechas, quién y cuándo (también con la dirección vieja ?ver=hechas)', async () => {
     await montar();
     await click(boton('Marcar hecha: Recorrer el 8.1'));
     expect(api.estadoTarea).toHaveBeenCalledWith(1, 'HECHA');
@@ -122,24 +126,19 @@ describe('Tareas (vistas por rol, 06/12)', () => {
     expect(clima.textContent).toContain('¿Está lloviendo en La Gateada?');
   });
 
-  it('el encargado: pestañas Resumen / Tareas, crea y edita', async () => {
+  it('el encargado crea una tarea (sin elegir el tipo) y edita', async () => {
     sesion.user = ENCARGADO;
     estado.todas = true;
     await montar();
     expect(api.getTareas).toHaveBeenCalledWith(null);
-    const pestanas = contenedor.querySelector('[data-testid="pestanas-inicio"]');
-    expect([...pestanas.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
-      ['Resumen', null],
-      ['Tareas', 'page'],
-    ]);
     // Con todas las estancias: la sigla adelante y lo de las dos.
     expect(texto()).toContain('EG · 8.1');
     expect(texto()).toContain('En El Silencio');
-    // Clima: una pregunta por estancia.
     expect(contenedor.querySelector('[data-testid="pregunta-clima"]').textContent).toContain('¿Está lloviendo en El Silencio?');
 
     await click(boton('+ Nueva'));
-    const form = contenedor.querySelector('form[aria-label="Nueva"]');
+    const form = contenedor.querySelector('form[aria-label="Nueva tarea"]');
+    expect(form.querySelector('[aria-label="Tipo"]')).toBeNull();
     const titulo = form.querySelector('input:not([type="date"])');
     const [estancia] = form.querySelectorAll('select');
     await act(async () => {
@@ -150,12 +149,67 @@ describe('Tareas (vistas por rol, 06/12)', () => {
       setS.call(estancia, '1');
       estancia.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await click(boton('Objetivo · con un plazo'));
     await click(boton('Crear'));
-    expect(api.crearTarea).toHaveBeenCalledWith({ tipo: 'OBJETIVO', titulo: 'Contar los terneros', potreroId: null, fecha: '2026-12-06', campoId: 1 });
+    expect(api.crearTarea).toHaveBeenCalledWith({ tipo: 'TAREA', titulo: 'Contar los terneros', potreroId: null, fecha: '2026-12-06', campoId: 1 });
 
     await click(boton('Editar: Recorrer el 8.1'));
     expect(contenedor.querySelector('form[aria-label="Editar"]')).not.toBeNull();
     expect(boton('Borrar')).not.toBeUndefined();
+  });
+});
+
+describe('Inicio: Objetivos y Resumen (11/12)', () => {
+  const DUENO = { esSuperadmin: false, permisos: ['pecuaria:VER', 'pecuaria-resumen:VER', 'pecuaria-valor:VER'] };
+
+  it('las pestañas según los permisos: Objetivos primero, Resumen después', () => {
+    expect(pestanasDeInicio(CAPATAZ)).toEqual(['objetivos']);
+    expect(pestanasDeInicio({ ...CAPATAZ, permisos: [...CAPATAZ.permisos, 'pecuaria-resumen:VER'] })).toEqual(['objetivos', 'resumen']);
+    expect(pestanasDeInicio(ENCARGADO)).toEqual(['objetivos', 'resumen']);
+    expect(pestanasDeInicio(DUENO)).toEqual(['resumen']);
+    expect(pestanasDeInicio({ esSuperadmin: true, permisos: [] })).toEqual(['objetivos', 'resumen']);
+  });
+
+  it('el capataz (sin el Resumen) ve sus objetivos, sin pestañas', async () => {
+    await inicio();
+    expect(contenedor.querySelector('[data-testid="pestanas-inicio"]')).toBeNull();
+    const objetivos = contenedor.querySelector('section[aria-label="Objetivos"]');
+    expect(objetivos.textContent).toContain('Destetar antes de fin de mes');
+    expect(objetivos.textContent).toContain('plazo 31/12/2026');
+    expect(texto()).not.toContain('Recorrer el 8.1');
+    expect(contenedor.querySelector('[data-testid="pregunta-clima"]')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="resumen"]')).toBeNull();
+  });
+
+  it('el encargado: Objetivos / Resumen; crea un objetivo', async () => {
+    sesion.user = ENCARGADO;
+    await inicio();
+    const pestanas = contenedor.querySelector('[data-testid="pestanas-inicio"]');
+    expect([...pestanas.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
+      ['Objetivos', 'page'],
+      ['Resumen', null],
+    ]);
+    await click(boton('+ Nuevo'));
+    const form = contenedor.querySelector('form[aria-label="Nuevo objetivo"]');
+    const titulo = form.querySelector('input:not([type="date"])');
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      set.call(titulo, 'Destetar todo');
+      titulo.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(boton('Crear'));
+    expect(api.crearTarea).toHaveBeenCalledWith({ tipo: 'OBJETIVO', titulo: 'Destetar todo', potreroId: null, fecha: '2026-12-06', campoId: 1 });
+
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    await inicio('/pecuaria/inicio?ver=resumen');
+    expect(contenedor.querySelector('[data-testid="resumen"]')).not.toBeNull();
+    expect(contenedor.querySelector('[data-testid="pestanas-inicio"] [aria-current="page"]').textContent).toBe('Resumen');
+  });
+
+  it('el dueño (sin tareas): solo el Resumen', async () => {
+    sesion.user = DUENO;
+    await inicio();
+    expect(contenedor.querySelector('[data-testid="resumen"]')).not.toBeNull();
+    expect(contenedor.querySelector('[data-testid="pestanas-inicio"]')).toBeNull();
   });
 });

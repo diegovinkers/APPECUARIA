@@ -6,7 +6,6 @@ import { useEstancia } from '../../context/EstanciaContext';
 import usePuede from '../../hooks/usePuede';
 import usePotreros from '../../hooks/usePotreros';
 import Icono from '../../components/Icono';
-import PestanasInicio from '../../components/PestanasInicio';
 import { EsqueletoLista } from '../../components/Esqueleto';
 import { ErrorList, inputClass } from '../../components/ui';
 import { TONO_CUANDO, cuando, cuantas, donde, separar, textoHecha } from '../../components/tareas';
@@ -14,17 +13,41 @@ import { SIMULADO, estanciasParaClima, guardarRespuesta, leerRespuesta } from '.
 import { rutaLluvia } from '../../navegacion/menu';
 import { Encabezado, SinEstancia } from './comun';
 
-// La página del capataz (vistas por rol, 06/12; docs/superpowers/plans/2026-12-06-vistas-por-rol.md):
-// la pregunta del clima (simulada) y los objetivos y tareas de sus estancias.
-// El encargado la ve como pestaña del Inicio y es quien las crea.
+// Tareas y objetivos (vistas por rol, 06/12; docs/superpowers/plans/2026-12-06-vistas-por-rol.md).
+// Desde el 11/12 (docs/superpowers/prompts/2026-12-11-cambios-sabado.md §2 y
+// §3) van por separado: la página Tareas tiene las tareas sueltas (para un día)
+// y la pregunta del clima; los objetivos (con un plazo) van en la pestaña
+// Objetivos del Inicio. Las dos son esta misma vista con otro `tipo`.
 export default function TareasPage() {
+  return <VistaTareas tipo="TAREA" titulo="Tareas" conClima />;
+}
+
+const TEXTOS = {
+  TAREA: {
+    vacio: 'No hay tareas pendientes. Con "+ Nueva" dejás una.',
+    vacioSinCrear: 'No hay tareas pendientes. Cuando el encargado deje una, aparece acá.',
+    hechas: 'No hay tareas hechas en el último mes.',
+    nueva: '+ Nueva',
+  },
+  OBJETIVO: {
+    vacio: 'No hay objetivos pendientes. Con "+ Nuevo" dejás uno.',
+    vacioSinCrear: 'No hay objetivos pendientes. Cuando el encargado deje uno, aparece acá.',
+    hechas: 'No hay objetivos cumplidos en el último mes.',
+    nueva: '+ Nuevo',
+  },
+};
+
+// tipo: 'TAREA' o 'OBJETIVO'. arriba: lo que va antes del título (en el
+// Inicio, la Manga abierta y las pestañas).
+export function VistaTareas({ tipo, titulo, arriba = null, conClima = false }) {
   const puedo = usePuede();
   const { campoId, todas, campo, camposDelGrupo } = useEstancia();
   const [params, setParams] = useSearchParams();
-  const ver = params.get('ver') === 'hechas' ? 'HECHA' : 'PENDIENTE';
+  const ver = params.get('estado') === 'hechas' || (tipo === 'TAREA' && params.get('ver') === 'hechas') ? 'HECHA' : 'PENDIENTE';
   const [datos, setDatos] = useState(null);
   const [errors, setErrors] = useState([]);
   const [form, setForm] = useState(null); // null | { nueva: true } | una tarea
+  const textos = TEXTOS[tipo];
 
   const enVista = useMemo(() => (todas ? camposDelGrupo ?? [] : campo ? [campo] : []), [todas, camposDelGrupo, campo]);
 
@@ -49,17 +72,18 @@ export default function TareasPage() {
   if (!campoId && !todas) {
     return (
       <main className="w-full px-4 pb-28 pt-5 sm:pt-8 lg:px-6">
-        <PestanasInicio actual="tareas" />
-        <Encabezado titulo="Tareas" />
+        {arriba}
+        <Encabezado titulo={titulo} />
         <SinEstancia />
       </main>
     );
   }
 
   const ids = new Set(enVista.map((c) => c.id));
-  const tareas = (datos?.tareas ?? []).filter((t) => ids.has(t.campo.id));
+  const tareas = (datos?.tareas ?? []).filter((t) => ids.has(t.campo.id) && (t.tipo === 'OBJETIVO') === (tipo === 'OBJETIVO'));
   const hoy = datos?.hoy;
   const { objetivos, tareas: sueltas } = separar(tareas, ver);
+  const items = tipo === 'OBJETIVO' ? objetivos : sueltas;
   const conSigla = enVista.length > 1;
 
   // Después de guardar, la lista vuelve a pedirse (lo hecho y lo de los demás).
@@ -75,47 +99,49 @@ export default function TareasPage() {
       return false;
     }
   };
-  const marcar = (t) => accion(() => estadoTarea(t.id, t.estado === 'HECHA' ? 'PENDIENTE' : 'HECHA'), 'No se pudo marcar la tarea');
+  const marcar = (t) => accion(() => estadoTarea(t.id, t.estado === 'HECHA' ? 'PENDIENTE' : 'HECHA'), 'No se pudo marcar');
 
   const verPestana = (estado) =>
     setParams((p) => {
       const n = new URLSearchParams(p);
-      if (estado === 'HECHA') n.set('ver', 'hechas');
-      else n.delete('ver');
+      n.delete('estado');
+      if (tipo === 'TAREA') n.delete('ver');
+      if (estado === 'HECHA') n.set('estado', 'hechas');
       return n;
     });
 
   return (
     <main className="w-full px-4 pb-28 pt-5 sm:pt-8 lg:px-6 lg:pb-10">
-      <PestanasInicio actual="tareas" />
-      <Encabezado titulo="Tareas">
+      {arriba}
+      <Encabezado titulo={titulo}>
         {puedo('tareas:CREAR') && !form && (
           <button type="button" onClick={() => setForm({ nueva: true })} className="rounded-md bg-boton px-3 py-1.5 text-sm font-medium text-white hover:bg-boton-hover">
-            + Nueva
+            {textos.nueva}
           </button>
         )}
       </Encabezado>
 
-      <PreguntaClima estancias={estanciasParaClima(enVista)} hoy={hoy} puedeLluvia={puedo('pecuaria:CREAR')} />
+      {conClima && <PreguntaClima estancias={estanciasParaClima(enVista)} hoy={hoy} puedeLluvia={puedo('pecuaria:CREAR')} />}
 
       <ErrorList errors={errors} />
 
       {form && hoy && (
         <FormTarea
+          tipo={tipo}
           tarea={form.nueva ? null : form}
           estancias={enVista}
           hoy={hoy}
           puedeBorrar={puedo('tareas:ANULAR')}
           onCancelar={() => setForm(null)}
-          onGuardar={(d) => accion(() => (form.nueva ? crearTarea(d) : editarTarea(form.id, d)), 'No se pudo guardar la tarea')}
-          onBorrar={() => accion(() => borrarTarea(form.id), 'No se pudo borrar la tarea')}
+          onGuardar={(d) => accion(() => (form.nueva ? crearTarea(d) : editarTarea(form.id, d)), 'No se pudo guardar')}
+          onBorrar={() => accion(() => borrarTarea(form.id), 'No se pudo borrar')}
         />
       )}
 
       <nav aria-label="Pendientes o hechas" className="mb-3 mt-4 flex gap-1 border-b border-suelo-200">
         {[
           ['PENDIENTE', 'Pendientes'],
-          ['HECHA', 'Hechas'],
+          ['HECHA', tipo === 'OBJETIVO' ? 'Cumplidos' : 'Hechas'],
         ].map(([estado, texto]) => (
           <button
             key={estado}
@@ -131,20 +157,13 @@ export default function TareasPage() {
       </nav>
 
       {!datos && !errors.length && <EsqueletoLista filas={4} testId="esqueleto-tareas" />}
-      {datos && objetivos.length + sueltas.length === 0 && (
+      {datos && items.length === 0 && (
         <p className="rounded-lg border border-dashed border-suelo-300 bg-superficie p-6 text-center text-sm text-suelo-600">
-          {ver === 'HECHA'
-            ? 'No hay nada hecho en el último mes.'
-            : puedo('tareas:CREAR')
-              ? 'No hay nada pendiente. Con "+ Nueva" dejás un objetivo o una tarea.'
-              : 'No hay nada pendiente. Cuando el encargado deje un objetivo o una tarea, aparece acá.'}
+          {ver === 'HECHA' ? textos.hechas : puedo('tareas:CREAR') ? textos.vacio : textos.vacioSinCrear}
         </p>
       )}
       {datos && (
-        <>
-          <Lista titulo="Objetivos" items={objetivos} hoy={hoy} conSigla={conSigla} puedeMarcar={puedo('tareas:EDITAR')} puedeEditar={puedo('tareas:CREAR')} onMarcar={marcar} onEditar={setForm} />
-          <Lista titulo="Tareas" items={sueltas} hoy={hoy} conSigla={conSigla} puedeMarcar={puedo('tareas:EDITAR')} puedeEditar={puedo('tareas:CREAR')} onMarcar={marcar} onEditar={setForm} />
-        </>
+        <Lista titulo={titulo} items={items} hoy={hoy} conSigla={conSigla} puedeMarcar={puedo('tareas:EDITAR')} puedeEditar={puedo('tareas:CREAR')} onMarcar={marcar} onEditar={setForm} />
       )}
     </main>
   );
@@ -206,8 +225,9 @@ function Item({ tarea, hoy, conSigla, puedeMarcar, puedeEditar, onMarcar, onEdit
 }
 
 // Crear o editar (CREAR); borrar (ANULAR), con confirmación.
-function FormTarea({ tarea, estancias, hoy, puedeBorrar, onGuardar, onBorrar, onCancelar }) {
-  const [tipo, setTipo] = useState(tarea?.tipo ?? 'TAREA');
+// El tipo lo da la página (Tareas o los Objetivos del Inicio).
+function FormTarea({ tipo: tipoDeLaPagina, tarea, estancias, hoy, puedeBorrar, onGuardar, onBorrar, onCancelar }) {
+  const tipo = tarea?.tipo ?? tipoDeLaPagina;
   const [titulo, setTitulo] = useState(tarea?.titulo ?? '');
   const [campoId, setCampoId] = useState(tarea?.campo.id ?? (estancias.length === 1 ? estancias[0].id : ''));
   const [potreroId, setPotreroId] = useState(tarea?.potrero?.id ?? '');
@@ -227,26 +247,9 @@ function FormTarea({ tarea, estancias, hoy, puedeBorrar, onGuardar, onBorrar, on
   };
 
   return (
-    <form onSubmit={guardar} className="mb-4 space-y-3 rounded-lg border border-suelo-200 bg-superficie p-4 shadow-sm" aria-label={tarea ? 'Editar' : 'Nueva'}>
-      <div className="flex gap-1 rounded-lg bg-suelo-100 p-1" role="radiogroup" aria-label="Tipo">
-        {[
-          ['TAREA', 'Tarea', 'para un día'],
-          ['OBJETIVO', 'Objetivo', 'con un plazo'],
-        ].map(([valor, texto, ayuda]) => (
-          <button
-            key={valor}
-            type="button"
-            role="radio"
-            aria-checked={tipo === valor}
-            onClick={() => setTipo(valor)}
-            className={`flex-1 rounded-md px-2 py-1.5 text-sm ${tipo === valor ? 'bg-superficie font-medium shadow-sm' : 'text-suelo-600'}`}
-          >
-            {texto} <span className="text-xs text-suelo-500">· {ayuda}</span>
-          </button>
-        ))}
-      </div>
+    <form onSubmit={guardar} className="mb-4 space-y-3 rounded-lg border border-suelo-200 bg-superficie p-4 shadow-sm" aria-label={tarea ? 'Editar' : tipo === 'OBJETIVO' ? 'Nuevo objetivo' : 'Nueva tarea'}>
       <label className="block text-sm font-medium">
-        ¿Qué hay que hacer?
+        {tipo === 'OBJETIVO' ? '¿Cuál es el objetivo?' : '¿Qué hay que hacer?'}
         <input value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} required className={`${inputClass} mt-1`} placeholder="Ej.: recorrer el 8.1 y contar terneros" />
       </label>
       {!tarea && estancias.length > 1 && (

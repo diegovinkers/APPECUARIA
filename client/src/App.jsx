@@ -34,7 +34,7 @@ import ProcesoEtapaPage from './pages/pecuaria/ProcesoEtapaPage';
 import NuevoProcesoPage from './pages/pecuaria/NuevoProcesoPage';
 import PotrerosPage from './pages/pecuaria/PotrerosPage';
 import TareasPage from './pages/pecuaria/TareasPage';
-import ResumenPage from './pages/pecuaria/ResumenPage';
+import InicioPage from './pages/pecuaria/InicioPage';
 import { RedirigirA, RedirigirPecuaria } from './pages/pecuaria/comun';
 
 // No hay página de registro: los usuarios los crea un administrador.
@@ -78,9 +78,11 @@ export default function App() {
                     <Route path="/pecuaria/lotes/:id" element={<LotePage />} />
                     <Route path="/pecuaria/procesos/:id" element={<ProcesoPage />} />
                   </Route>
-                  {/* Vistas por rol (06/12): el Resumen (dueño y encargado) y Tareas (capataz y encargado). */}
-                  <Route element={<ProtectedRoute permiso="pecuaria-resumen:VER" />}>
-                    <Route path="/pecuaria/resumen" element={<ResumenPage />} />
+                  {/* Inicio (11/12): las pestañas Objetivos (tareas:VER) y Resumen
+                      (pecuaria-resumen:VER), según lo que tenga. El Resumen es su pestaña. */}
+                  <Route element={<ProtectedRoute permiso={['tareas:VER', 'pecuaria-resumen:VER']} />}>
+                    <Route path="/pecuaria/inicio" element={<InicioPage />} />
+                    <Route path="/pecuaria/resumen" element={<RedirigirA ruta="/pecuaria/inicio" agregar={{ ver: 'resumen' }} />} />
                   </Route>
                   <Route element={<ProtectedRoute permiso="tareas:VER" />}>
                     <Route path="/pecuaria/tareas" element={<TareasPage />} />

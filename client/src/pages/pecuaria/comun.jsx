@@ -1,4 +1,4 @@
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useEstancia } from '../../context/EstanciaContext';
 import { ErrorList } from '../../components/ui';
 import { DestinoBotonFiltros } from '../../components/PanelFiltros';
@@ -86,7 +86,7 @@ export function ElegirEstancia({ texto }) {
 // Las direcciones viejas (/pecuaria?vista=potreros&q=...) siguen andando.
 export function RedirigirPecuaria() {
   const [params] = useSearchParams();
-  const vista = { potreros: 'potreros', movimientos: 'registro' }[params.get('vista')] ?? 'resumen';
+  const vista = { potreros: 'potreros', movimientos: 'registro' }[params.get('vista')] ?? 'inicio';
   params.delete('vista');
   const resto = params.toString();
   return <Navigate to={`/pecuaria/${vista}${resto ? `?${resto}` : ''}`} replace />;
@@ -94,10 +94,12 @@ export function RedirigirPecuaria() {
 
 // Una dirección que cambió de nombre: lleva a la nueva con los mismos filtros.
 // agregar: parámetros que se suman (Procesos → Operaciones ?pestana=procesos).
+// Lleva también el `state` (el aviso de "planilla importada", por ejemplo).
 export function RedirigirA({ ruta, agregar = {} }) {
   const [params] = useSearchParams();
+  const { state } = useLocation();
   const todos = new URLSearchParams(params);
   for (const [k, v] of Object.entries(agregar)) todos.set(k, v);
   const resto = todos.toString();
-  return <Navigate to={`${ruta}${resto ? `?${resto}` : ''}`} replace />;
+  return <Navigate to={`${ruta}${resto ? `?${resto}` : ''}`} replace state={state} />;
 }

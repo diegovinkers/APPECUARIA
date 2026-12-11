@@ -114,25 +114,24 @@ afterEach(() => {
 });
 
 describe('Marco: barras y panel', () => {
-  it('la barra de abajo: Resumen · Potreros · Operaciones · Historial y el + en la punta derecha (05/12, bajo el pulgar)', () => {
+  it('la barra de abajo: Inicio · Tareas · Potreros · Operaciones · Historial y el + en la punta derecha', () => {
     montar();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
     const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
-    // El superadmin ve el Resumen y Tareas: comparten "Inicio" (06/12).
-    expect(partes).toEqual(['Inicio', 'Potreros', 'Operaciones', 'Historial', 'Registrar']);
+    expect(partes).toEqual(['Inicio', 'Tareas', 'Potreros', 'Operaciones', 'Historial', 'Registrar']);
   });
 
-  it('vistas por rol (06/12): el capataz tiene Tareas; "Inicio" queda marcado también en Tareas', () => {
+  it('Inicio (11/12): el capataz lo tiene, y queda marcado también en /pecuaria/resumen', () => {
     estado.user = capataz;
     montar('/pecuaria/tareas');
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
-    expect([...abajo.children].map((el) => el.textContent.trim())[0]).toBe('Tareas');
+    expect([...abajo.children].map((el) => el.textContent.trim()).slice(0, 2)).toEqual(['Inicio', 'Tareas']);
     act(() => root.unmount());
     root = createRoot(contenedor);
     estado.user = superadmin;
-    montar('/pecuaria/tareas');
+    montar('/pecuaria/resumen');
     const inicio = [...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].find((a) => a.textContent.trim() === 'Inicio');
-    expect(inicio.getAttribute('href')).toBe('/pecuaria/resumen');
+    expect(inicio.getAttribute('href')).toBe('/pecuaria/inicio');
     expect(inicio.className).toContain('font-semibold');
   });
 
@@ -157,7 +156,7 @@ describe('Marco: barras y panel', () => {
     montar();
     expect(boton('Registrar')).toBeUndefined();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
-    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Resumen', 'Potreros', 'Operaciones', 'Historial', 'Menú']);
+    expect([...abajo.children].map((el) => el.textContent.trim())).toEqual(['Inicio', 'Potreros', 'Operaciones', 'Historial', 'Menú']);
   });
 
   it('con una sola estancia, la muestra fija (sin selector)', () => {
@@ -815,9 +814,9 @@ describe('direcciones viejas', () => {
     expect(donde()).toBe('/pecuaria/potreros?q=10');
   });
 
-  it('/pecuaria sola → Resumen', () => {
+  it('/pecuaria sola → Inicio', () => {
     montar('/pecuaria');
-    expect(donde()).toBe('/pecuaria/resumen');
+    expect(donde()).toBe('/pecuaria/inicio');
   });
 });
 

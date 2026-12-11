@@ -46,6 +46,10 @@ const POTREROS = [
   { id: 12, nombre: '12', stock: { lotes: [{ loteId: 121, lote: '12 · Novillos', categoriaId: 3, categoria: 'Novillos', sexo: 'MACHO', cabezas: 50 }] } },
 ];
 vi.mock('../../hooks/usePotreros', () => ({ default: (campoId) => ({ potreros: campoId ? (estado.potreros ?? POTREROS) : null, errors: [] }) }));
+// Por defecto, el jefe (carga procesos); el capataz, sin pecuaria-procesos:CREAR (11/12).
+const JEFE = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:VER', 'pecuaria-procesos:CREAR'];
+const permisos = vi.hoisted(() => ({ lista: [] }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
 
 const { default: EventoPage } = await import('./EventoPage.jsx');
 
@@ -104,6 +108,7 @@ const casilla = (lote) => [...contenedor.querySelectorAll('label')].find((l) => 
 const seguir = () => boton('Seguir') ?? boton('Revisar') ?? boton('Confirmar');
 
 beforeEach(() => {
+  permisos.lista = JEFE;
   estado.todas = false;
   estado.tipo = undefined;
   estado.potreros = null;
@@ -504,6 +509,21 @@ describe('el destete (24/11: es un evento, salió del "+")', () => {
     expect(texto()).toContain('¿Cuál es el lote de los terneros?');
     await click(boton('10.3 · Terneros'));
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/mover?potrero=10&lote=101&destete=1');
+  });
+
+  it('el capataz (no carga procesos, 11/12): sin los de reproducción y el destete va suelto, sin preguntar el proceso', async () => {
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
+    api.getProcesos.mockResolvedValue({ data: conCrias });
+    await montar('/pecuaria/eventos/nuevo');
+    expect(boton('Ecografía')).toBeUndefined();
+    expect(boton('Entore')).toBeUndefined();
+    expect(boton('Pesada')).toBeTruthy();
+    expect(boton('Destete')).toBeTruthy();
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    await montar('/pecuaria/eventos/nuevo?tipo=30');
+    expect(contenedor.querySelector('[data-testid="de-proceso"]')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="destete-potrero"]')).toBeTruthy();
   });
 
   it('sin procesos con crías, va directo a elegir el potrero', async () => {

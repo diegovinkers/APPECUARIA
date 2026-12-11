@@ -32,6 +32,7 @@ import { EsqueletoFicha, EsqueletoLista } from '../../components/Esqueleto';
 import { cerrarTecladoConEnter } from '../../hooks/useTeclado';
 import { useRaza } from '../../context/RazaContext';
 import AvisoRaza from '../../components/AvisoRaza';
+import usePuede from '../../hooks/usePuede';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -55,6 +56,8 @@ export default function EventoPage() {
   const estancia = useEstancia();
   const contexto = useMemo(() => ({ potrero: Number(params.get('potrero')) || null, lote: Number(params.get('lote')) || null }), [params]);
 
+  // Los de reproducción y la pregunta "¿De qué proceso?", solo para quien carga procesos (11/12).
+  const cargaProcesos = usePuede()('pecuaria-procesos:CREAR');
   const [tipos, setTipos] = useState(null);
   const [tipoId, setTipoId] = useState(Number(params.get('tipo')) || null);
   // La estancia: la del potrero o lote de donde se abrió; si no, la de arriba
@@ -85,9 +88,9 @@ export default function EventoPage() {
 
   useEffect(() => {
     getTiposMovimiento()
-      .then(({ data }) => setTipos(tiposDeEvento(data)))
+      .then(({ data }) => setTipos(tiposDeEvento(data, { conProcesos: cargaProcesos })))
       .catch((error) => setErrors(getErrorMessages(error, 'No se pudieron cargar los eventos')));
-  }, []);
+  }, [cargaProcesos]);
 
   useEffect(() => {
     if (contexto.potrero) getPotrero(contexto.potrero).then(({ data }) => setCampoContexto(data.campoId)).catch(() => setCampoContexto(null));
@@ -146,10 +149,14 @@ export default function EventoPage() {
   const vaPorManga = ofreceManga && porManga;
 
   // Los procesos donde este evento tiene sentido. Si hay, se pregunta primero.
-  const opcionesProceso = useMemo(() => procesosParaEvento(tipo?.clave, abiertos ?? [], { loteId: contexto.lote }), [tipo, abiertos, contexto.lote]);
+  // Quien no carga procesos (el capataz, 11/12) no tiene la pregunta: el destete va suelto.
+  const opcionesProceso = useMemo(
+    () => (cargaProcesos ? procesosParaEvento(tipo?.clave, abiertos ?? [], { loteId: contexto.lote }) : []),
+    [cargaProcesos, tipo, abiertos, contexto.lote],
+  );
   const preguntaProceso = paso === 1 && deProceso == null && opcionesProceso.length > 0;
   // Mientras se cargan los procesos, no se muestran los lotes (después puede venir la pregunta).
-  const cargandoProcesos = paso === 1 && deProceso == null && abiertos == null && Boolean(campoId) && EVENTOS_DE_PROCESO.has(tipo?.clave);
+  const cargandoProcesos = cargaProcesos && paso === 1 && deProceso == null && abiertos == null && Boolean(campoId) && EVENTOS_DE_PROCESO.has(tipo?.clave);
 
   // Arranca donde estás: la primera vez, lo de la ficha de donde se abrió.
   useEffect(() => {

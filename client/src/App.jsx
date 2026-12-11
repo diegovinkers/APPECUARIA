@@ -104,10 +104,13 @@ export default function App() {
                     <Route path="/pecuaria/eventos/nuevo" element={<EventoPage />} />
                     <Route path="/pecuaria/pasto/nuevo" element={<PastoPage />} />
                     <Route path="/pecuaria/lluvia/nueva" element={<LluviaPage />} />
-                    <Route path="/pecuaria/procesos/nuevo" element={<NuevoProcesoPage />} />
-                    <Route path="/pecuaria/procesos/:id/etapa/:etapa" element={<ProcesoEtapaPage />} />
-                    {/* Otra tanda que entra al servicio (fase 6): la misma pantalla de empezar. */}
-                    <Route path="/pecuaria/procesos/:id/tanda" element={<NuevoProcesoPage />} />
+                    {/* Empezar procesos y cargar sus pasos: además, pecuaria-procesos:CREAR (11/12; el capataz no). */}
+                    <Route element={<ProtectedRoute permiso="pecuaria-procesos:CREAR" />}>
+                      <Route path="/pecuaria/procesos/nuevo" element={<NuevoProcesoPage />} />
+                      <Route path="/pecuaria/procesos/:id/etapa/:etapa" element={<ProcesoEtapaPage />} />
+                      {/* Otra tanda que entra al servicio (fase 6): la misma pantalla de empezar. */}
+                      <Route path="/pecuaria/procesos/:id/tanda" element={<NuevoProcesoPage />} />
+                    </Route>
                   </Route>
                   <Route element={<ProtectedRoute permiso="pecuaria:EDITAR" />}>
                     <Route path="/pecuaria/importar" element={<ImportarPlanillaPage />} />

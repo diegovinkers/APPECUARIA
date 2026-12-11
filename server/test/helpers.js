@@ -39,7 +39,7 @@ export async function createRole(nombre) {
 
 // Todos los permisos de Pecuaria (lo que tiene el jefe o el encargado),
 // también ver el valor en USD (sin él, la API no manda montos: auth/plata.js).
-export const PECUARIA_TODO = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR', 'pecuaria:EDITAR', 'pecuaria-valor:VER'];
+export const PECUARIA_TODO = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR', 'pecuaria:EDITAR', 'pecuaria-valor:VER', 'pecuaria-procesos:VER', 'pecuaria-procesos:CREAR'];
 // Lo que tiene el capataz (seed): mira y registra, sin plata.
 export const CAPATAZ_PERMISOS = ['pecuaria:VER', 'pecuaria:CREAR', 'tareas:VER', 'tareas:EDITAR'];
 

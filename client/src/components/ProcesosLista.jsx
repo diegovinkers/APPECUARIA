@@ -113,7 +113,7 @@ export default function ProcesosLista({ campoId, todas = false, grupo = 'estanci
         </label>
       </PanelFiltros>
 
-      {conNuevo && puedo('pecuaria:CREAR') && (
+      {conNuevo && puedo('pecuaria:CREAR') && puedo('pecuaria-procesos:CREAR') && (
         <div className="mb-2 flex shrink-0 justify-end">
           <Link to="/pecuaria/procesos/nuevo" className="min-h-11 rounded-md bg-boton px-4 py-2.5 text-sm font-semibold text-white hover:bg-boton-hover">
             + Nuevo proceso

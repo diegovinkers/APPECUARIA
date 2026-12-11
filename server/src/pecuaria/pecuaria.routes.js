@@ -146,6 +146,7 @@ import {
 import { authRequired } from '../auth/auth.middleware.js';
 import { requirePermission } from '../auth/permisos.js';
 import { requireValor, veValor } from '../auth/plata.js';
+import { cargarProcesos, eventoDeReproduccion } from './procesos.permiso.js';
 import { validateBody } from '../middlewares/validate.js';
 import {
   alcance,
@@ -192,6 +193,8 @@ const router = Router();
 const ver = requirePermission('pecuaria', 'VER');
 const registrar = requirePermission('pecuaria', 'CREAR');
 const revertir = requirePermission('pecuaria', 'ANULAR');
+// Empezar procesos y cargar sus pasos (11/12): además de registrar, pecuaria-procesos:CREAR.
+const procesar = [registrar, cargarProcesos];
 const configurar = requirePermission('pecuaria', 'EDITAR');
 
 // Quien configura pero no ve el valor en USD no toca el precio de una
@@ -325,8 +328,8 @@ router.post('/entradas-salidas', registrar, envio('entradas-salidas'), validateB
 // Eventos (pesada, recuento, vacuna...): no cambian dónde están ni cuántos son
 // (salvo la pesada, el peso, y el recuento con diferencia). Se listan con los
 // movimientos (?ver=eventos o ?ver=todo). Anular pide el permiso de revertir.
-router.post('/eventos-registro/vista-previa', registrar, validateBody(eventoSchema), alcanceRegistroEvento, postVistaPreviaEvento);
-router.post('/eventos-registro', registrar, envio('eventos-registro'), validateBody(eventoSchema), alcanceRegistroEvento, postEvento);
+router.post('/eventos-registro/vista-previa', registrar, validateBody(eventoSchema), eventoDeReproduccion, alcanceRegistroEvento, postVistaPreviaEvento);
+router.post('/eventos-registro', registrar, envio('eventos-registro'), validateBody(eventoSchema), eventoDeReproduccion, alcanceRegistroEvento, postEvento);
 router.post('/eventos-registro/grupo/:grupoId/anular', revertir, alcanceAnularEvento, validateBody(revertirSchema), postAnularGrupoEventos);
 router.post('/eventos-registro/:id/anular', revertir, alcanceAnularEvento, validateBody(revertirSchema), postAnularEvento);
 // El detalle de una fila de Historial y corregir sin revertir (fase 4 del
@@ -348,21 +351,21 @@ router.post('/campos/:campoId/toros', configurar, alcance('campo', 'campoId'), v
 router.patch('/toros/:id', configurar, alcance('toro'), validateBody(editarToroSchema), patchToro);
 router.get('/campos/:campoId/procesos', ver, alcance('campo', 'campoId'), getProcesos);
 router.get('/procesos/:id', ver, alcance('proceso'), getProceso);
-router.post('/procesos/vista-previa', registrar, validateBody(procesoSchema), alcanceProceso, postVistaPreviaProceso);
-router.post('/procesos', registrar, validateBody(procesoSchema), alcanceProceso, postProceso);
-router.patch('/procesos/:id', registrar, alcance('proceso'), validateBody(editarProcesoSchema), patchProceso);
-router.post('/procesos/:id/etapas/:etapa/vista-previa', registrar, alcance('proceso'), validateBody(etapaProcesoSchema), postVistaPreviaEtapa);
-router.post('/procesos/:id/etapas/:etapa', registrar, envio('procesos-etapas'), alcance('proceso'), validateBody(etapaProcesoSchema), postEtapa);
+router.post('/procesos/vista-previa', ...procesar, validateBody(procesoSchema), alcanceProceso, postVistaPreviaProceso);
+router.post('/procesos', ...procesar, validateBody(procesoSchema), alcanceProceso, postProceso);
+router.patch('/procesos/:id', ...procesar, alcance('proceso'), validateBody(editarProcesoSchema), patchProceso);
+router.post('/procesos/:id/etapas/:etapa/vista-previa', ...procesar, alcance('proceso'), validateBody(etapaProcesoSchema), postVistaPreviaEtapa);
+router.post('/procesos/:id/etapas/:etapa', ...procesar, envio('procesos-etapas'), alcance('proceso'), validateBody(etapaProcesoSchema), postEtapa);
 // Lo que quedó para decidir después con las vacías (venta, invernada, reentore).
-router.post('/procesos/:id/decision/vista-previa', registrar, alcance('proceso'), validateBody(etapaProcesoSchema), postVistaPreviaDecision);
-router.post('/procesos/:id/decision', registrar, alcance('proceso'), validateBody(etapaProcesoSchema), postDecision);
+router.post('/procesos/:id/decision/vista-previa', ...procesar, alcance('proceso'), validateBody(etapaProcesoSchema), postVistaPreviaDecision);
+router.post('/procesos/:id/decision', ...procesar, alcance('proceso'), validateBody(etapaProcesoSchema), postDecision);
 router.post('/procesos/:id/cargas/:grupoId/anular', revertir, alcance('proceso'), postAnularCarga);
-router.post('/procesos/:id/cerrar', registrar, alcance('proceso'), validateBody(cerrarProcesoSchema), postCerrarProceso);
+router.post('/procesos/:id/cerrar', ...procesar, alcance('proceso'), validateBody(cerrarProcesoSchema), postCerrarProceso);
 router.post('/procesos/:id/anular', revertir, alcance('proceso'), postAnularProceso);
-router.post('/procesos/:id/sugerencias', registrar, alcance('proceso'), validateBody(sugerenciaSchema), postSugerencia);
+router.post('/procesos/:id/sugerencias', ...procesar, alcance('proceso'), validateBody(sugerenciaSchema), postSugerencia);
 // Eventos de reproducción sueltos de los lotes del proceso, para sumarlos.
 router.get('/procesos/:id/sueltos', ver, alcance('proceso'), getSueltos);
-router.post('/procesos/:id/asociar', registrar, alcance('proceso'), validateBody(asociarSchema), postAsociar);
+router.post('/procesos/:id/asociar', ...procesar, alcance('proceso'), validateBody(asociarSchema), postAsociar);
 
 // La planilla llega como el archivo tal cual en el cuerpo (sin JSON), con el
 // nombre en ?archivo=. Opcionales: ?hoja= y ?campo= (por defecto EG).

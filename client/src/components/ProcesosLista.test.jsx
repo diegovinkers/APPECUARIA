@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConPanel } from '../test-utils.jsx';
 
 const api = vi.hoisted(() => ({ getProcesos: vi.fn(), getProcesosTodas: vi.fn() }));
-const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR'] }));
+const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:CREAR'] }));
 vi.mock('../api/pecuaria', () => api);
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
 
@@ -69,7 +69,7 @@ beforeEach(() => {
   root = createRoot(contenedor);
   api.getProcesos.mockResolvedValue({ data: PROCESOS });
   api.getProcesosTodas.mockResolvedValue({ data: PROCESOS });
-  permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
+  permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:CREAR'];
 });
 afterEach(() => {
   act(() => root.unmount());

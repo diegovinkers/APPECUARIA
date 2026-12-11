@@ -73,8 +73,12 @@ export const nombreCorto = (tipo) => CORTO[tipo.clave] ?? tipo.nombre;
 // sí, aunque mueve (pedido de Diego, 24/11: salió del "+"): pregunta de qué
 // proceso es y, si es suelto, va a la pantalla del destete (no al camino).
 export const esDestete = (tipo) => tipo?.clave === 'DESTETE';
-export const tiposDeEvento = (tipos = []) =>
-  tipos.filter((t) => (t.efecto === 'REGISTRO' || esDestete(t)) && t.activo !== false && t.clave !== 'PARICION');
+// Los de reproducción que se cuelgan solos de un proceso abierto (11/12,
+// cambios del sábado §4): solo quien carga procesos (pecuaria-procesos:CREAR)
+// los ve; el capataz no (la API tampoco se los acepta).
+export const DE_PROCESO = new Set(['ENTORE', 'INSEMINACION', 'TRANSFERENCIA_EMBRIONES', 'FIN_SERVICIO', 'ECOGRAFIA', 'ABORTO']);
+export const tiposDeEvento = (tipos = [], { conProcesos = true } = {}) =>
+  tipos.filter((t) => (t.efecto === 'REGISTRO' || esDestete(t)) && t.activo !== false && t.clave !== 'PARICION' && (conProcesos || !DE_PROCESO.has(t.clave)));
 
 // Destete suelto: los potreros con las madres al lado de los terneros (dos
 // lotes o más), y a dónde va después de elegir el lote de los terneros.

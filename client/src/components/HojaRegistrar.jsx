@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useEstancia } from '../context/EstanciaContext';
 import usePotrerosParaElegir from '../hooks/usePotrerosParaElegir';
+import usePuede from '../hooks/usePuede';
+import { tiposDeEvento } from '../navegacion/eventos';
 import AvisoRaza from './AvisoRaza';
 import { getManga, getMangas, getTiposMovimiento } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
-import { rutaEvento, rutaLluvia, rutaNuevoProceso, rutaPasto } from '../navegacion/menu';
+import { rutaEvento, rutaLluvia, rutaPasto } from '../navegacion/menu';
 import { ErrorList } from './ui';
 import { formatNumero, queHayYUso } from './pecuaria';
 import { ListaEventos } from './HojaEventos';
@@ -92,11 +94,13 @@ const TONO = {
 function EventosDelMas({ contexto, onElegir }) {
   const [tipos, setTipos] = useState(null);
   const [errors, setErrors] = useState([]);
+  // Sin el permiso de cargar procesos (el capataz), sin los de reproducción (11/12).
+  const conProcesos = usePuede()('pecuaria-procesos:CREAR');
   useEffect(() => {
     getTiposMovimiento()
-      .then(({ data }) => setTipos(data))
+      .then(({ data }) => setTipos(tiposDeEvento(data, { conProcesos })))
       .catch((error) => setErrors(getErrorMessages(error, 'No se pudieron cargar los eventos')));
-  }, []);
+  }, [conProcesos]);
   // Del potrero (fase 5 del diseño, 02/12): pasto (26/11) y lluvia (30/11) no
   // son tipos del catálogo (no se les hace nada a los animales); van arriba,
   // con el mismo botón que los eventos.
@@ -110,32 +114,6 @@ function EventosDelMas({ contexto, onElegir }) {
       {!tipos && !errors.length && <EsqueletoLista testId="esqueleto-eventos" />}
       {tipos && <ListaEventos tipos={tipos} delPotrero={delPotrero} onElegir={(t) => onElegir(rutaEvento(t.id, contexto))} />}
     </>
-  );
-}
-
-// La pestaña Procesos (operaciones, fase 3): empezar uno de los tres, con la
-// modalidad ya elegida en Nuevo proceso.
-function ProcesosDelMas({ procesos, onElegir }) {
-  return (
-    <ul className="-mx-1 min-h-0 flex-1 space-y-2 overflow-y-auto px-1">
-      {procesos.map((p) => (
-        <li key={p.clave}>
-          <button
-            type="button"
-            onClick={() => onElegir(rutaNuevoProceso(p.modalidad))}
-            className="flex min-h-14 w-full items-center gap-3 rounded-lg border border-campo-200 bg-campo-50 px-3 py-3 text-left hover:bg-campo-100"
-          >
-            <span className="text-campo-600">
-              <Icono nombre={p.icono} className="h-7 w-7" />
-            </span>
-            <span>
-              <span className="block text-base font-medium">{p.texto}</span>
-              <span className="block text-xs text-suelo-500">{p.detalle}</span>
-            </span>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -223,20 +201,20 @@ function textoManga(p) {
 const VISTAS = [
   { clave: 'mover', texto: 'Movimientos', ayuda: 'Cambian de lugar, entran o salen.' },
   { clave: 'eventos', texto: 'Eventos', ayuda: 'Pesar, vacunar, contar, anotar pasto o lluvia. Los animales no cambian de lugar.' },
-  { clave: 'procesos', texto: 'Procesos', ayuda: 'Empezar una inseminación, un entore o una transferencia.' },
 ];
 
 // La hoja del botón "+": todo lo que se registra, en un solo lugar (24/11).
-// Arriba, Movimientos / Eventos / Procesos. Movimientos: qué → en qué potrero
+// Arriba, Movimientos / Eventos (la pestaña Procesos se fue el 11/12: los
+// procesos se empiezan en su página). Movimientos: qué → en qué potrero
 // → (si hace falta) qué lote → (si pasa por la Manga) "¿Por la Manga o
 // derecho?", y lleva a la pantalla que ya existe para eso. Eventos: el tipo, y
 // el camino de 4 pasos (arranca con el potrero o el lote de la ficha donde
-// estabas: `contexto`). Procesos: los tres que se pueden empezar.
+// estabas: `contexto`).
 // `inicial`: con qué pestaña abre.
 // En el celular sube desde abajo; en la compu es una ventana al medio.
-export default function HojaRegistrar({ acciones, onCerrar, eventos = false, procesos = [], contexto = {}, inicial = 'mover' }) {
+export default function HojaRegistrar({ acciones, onCerrar, eventos = false, contexto = {}, inicial = 'mover' }) {
   const navigate = useNavigate();
-  const vistas = VISTAS.filter((v) => v.clave === 'mover' || (v.clave === 'eventos' && eventos) || (v.clave === 'procesos' && procesos.length > 0));
+  const vistas = VISTAS.filter((v) => v.clave === 'mover' || (v.clave === 'eventos' && eventos));
   const [vista, setVista] = useState(vistas.some((v) => v.clave === inicial) ? inicial : 'mover');
   const estancia = useEstancia();
   // Con "Todas las estancias" o "Todos los feedlots" elegido, primero se pide
@@ -387,10 +365,9 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, pro
           </>
         )}
 
-        {!accion && vista !== 'procesos' && <OperacionesAbiertas lista={abiertas} conEstancia={estancia.todas} onIr={(ruta) => navigate(ruta)} />}
+        {!accion && <OperacionesAbiertas lista={abiertas} conEstancia={estancia.todas} onIr={(ruta) => navigate(ruta)} />}
         {!accion && vista === 'mover' && <Acciones acciones={visibles} onElegir={(a) => (a.pide ? setAccion(a) : navigate(a.destino()))} />}
         {!accion && vista === 'eventos' && <EventosDelMas contexto={contexto} onElegir={(ruta) => navigate(ruta)} />}
-        {!accion && vista === 'procesos' && <ProcesosDelMas procesos={procesos} onElegir={(ruta) => navigate(ruta)} />}
 
         {pideEstancia && (
           <ul className="-mx-1 divide-y divide-suelo-200">

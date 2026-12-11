@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
   asociarSueltos: vi.fn(),
   descartarSugerencia: vi.fn(),
 }));
-const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR'] }));
+const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:CREAR'] }));
 vi.mock('../../api/pecuaria', () => api);
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
 
@@ -76,7 +76,7 @@ beforeEach(() => {
   document.body.appendChild(contenedor);
   root = createRoot(contenedor);
   api.getProceso.mockResolvedValue({ data: FICHA });
-  permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
+  permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:CREAR'];
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -143,6 +143,14 @@ describe('la tarjeta "Próximo evento"', () => {
     expect(tarjeta().querySelector('[data-testid="registrar"]').getAttribute('href')).toBe('/pecuaria/procesos/nuevo?desde=7');
   });
 
+  it('el capataz (registra, pero no carga procesos, 11/12): no ve Registrar y vuelve a la ficha de donde vino', async () => {
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
+    await montar();
+    expect(tarjeta().querySelector('[data-testid="registrar"]')).toBeNull();
+    expect([...contenedor.querySelectorAll('button')].some((b) => b.textContent === '← Volver')).toBe(true);
+    expect(contenedor.querySelector('a[href="/pecuaria/procesos"]')).toBeNull();
+  });
+
   it('quien solo mira no ve Registrar; un proceso cerrado no tiene tarjeta', async () => {
     permisos.lista = ['pecuaria:VER'];
     await montar();
@@ -195,7 +203,7 @@ describe('cronograma, stock y lo que se cargó', () => {
     expect(boton('Anular')).toBeUndefined();
     act(() => root.unmount());
     root = createRoot(contenedor);
-    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR'];
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR', 'pecuaria-procesos:CREAR'];
     api.anularCargaProceso.mockResolvedValue({ data: {} });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     await montar();

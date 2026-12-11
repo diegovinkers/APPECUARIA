@@ -46,9 +46,9 @@ describe('menuPara', () => {
     expect(claves(menuPara(capataz).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'entreCampos' && c !== 'correccion'));
   });
 
-  it('la pestaña Procesos del "+": IATF, Entore y Transferencia, solo para quien registra', () => {
-    expect(menuPara(capataz).procesos.map((p) => p.modalidad)).toEqual(['IATF', 'TOROS', 'TE']);
-    expect(menuPara(direccion).procesos).toEqual([]);
+  it('el "+" ya no tiene la pestaña Procesos (11/12)', () => {
+    expect(menuPara(capataz).procesos).toBeUndefined();
+    expect(menuPara(encargado).procesos).toBeUndefined();
   });
 
   it('el jefe (todo): Procesos entre Potreros e Historial (11/12)', () => {

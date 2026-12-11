@@ -130,7 +130,8 @@ function TablaGrupos({ grupos, todas }) {
   const ordenar = (col) => setOrden((o) => ({ col, dir: o.col === col && o.dir === 'asc' ? 'desc' : 'asc' }));
   const filas = useMemo(() => ordenarGrupos(grupos, orden), [grupos, orden]);
   const hoy = hoyIso();
-  const conAccion = puedo('pecuaria:CREAR');
+  // Cargar el paso que sigue: quien carga procesos (11/12; el capataz mira).
+  const conAccion = puedo('pecuaria:CREAR') && puedo('pecuaria-procesos:CREAR');
   const titulo = 'sticky top-0 z-10 border-b border-r border-suelo-300 bg-suelo-100 px-1.5 py-1.5 font-medium last:border-r-0 md:px-2';
   return (
     <table className="w-full table-fixed border-collapse text-sm" data-testid="tabla-grupos">

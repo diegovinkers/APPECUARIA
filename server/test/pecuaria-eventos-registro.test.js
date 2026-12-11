@@ -340,7 +340,7 @@ describe('alcance por estancia', () => {
     const { agent, tipos, campo, A } = await preparar();
     const { eventos } = await anotar(agent, { tipoId: tipos.ENTORE.id, lineas: [{ loteId: A.id }] });
     const otra = await prisma.campo.create({ data: { sigla: 'OT', nombre: 'Otra' } });
-    await usuarioCon(BOB, { permisos: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR'], campoIds: [otra.id] });
+    await usuarioCon(BOB, { permisos: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:ANULAR', 'pecuaria-procesos:CREAR'], campoIds: [otra.id] });
     const bob = await loggedAgent(BOB);
     await bob.post(`${API}/eventos-registro`).send({ tipoId: tipos.ENTORE.id, lineas: [{ loteId: A.id }] }).expect(404);
     await bob.post(`${API}/eventos-registro/vista-previa`).send({ tipoId: tipos.ENTORE.id, nivel: 'CAMPO', campoId: campo.id }).expect(404);

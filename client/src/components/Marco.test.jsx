@@ -703,15 +703,11 @@ describe('Marco: el "+" con la Manga (operaciones, fase 3)', () => {
     expect(donde()).toBe('/pecuaria/registrar?efecto=SALE&potrero=70&lote=701&tipo=VENTA');
   });
 
-  it('la pestaña Procesos: Inseminación, Entore y Transferencia, cada uno con su modalidad', async () => {
+  it('sin la pestaña Procesos (11/12): los procesos se empiezan en su página', async () => {
     await abrir();
-    const pestanias = [...contenedor.querySelectorAll('nav[aria-label="Qué registrar"] button')];
-    click(pestanias[2]);
-    const hoja = contenedor.querySelector('[role="dialog"]');
-    expect(hoja.textContent).toMatch(/Inseminación \(IATF\).*Entore.*Transferencia de embriones/);
-    expect(hoja.querySelector('[aria-label="Operaciones abiertas"]')).toBeNull();
-    elegir('Transferencia de embriones');
-    expect(donde()).toBe('/pecuaria/procesos/nuevo?modalidad=TE');
+    const pestanias = [...contenedor.querySelectorAll('nav[aria-label="Qué registrar"] button')].map((b) => b.textContent);
+    expect(pestanias).toEqual(['Movimientos', 'Eventos']);
+    expect(contenedor.querySelector('[role="dialog"]').textContent).not.toMatch(/Transferencia de embriones/);
   });
 });
 
@@ -727,7 +723,7 @@ describe('Marco: el "+" también anota eventos (24/11)', () => {
   it('arriba, Movimientos / Eventos; arranca en Movimientos', () => {
     montar();
     click(boton('Registrar'));
-    expect(pestanias().map((b) => b.textContent)).toEqual(['Movimientos', 'Eventos', 'Procesos']);
+    expect(pestanias().map((b) => b.textContent)).toEqual(['Movimientos', 'Eventos']);
     expect(pestanias()[0].getAttribute('aria-pressed')).toBe('true');
     expect(hoja().textContent).toContain('Mover de potrero');
   });
@@ -755,6 +751,15 @@ describe('Marco: el "+" también anota eventos (24/11)', () => {
     expect(botones[0].parentElement.className).toMatch(/grid-cols-3 .*md:grid-cols-4/);
     expect(hoja().textContent).not.toContain('Dosificación');
     expect(hoja().textContent).not.toContain('Sumar a otro lote');
+  });
+
+  it('el capataz (no carga procesos, 11/12): sin los eventos de reproducción', async () => {
+    estado.user = capataz;
+    montar();
+    await abrirEventos();
+    const nombres = [...hoja().querySelectorAll('[data-testid="boton-evento"]')].map((b) => b.textContent.trim());
+    expect(nombres).toContain('Pesada');
+    expect(nombres).not.toContain('Ecografía');
   });
 
   it('elegir un evento lleva al camino de 4 pasos', async () => {

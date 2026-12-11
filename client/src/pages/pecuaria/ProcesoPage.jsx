@@ -178,7 +178,9 @@ export default function ProcesoPage() {
   // Transferencia de embriones (26/11): las no aptas van al toro con las vacías.
   const embriones = esEmbriones(proceso.datos?.modalidad);
   const abierto = proceso.estado === 'ABIERTO';
-  const registra = abierto && puedo('pecuaria:CREAR');
+  // Cargar pasos: quien carga procesos (11/12). El capataz llega desde la ficha y solo mira.
+  const cargaProcesos = puedo('pecuaria:CREAR') && puedo('pecuaria-procesos:CREAR');
+  const registra = abierto && cargaProcesos;
   const conAnular = puedo('pecuaria:ANULAR');
   // Lo que se cargó: solo las etapas con cargas.
   const cargadas = etapas.filter((e) => e.cargas.length);
@@ -324,7 +326,7 @@ export default function ProcesoPage() {
       ))}
 
       {/* Fase 8: las vacías que quedaron para volver a servir empiezan un proceso enganchado a este. */}
-      {paraEnganchar.length > 0 && puedo('pecuaria:CREAR') && (
+      {paraEnganchar.length > 0 && cargaProcesos && (
         <p className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-campo-500/10 px-3 py-2 text-sm text-campo-900" data-testid="para-enganchar">
           <span>
             {formatNumero(paraEnganchar.reduce((s, l) => s + l.cabezas, 0))} {embriones ? 'van al toro, no aptas o vacías' : 'vacías para volver a servir'} ({paraEnganchar.map((l) => l.lote).join(', ')}).

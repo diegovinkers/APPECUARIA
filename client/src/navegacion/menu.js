@@ -193,15 +193,6 @@ export const REGISTRAR = [
   },
 ];
 
-// La pestaña Procesos del "+" (operaciones, fase 3): empezar uno de los tres
-// procesos, con la modalidad ya elegida en Nuevo proceso.
-export const PROCESOS_NUEVOS = [
-  { clave: 'iatf', texto: 'Inseminación (IATF)', detalle: 'Inseminación a tiempo fijo, por tandas', icono: 'procesos', modalidad: 'IATF', requiere: 'pecuaria:CREAR' },
-  { clave: 'entore', texto: 'Entore', detalle: 'Con toros', icono: 'procesos', modalidad: 'TOROS', requiere: 'pecuaria:CREAR' },
-  { clave: 'te', texto: 'Transferencia de embriones', detalle: 'Embriones en receptoras', icono: 'procesos', modalidad: 'TE', requiere: 'pecuaria:CREAR' },
-];
-export const rutaNuevoProceso = (modalidad) => `/pecuaria/procesos/nuevo?modalidad=${modalidad}`;
-
 // Eventos = anotar: les hiciste algo y siguen donde estaban (pesada,
 // recuento, vacuna...). Desde el 24/11 están en el "+", en la pestaña Eventos
 // (HojaRegistrar); los de un proceso, desde su página.
@@ -253,7 +244,6 @@ export function menuPara(user) {
     panel: PANEL.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.some((i) => !i.pronto)),
     registrar: REGISTRAR.filter(visible),
     eventos: puede(user, EVENTOS.requiere) ? EVENTOS : null,
-    procesos: PROCESOS_NUEVOS.filter(visible),
   };
 }
 

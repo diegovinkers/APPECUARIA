@@ -710,7 +710,6 @@ function MarcoInterno() {
         <HojaRegistrar
           acciones={menu.registrar}
           eventos={Boolean(menu.eventos)}
-          procesos={menu.procesos ?? []}
           contexto={contextoDe(location.pathname)}
           inicial={vistaInicial(location)}
           onCerrar={() => setRegistrarAbierto(false)}

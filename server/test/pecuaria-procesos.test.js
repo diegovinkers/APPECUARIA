@@ -211,7 +211,7 @@ describe('lista, renombrar y alcance', () => {
     const { agent, V } = await preparar();
     const { proceso } = await crear(agent, servicio(V));
     const otra = await prisma.campo.create({ data: { sigla: 'OT', nombre: 'Otra' } });
-    await usuarioCon(BOB, { permisos: ['pecuaria:VER', 'pecuaria:CREAR'], campoIds: [otra.id] });
+    await usuarioCon(BOB, { permisos: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:CREAR'], campoIds: [otra.id] });
     const bob = await loggedAgent(BOB);
     await bob.get(`${API}/procesos/${proceso.id}`).expect(404);
     await bob.post(`${API}/procesos/${proceso.id}/etapas/FIN_SERVICIO`).send({ fecha: '2026-11-18' }).expect(404);

@@ -19,7 +19,7 @@ vi.mock('../../context/EstanciaContext', () => ({
 }));
 const api = vi.hoisted(() => ({ getProcesos: vi.fn(), getProcesosTodas: vi.fn() }));
 vi.mock('../../api/pecuaria', () => api);
-const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:VER'] }));
+const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:VER', 'pecuaria-procesos:CREAR'] }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
 // La lista se prueba aparte (ProcesosLista.test.jsx): acá, qué recibe.
 vi.mock('../../components/ProcesosLista', () => ({
@@ -61,7 +61,7 @@ const procesos = [
 let contenedor;
 let root;
 beforeEach(() => {
-  permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:VER'];
+  permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:VER', 'pecuaria-procesos:CREAR'];
   estancia.campoId = 1;
   estancia.todas = false;
   localStorage.clear();
@@ -97,6 +97,7 @@ const abrir = (...claves) => claves.forEach((c) => act(() => seccion(c).querySel
 
 describe('la página Procesos', () => {
   it('sin título a la vista; solo el tablero: sin el selector Tablero / Todos (Trello #55); sin permiso de procesos, sin "+ Nuevo"', async () => {
+    permisos.lista = ['pecuaria:VER', 'pecuaria-procesos:VER'];
     await montar();
     // El título queda solo para los lectores de pantalla; la estancia ya está arriba.
     expect(contenedor.querySelector('h1').className).toMatch(/sr-only/);

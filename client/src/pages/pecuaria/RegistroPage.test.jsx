@@ -112,6 +112,22 @@ describe('Historial (antes Registro): pestañas Movimientos y Eventos (20/11)', 
     expect(lista()).toBe('página procesos');
   });
 
+  it('"Todo" / "Lo mío" arriba (11/12): arranca en Todo, va en la URL y se queda al cambiar de pestaña', () => {
+    montar('/pecuaria/historial');
+    const opciones = () => [...contenedor.querySelectorAll('[data-testid="quien-cargo"] button')];
+    expect(opciones().map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['Todo', 'true'],
+      ['Lo mío', 'false'],
+    ]);
+    act(() => opciones()[1].click());
+    expect(donde()).toBe('/pecuaria/historial?mio=1');
+    act(() => pestania('Eventos').dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 })));
+    expect(donde()).toBe('/pecuaria/historial?mio=1&ver=eventos');
+    expect(opciones()[1].getAttribute('aria-pressed')).toBe('true');
+    act(() => opciones()[0].click());
+    expect(donde()).toBe('/pecuaria/historial?ver=eventos');
+  });
+
   it('Operaciones es la tercera pestaña (11/12): la lista de operaciones, sin el botón de filtros; el período no pasa a las otras', () => {
     montar('/pecuaria/historial?ver=operaciones&periodo=7&pagina=2');
     expect(pestania('Operaciones').getAttribute('aria-current')).toBe('page');

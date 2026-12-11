@@ -527,7 +527,12 @@ export async function getMovimientos(req, res) {
   const filtros = filtrosMovimientosSchema.safeParse(req.query);
   if (!filtros.success) throw badRequest(filtros.error.issues[0].message);
   await exigirFiltroRaza(filtros.data.raza);
-  res.json(await movimientos.listar(req.params.campoId, filtros.data));
+  res.json(await movimientos.listar(req.params.campoId, conMio(req, filtros.data)));
+}
+
+// "Lo mío" (11/12): lo que cargó el usuario (movimientos y eventos).
+function conMio(req, { mio, ...filtros }) {
+  return mio ? { ...filtros, usuarioId: req.user.id } : filtros;
 }
 
 // "Todas las estancias": los movimientos de todas las del usuario.
@@ -535,7 +540,7 @@ export async function getMovimientosTodas(req, res) {
   const filtros = filtrosMovimientosSchema.safeParse(req.query);
   if (!filtros.success) throw badRequest(filtros.error.issues[0].message);
   await exigirFiltroRaza(filtros.data.raza);
-  res.json(await movimientos.listarTodas(filtroDelGrupo(req), filtros.data));
+  res.json(await movimientos.listarTodas(filtroDelGrupo(req), conMio(req, filtros.data)));
 }
 
 // --- Entradas y salidas ---

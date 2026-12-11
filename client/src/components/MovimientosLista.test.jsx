@@ -347,6 +347,15 @@ describe('la tabla', () => {
   }
   const pagina = () => contenedor.querySelector('[data-testid="pagina-detalle"]');
 
+  it('"Lo mío" (11/12): con ?mio=1 pide solo lo que cargó el usuario; sin él, todo', async () => {
+    await montarConRutas('/pecuaria/historial?mio=1');
+    expect(api.getMovimientos).toHaveBeenLastCalledWith(EG.id, expect.objectContaining({ mio: '1' }));
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    await montarConRutas('/pecuaria/historial');
+    expect(api.getMovimientos).toHaveBeenLastCalledWith(EG.id, expect.not.objectContaining({ mio: expect.anything() }));
+  });
+
   it('tocar una fila lleva a la página de su operación (un movimiento suelto también: es una operación SIMPLE)', async () => {
     await montarConRutas();
     act(() => filasTabla()[1].click());

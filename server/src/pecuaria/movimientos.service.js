@@ -1407,8 +1407,9 @@ export async function detalleHistorial({ operacionId = null, grupoId = null }) {
   };
 }
 
-async function listarMovimientos(campos, { desde, hasta, potreroId, loteId, categoriaId, categoriaIds, tipoId } = {}) {
+async function listarMovimientos(campos, { desde, hasta, potreroId, loteId, categoriaId, categoriaIds, tipoId, usuarioId } = {}) {
   const y = [];
+  if (usuarioId) y.push({ usuarioId });
   // Lo de estas estancias y lo que llegó o salió entre campos (un movimiento
   // entre campos tiene un potrero en cada una).
   if (campos) y.push({ OR: [{ campo: campos }, { potreroOrigen: { campo: campos } }, { potreroDestino: { campo: campos } }] });

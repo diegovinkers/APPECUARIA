@@ -553,8 +553,9 @@ async function aItems(db, rows) {
 // las cabezas (ver cambiaCabezas).
 //   ids: solo esos eventos (los de la Manga que van en la ficha de un potrero).
 //   operacionId: los de esa operación (el detalle de Historial).
-export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, categoriaIds, tipoId, grupoId, soloCabezas = false, ids, operacionId } = {}) {
+export async function listarEventos(campos, { desde, hasta, potreroId, loteId, categoriaId, categoriaIds, tipoId, grupoId, soloCabezas = false, ids, operacionId, usuarioId } = {}) {
   const y = [];
+  if (usuarioId) y.push({ usuarioId });
   if (ids) y.push({ id: { in: ids } });
   if (operacionId) y.push({ eventoId: operacionId });
   if (soloCabezas) y.push({ versionId: { not: null } }, { tipo: { clave: { not: 'PESADA' } } });

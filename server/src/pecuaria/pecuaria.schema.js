@@ -699,6 +699,12 @@ export const filtrosMovimientosSchema = z.object({
     .optional()
     .or(z.literal('').transform(() => undefined))
     .transform((v) => v ?? 'movimientos'),
+  // "Lo mío" (11/12, cambios del sábado §6): solo lo que cargó quien pregunta.
+  mio: z
+    .enum(['1', '0'], { error: 'mio tiene que ser 1 o 0' })
+    .optional()
+    .or(z.literal('').transform(() => undefined))
+    .transform((v) => v === '1'),
 });
 
 // La lista de operaciones (diseño 2026-11-30-operaciones §7.2).

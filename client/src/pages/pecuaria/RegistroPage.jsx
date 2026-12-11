@@ -31,6 +31,42 @@ export const pestaniaDe = (params) => {
 // Con "Todas las estancias", lo de todas (cada potrero con su sigla). Todo se
 // registra desde el "+" (24/11: Movimientos y Eventos; desde la pestaña Eventos
 // abre en Eventos). La pantalla no scrollea: solo la tabla.
+// "Lo mío" / "Todo" (11/12, cambios del sábado §6): arriba de la tabla, lo
+// que cargó el usuario o lo de todos. Arranca en Todo; va en la URL (?mio=1)
+// y se mantiene al cambiar de pestaña.
+export function QuienCargo() {
+  const [params, setParams] = useSearchParams();
+  const mio = params.get('mio') === '1';
+  const elegir = (valor) =>
+    setParams(
+      (actual) => {
+        const nuevo = new URLSearchParams(actual);
+        if (valor) nuevo.set('mio', '1');
+        else nuevo.delete('mio');
+        return nuevo;
+      },
+      { replace: true },
+    );
+  return (
+    <div role="group" aria-label="De quién" className="mb-2 flex shrink-0 gap-1.5" data-testid="quien-cargo">
+      {[
+        [false, 'Todo'],
+        [true, 'Lo mío'],
+      ].map(([valor, texto]) => (
+        <button
+          key={texto}
+          type="button"
+          aria-pressed={mio === valor}
+          onClick={() => elegir(valor)}
+          className={`rounded-full px-3 py-1 text-sm ${mio === valor ? 'bg-boton text-white' : 'bg-suelo-200/70 text-suelo-700 hover:bg-suelo-300/60'}`}
+        >
+          {texto}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function RegistroPage() {
   const location = useLocation();
   const [params] = useSearchParams();
@@ -70,6 +106,7 @@ export default function RegistroPage() {
         (campoId || todas) && <ListaOperaciones />
       ) : (
         <>
+          {(campoId || todas) && <QuienCargo />}
           {(campoId || todas) && !potreros && !errors.length && <EsqueletoHistorial todas={todas} />}
           {potreros && <MovimientosLista key={ver} ver={ver} campoId={campoId} potreros={potreros} todas={todas} grupo={grupo} />}
         </>

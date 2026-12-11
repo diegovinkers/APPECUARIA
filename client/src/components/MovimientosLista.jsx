@@ -186,6 +186,8 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
     tipoId: params.get('mtipo') ?? '',
     // Raza (04/12): los movimientos y eventos de las categorías de esa raza.
     raza: raza ?? '',
+    // "Lo mío" (11/12): lo que cargó el usuario (el selector está arriba, en Historial).
+    mio: params.get('mio') === '1',
   };
   const deEventos = ver === 'eventos';
   const poner = (cambios) =>
@@ -210,8 +212,8 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
     const desde =
       f.periodo === 'rango' ? f.desde : f.periodo === 'hoy' ? iso(new Date()) : f.periodo === 'mes' ? inicioDeMes() : f.periodo ? hace(Number(f.periodo)) : '';
     const hasta = f.periodo === 'rango' ? f.hasta : '';
-    return { desde, hasta, potreroId: f.potreroId, categoriaId: f.categoriaId, tipoId: f.tipoId, ...(f.raza && { raza: f.raza }), ver };
-  }, [f.periodo, f.desde, f.hasta, f.potreroId, f.categoriaId, f.tipoId, f.raza, ver]);
+    return { desde, hasta, potreroId: f.potreroId, categoriaId: f.categoriaId, tipoId: f.tipoId, ...(f.raza && { raza: f.raza }), ...(f.mio && { mio: '1' }), ver };
+  }, [f.periodo, f.desde, f.hasta, f.potreroId, f.categoriaId, f.tipoId, f.raza, f.mio, ver]);
 
   const cargar = useCallback(
     () =>

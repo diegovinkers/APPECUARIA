@@ -64,11 +64,14 @@ describe('manga', () => {
     const una = {
       campo: { id: 1, sigla: 'EJ', nombre: 'Estancia Ejemplo' },
       operaciones: [
-        { operacion: { id: 45, titulo: 'Vacunación', estado: 'ABIERTA' }, desde: '2026-11-28', cabezas: 120, lotes: [{ categoria: 'Terneros', cabezas: 120 }] },
+        { operacion: { id: 45, titulo: 'Vacunación', estado: 'ABIERTA', creadoEn: '2026-11-28T12:40:00Z' }, desde: '2026-11-28', cabezas: 120, lotes: [{ categoria: 'Terneros', cabezas: 120 }] },
         { operacion: null, desde: null, cabezas: 5, lotes: [{ categoria: 'Vacas', cabezas: 5 }] },
       ],
     };
-    expect(operacionesAbiertas(una)).toEqual([{ id: 45, titulo: 'Vacunación', campo: una.campo, desde: '2026-11-28', cabezas: 120, texto: '120 Terneros' }]);
+    // abierta y lotes: para "Manga abierta: 1 lote, desde las 09:40" del Inicio (11/12).
+    expect(operacionesAbiertas(una)).toEqual([
+      { id: 45, titulo: 'Vacunación', campo: una.campo, desde: '2026-11-28', abierta: '2026-11-28T12:40:00Z', cabezas: 120, lotes: 1, texto: '120 Terneros' },
+    ]);
     expect(operacionesAbiertas([una, { campo: { id: 2 }, operaciones: [] }])).toHaveLength(1);
     expect(operacionesAbiertas(null)).toEqual([]);
   });

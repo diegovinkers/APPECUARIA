@@ -66,6 +66,22 @@ const schema = z.object({
     .string()
     .optional()
     .transform((value) => value?.trim() || null),
+
+  // Clima con MET Norway (11/12/2026). Apagado hasta que Diego acepte sus
+  // términos: CLIMA_ACTIVO=true. MET Norway pide un User-Agent con la app y
+  // un contacto (un email o una web); va solo acá, nunca en el código.
+  CLIMA_ACTIVO: z
+    .string()
+    .optional()
+    .transform((value) => ['true', '1', 'si', 'sí'].includes(value?.trim().toLowerCase() ?? '')),
+  CLIMA_USER_AGENT: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || null)
+    .refine((value) => value == null || /@|https?:\/\//.test(value), 'tiene que tener un contacto (un email o una dirección web), como pide MET Norway'),
+}).refine((e) => !e.CLIMA_ACTIVO || e.CLIMA_USER_AGENT, {
+  path: ['CLIMA_USER_AGENT'],
+  message: 'falta: con CLIMA_ACTIVO=true, MET Norway pide un User-Agent con un contacto',
 });
 
 const parsed = schema.safeParse(process.env);
@@ -102,6 +118,12 @@ export const LOGIN = {
 export const PRECIOS = {
   token: env.PRECIOS_TOKEN,
   contacto: env.PRECIOS_CONTACTO,
+};
+
+// Clima (MET Norway): apagado si CLIMA_ACTIVO no es true.
+export const CLIMA = {
+  activo: env.CLIMA_ACTIVO,
+  userAgent: env.CLIMA_USER_AGENT,
 };
 
 export const COOKIE_NAME = IS_PRODUCTION ? '__Host-sapsa_sesion' : 'sapsa_sesion';

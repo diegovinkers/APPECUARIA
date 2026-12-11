@@ -9,7 +9,7 @@ import Icono from '../../components/Icono';
 import { EsqueletoLista } from '../../components/Esqueleto';
 import { ErrorList, inputClass } from '../../components/ui';
 import { TONO_CUANDO, cuando, cuantas, donde, porcentajeAvance, seMideSolo, separar, textoAvance, textoHecha, textoSemana } from '../../components/tareas';
-import { SIMULADO, estanciasParaClima, guardarRespuesta, leerRespuesta } from '../../components/clima';
+import { debePreguntar, estanciasParaClima, guardarRespuesta, hayPronostico, leerRespuesta } from '../../components/clima';
 import { rutaLluvia } from '../../navegacion/menu';
 import { Encabezado, SinEstancia } from './comun';
 
@@ -121,7 +121,7 @@ export function VistaTareas({ tipo, titulo, arriba = null, conClima = false }) {
         )}
       </Encabezado>
 
-      {conClima && <PreguntaClima estancias={estanciasParaClima(enVista)} hoy={hoy} puedeLluvia={puedo('pecuaria:CREAR')} />}
+      {conClima && <PreguntaClima estancias={estanciasParaClima(enVista)} clima={datos?.clima} hoy={hoy} puedeLluvia={puedo('pecuaria:CREAR')} />}
 
       <ErrorList errors={errors} />
 
@@ -415,10 +415,13 @@ function FormTarea({ tipo: tipoDeLaPagina, tarea, estancias, hoy, puedeBorrar, o
   );
 }
 
-// "¿Está lloviendo en …?" Sí / No, una vez por día y estancia (SIMULADO:
-// sin fuente del clima todavía; la respuesta queda en este navegador).
-function PreguntaClima({ estancias, hoy, puedeLluvia }) {
+// "¿Está lloviendo en …?" Sí / No, una vez por día y estancia; la respuesta
+// queda en este navegador. Cuándo se pregunta lo decide el servidor con la
+// lluvia prevista (MET Norway, 11/12); sin ese dato, todos los días ("de prueba").
+function PreguntaClima({ estancias: todas, clima, hoy, puedeLluvia }) {
   const [vuelta, setVuelta] = useState(0);
+  const estancias = todas.filter((c) => debePreguntar(clima, c.id));
+  const simulado = !hayPronostico(clima);
   if (!hoy || !estancias.length) return null;
   const responder = (campoId, valor) => {
     guardarRespuesta(campoId, hoy, valor);
@@ -429,7 +432,7 @@ function PreguntaClima({ estancias, hoy, puedeLluvia }) {
       <h2 className="flex items-center gap-2 text-sm font-semibold">
         <Icono nombre="lluvia" className="h-5 w-5 text-campo-600" />
         Clima
-        {SIMULADO && <span className="rounded bg-suelo-100 px-1.5 py-0.5 text-xs font-normal text-suelo-600">de prueba</span>}
+        {simulado && <span className="rounded bg-suelo-100 px-1.5 py-0.5 text-xs font-normal text-suelo-600">de prueba</span>}
       </h2>
       <ul className="mt-2 divide-y divide-suelo-100">
         {estancias.map((c) => {
@@ -465,7 +468,7 @@ function PreguntaClima({ estancias, hoy, puedeLluvia }) {
           );
         })}
       </ul>
-      {SIMULADO && <p className="mt-1 text-xs text-suelo-500">Todavía no hay datos del clima: la pregunta es de prueba y la respuesta queda solo en este teléfono.</p>}
+      {simulado && <p className="mt-1 text-xs text-suelo-500">Todavía no hay datos del clima: la pregunta es de prueba y la respuesta queda solo en este teléfono.</p>}
     </section>
   );
 }

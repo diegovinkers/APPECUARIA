@@ -45,6 +45,8 @@ export const ACCION = {
   PARAMETRO_CAMBIADO: 'PARAMETRO_CAMBIADO',
   CAMPO_CREADO: 'CAMPO_CREADO',
   CAMPO_EDITADO: 'CAMPO_EDITADO',
+  // Clima (11/12/2026). detalle: { campo, antes: { latitud, longitud }, despues: { … } }
+  CLIMA_COORDENADAS: 'CLIMA_COORDENADAS',
   POTRERO_CREADO: 'POTRERO_CREADO',
   POTRERO_EDITADO: 'POTRERO_EDITADO',
   // detalle: { archivo, hoja, fecha, campo, potrerosNuevos, versiones, cabezas }

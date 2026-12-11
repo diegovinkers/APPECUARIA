@@ -8,6 +8,7 @@ import { badRequest, notFound, parseId } from '../errors.js';
 import { filtroCampos, puedeCampo } from '../pecuaria/alcance.js';
 import { aFecha, fechaISO, hoyISO } from '../pecuaria/importaciones.service.js';
 import { conAvance, tituloDe } from './tareas.medida.js';
+import { preguntasDelClima } from '../clima/clima.service.js';
 
 const NO_ENCONTRADA = 'Tarea no encontrada';
 
@@ -72,7 +73,10 @@ export async function listar(user, { campoId } = {}) {
     orderBy: [{ fecha: 'asc' }, { id: 'asc' }],
   });
   const hoy = hoyISO();
-  return { hoy, tareas: await conAvance(filas.map(aTarea), hoy) };
+  // La pregunta del clima (11/12): por cada estancia, si hoy se pregunta. Sin milímetros.
+  const campos = await prisma.campo.findMany({ where: id ? { id } : { ...filtroCampos(user), activo: true }, select: { id: true, tipo: true } });
+  const [conMedida, clima] = await Promise.all([conAvance(filas.map(aTarea), hoy), preguntasDelClima(campos, hoy)]);
+  return { hoy, tareas: conMedida, clima };
 }
 
 async function buscar(user, valor) {

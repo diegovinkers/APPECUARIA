@@ -21,7 +21,7 @@ const quiet = () => {};
 // Lo que crea el seed además de los usuarios: módulos y permisos, roles de
 // ejemplo (4 de Pecuaria + 6 de ejemplo) y los catálogos de Pecuaria
 // (categorías con "Terneros/as", del 24/11; parámetros con FEEDLOT_CM_COMEDERO, del 25/11).
-const CATALOGOS = { modulos: 12, permisos: 48, roles: 10, usosSuelo: 12, categorias: 12, parametros: 6, tiposMovimiento: 32, causas: 16 };
+const CATALOGOS = { modulos: 12, permisos: 48, roles: 10, usosSuelo: 12, categorias: 12, parametros: 7, tiposMovimiento: 32, causas: 16 };
 
 describe('seed', () => {
   it('crea módulos, todos los permisos, roles, el superadmin y los usuarios de ejemplo', async () => {

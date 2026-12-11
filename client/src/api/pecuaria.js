@@ -28,6 +28,9 @@ export async function enviarConUid(ruta, datos) {
 export const getCampos = () => api.get('/pecuaria/campos');
 // Editar un campo (07/12: la estancia de un feedlot, { estanciaId }).
 export const editarCampo = (id, datos) => api.patch(`/pecuaria/campos/${id}`, datos);
+// Clima (MET Norway, 11/12/2026): coordenadas de cada estancia y el umbral.
+export const getClima = () => api.get('/pecuaria/clima');
+export const guardarCoordenadas = (campoId, latitud, longitud) => api.put(`/pecuaria/campos/${campoId}/coordenadas`, { latitud, longitud });
 // conManga (operaciones, fase 3): la Manga primera de su estancia, si tiene animales.
 export const getPotreros = (campoId, { conManga = false } = {}) => api.get(`/pecuaria/campos/${campoId}/potreros`, conManga ? { params: { conManga: 1 } } : undefined);
 // "Todas las estancias" (grupo 'estancias') o "Todos los feedlots" ('feedlots'):

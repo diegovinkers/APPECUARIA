@@ -126,6 +126,33 @@ describe('Tareas (las sueltas y el clima)', () => {
     expect(clima.textContent).toContain('¿Está lloviendo en La Gateada?');
   });
 
+  it('con el clima de MET Norway (11/12): pregunta solo donde el servidor dice, sin "de prueba"', async () => {
+    estado.todas = true;
+    sesion.user = ENCARGADO;
+    api.getTareas.mockResolvedValue({
+      data: {
+        hoy: '2026-12-06',
+        tareas: TAREAS,
+        clima: [
+          { campoId: 1, preguntar: false, conPronostico: true },
+          { campoId: 2, preguntar: true, conPronostico: true },
+        ],
+      },
+    });
+    await montar();
+    const clima = contenedor.querySelector('[data-testid="pregunta-clima"]');
+    expect(clima.textContent).toContain('¿Está lloviendo en El Silencio?');
+    expect(clima.textContent).not.toContain('La Gateada');
+    expect(clima.textContent).not.toContain('de prueba');
+    expect(clima.textContent).not.toMatch(/mm|pronóstico/);
+  });
+
+  it('si ninguna estancia lleva pregunta hoy, no aparece', async () => {
+    api.getTareas.mockResolvedValue({ data: { hoy: '2026-12-06', tareas: TAREAS, clima: [{ campoId: 1, preguntar: false, conPronostico: true }] } });
+    await montar();
+    expect(contenedor.querySelector('[data-testid="pregunta-clima"]')).toBeNull();
+  });
+
   it('el encargado crea una tarea (sin elegir el tipo) y edita', async () => {
     sesion.user = ENCARGADO;
     estado.todas = true;

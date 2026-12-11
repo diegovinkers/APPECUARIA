@@ -90,6 +90,8 @@ import {
   postAnularPasto,
   getPastoPotrero,
   postLluvia,
+  getClima,
+  putCoordenadas,
   getLluviaDelDia,
   postAnularLluvia,
   postAnularGrupoLluvia,
@@ -127,6 +129,7 @@ import {
   partidaSchema,
   aparteSchema,
   movimientoSchema,
+  coordenadasSchema,
   parametroSchema,
   parametrosSchema,
   stockSchema,
@@ -284,6 +287,9 @@ router.post('/pasto/:id/anular', revertir, alcance('lecturaPasto'), validateBody
 // Lluvia (docs/superpowers/specs/2026-11-30-lluvia-design.md): una lluvia para
 // la estancia (con los potreros corregidos); anular una lectura o la carga.
 router.get('/campos/:campoId/lluvia', ver, alcance('campo', 'campoId'), getLluviaDelDia);
+// Clima (MET Norway, 11/12/2026): coordenadas de cada estancia y el umbral (Configuración).
+router.get('/clima', configurar, getClima);
+router.put('/campos/:campoId/coordenadas', configurar, alcance('campo', 'campoId'), validateBody(coordenadasSchema), putCoordenadas);
 router.post('/lluvia', registrar, validateBody(lluviaSchema), alcanceLluvia, postLluvia);
 router.post('/lluvia/:id/anular', revertir, alcance('lecturaLluvia'), validateBody(motivoSchema), postAnularLluvia);
 router.post('/lluvia/grupo/:grupoId/anular', revertir, alcanceGrupoLluvia, validateBody(motivoSchema), postAnularGrupoLluvia);

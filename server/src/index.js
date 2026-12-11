@@ -1,9 +1,10 @@
 import 'dotenv/config';
 import app from './app.js';
 import { prisma } from './db.js';
-import { PORT } from './config.js';
+import { CLIMA, PORT } from './config.js';
 import { purgeExpiredSessions } from './auth/session.js';
 import { purgarAsistente } from './asistente/asistente.service.js';
+import { actualizarPronosticos } from './clima/clima.service.js';
 
 // Prisma se conecta recién en la primera consulta; esto hace que un error de
 // conexión se vea al arrancar y no en el primer login.
@@ -40,6 +41,27 @@ async function limpiarAsistente() {
 }
 await limpiarAsistente();
 setInterval(limpiarAsistente, 60 * 60 * 1000).unref();
+
+// El clima (MET Norway, 11/12/2026): cada hora se fija si a alguna estancia
+// con coordenadas le falta el pronóstico de hoy (la primera hora después de
+// medianoche lo pide; si falla, lo vuelve a intentar a la hora). Apagado hasta
+// que se acepten los términos de MET Norway: CLIMA_ACTIVO=true.
+async function pedirClima() {
+  try {
+    const { guardadas, errores } = await actualizarPronosticos();
+    if (guardadas) console.log(`>>> Clima: pronóstico de hoy guardado para ${guardadas} estancias`);
+    for (const e of errores) console.warn(`>>> Clima: no se pudo pedir el pronóstico de ${e.sigla}: ${e.error}`);
+  } catch (error) {
+    console.error('No se pudo actualizar el clima:', error.message);
+  }
+}
+if (CLIMA.activo) {
+  console.log('>>> Clima: consultas a MET Norway prendidas');
+  setTimeout(pedirClima, 30 * 1000).unref();
+  setInterval(pedirClima, 60 * 60 * 1000).unref();
+} else {
+  console.log('>>> Clima: apagado (CLIMA_ACTIVO); la pregunta de Tareas se hace todos los días');
+}
 
 app
   .listen(PORT, () => console.log(`>>> API en http://localhost:${PORT}`))

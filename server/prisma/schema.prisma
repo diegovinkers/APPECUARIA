@@ -329,6 +329,9 @@ model Campo {
   idFazendaCigam String?   @unique @map("id_fazenda_cigam") @db.VarChar(30)
   activo         Boolean   @default(true)
   orden          Int       @default(0)
+  /// Para el clima (11/12/2026): dónde pedir el pronóstico. Solo estancias, no feedlots.
+  latitud        Decimal?  @db.Decimal(9, 6)
+  longitud       Decimal?  @db.Decimal(9, 6)
   creadoEn       DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
   actualizadoEn  DateTime  @updatedAt @map("actualizado_en") @db.Timestamptz(3)
 
@@ -348,6 +351,7 @@ model Campo {
   lecturasPasto      LecturaPasto[]
   lecturasLluvia     LecturaLluvia[]
   tareas             Tarea[]
+  lluviasPrevistas   LluviaPrevista[]
 
   @@map("campo")
 }
@@ -1522,6 +1526,25 @@ model LecturaLluvia {
   @@index([campoId, fecha])
   @@index([grupoId])
   @@map("lectura_lluvia")
+}
+
+/// La lluvia prevista para un día en una estancia (MET Norway, 11/12/2026).
+/// Nunca se muestra: solo decide si se hace la pregunta del clima, y queda al
+/// lado de lo que se anota (lectura_lluvia) para compararlos más adelante.
+/// horas: cuántas horas del día cubría el pronóstico cuando se pidió.
+model LluviaPrevista {
+  id           Int      @id @default(autoincrement())
+  campoId      Int      @map("campo_id")
+  fecha        DateTime @db.Date
+  mm           Decimal  @db.Decimal(5, 1)
+  horas        Int
+  fuente       String   @default("MET_NORWAY") @db.VarChar(30)
+  consultadoEn DateTime @default(now()) @map("consultado_en") @db.Timestamptz(3)
+
+  campo Campo @relation(fields: [campoId], references: [id], onDelete: Cascade)
+
+  @@unique([campoId, fecha])
+  @@map("lluvia_prevista")
 }
 
 /// Objetivos y tareas (vistas por rol, 06/12): lo que el encargado le deja al

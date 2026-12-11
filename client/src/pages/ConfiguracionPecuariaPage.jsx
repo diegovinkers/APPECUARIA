@@ -21,6 +21,7 @@ import { ConfigProcesos, ConfigToros } from '../components/ProcesosConfig';
 import { ESTILO_TONO, GENERAL, razasConocidas } from '../components/razas';
 import { useRaza } from '../context/RazaContext';
 import { FeedlotsDeEstancia } from '../components/FeedlotsDeEstancia';
+import { ClimaConfig } from '../components/ClimaConfig';
 import { useVeValor } from '../hooks/usePuede';
 
 const GRUPOS = [
@@ -207,6 +208,11 @@ export default function ConfiguracionPecuariaPage() {
         </form>
         {etapasMal && <p className="mt-2 text-sm text-amber-800">{etapasMal}</p>}
         <FeedlotsDeEstancia />
+      </section>
+
+      <section className="mb-8 rounded-lg border border-suelo-200 p-4" aria-label="Clima">
+        <h2 className="mb-1 text-lg font-semibold">Clima</h2>
+        <ClimaConfig />
       </section>
 
       <section className="mb-8">

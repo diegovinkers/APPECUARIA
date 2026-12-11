@@ -270,6 +270,17 @@ export const editarCampoSchema = z.object({
   activo: activo.optional(),
 });
 
+// Clima (11/12/2026): las coordenadas de una estancia, las dos o ninguna.
+const coordenada = (nombre, max) =>
+  z
+    .number({ error: `La ${nombre} tiene que ser un número` })
+    .min(-max, `La ${nombre} va de -${max} a ${max}`)
+    .max(max, `La ${nombre} va de -${max} a ${max}`)
+    .nullable();
+export const coordenadasSchema = z
+  .object({ latitud: coordenada('latitud', 90), longitud: coordenada('longitud', 180) })
+  .refine((d) => (d.latitud == null) === (d.longitud == null), { message: 'Completá la latitud y la longitud, o borrá las dos' });
+
 // --- Potreros ---
 
 export const crearPotreroSchema = z.object({

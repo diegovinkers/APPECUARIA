@@ -22,6 +22,7 @@ import * as procesosConfig from './procesos.configuracion.js';
 import * as toros from './toros.service.js';
 import * as pasto from './pasto.service.js';
 import * as lluvia from './lluvia.service.js';
+import * as clima from '../clima/clima.service.js';
 import { libroFichaPotrero, nombreArchivo } from './excel.js';
 import { hoyISO } from './importaciones.service.js';
 import { completarPartida } from './partidas.completar.js';
@@ -170,6 +171,18 @@ export async function putParametros(req, res) {
   const guardados = [];
   for (const [clave, valor] of Object.entries(valores)) guardados.push(await guardarParametro(req, clave, valor));
   res.json(guardados);
+}
+
+// --- Clima (MET Norway, 11/12/2026) ---
+
+export async function getClima(req, res) {
+  res.json(await clima.configuracionClima(req.user));
+}
+
+export async function putCoordenadas(req, res) {
+  const r = await clima.guardarCoordenadas(req.params.campoId, req.body);
+  await registrar(req, { accion: ACCION.CLIMA_COORDENADAS, entidad: 'campo', entidadId: r.campo.id, detalle: { campo: r.campo.sigla, antes: r.antes, despues: r.despues } });
+  res.json({ id: r.campo.id, ...r.despues });
 }
 
 // --- Potreros ---

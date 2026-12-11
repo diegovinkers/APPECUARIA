@@ -56,6 +56,8 @@ export const PARAMETROS = [
   // Tabla de Corrales (25/11): por debajo, el corral está "apretado". Provisorio
   // (referencias: 30 a 50 cm con entrega diaria); lo confirma el jefe.
   { clave: 'FEEDLOT_CM_COMEDERO', valor: 30, descripcion: 'Feedlot: centímetros de comedero por cabeza que se consideran bien' },
+  // Clima (11/12/2026): si lo previsto para ayer llega a esto, se pregunta. Supuesto.
+  { clave: 'CLIMA_UMBRAL_MM', valor: 2, descripcion: 'Clima: si lo previsto para ayer llega a estos milímetros, se pregunta si llovió' },
   // Los plazos de los procesos están en etapa_plantilla (procesos.plazos.js).
 ];
 

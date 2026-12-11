@@ -231,8 +231,9 @@ export function puede(user, requiere) {
 
 // ¿Ve el valor del ganado en USD? (vistas por rol, 06/12): el permiso
 // "Pecuaria: valor en USD", que se marca por rol en Roles y permisos (de
-// arranque: Dirección, jefe y encargado sí; el capataz no). Solo es visual:
-// la API todavía lo manda.
+// arranque: Dirección, jefe y encargado sí; el capataz no). Desde el 11/12
+// la API tampoco se lo manda (server/src/auth/plata.js); acá se esconden los
+// lugares donde se vería o se escribiría un precio.
 export const VER_VALOR = 'pecuaria-valor:VER';
 export const veValor = (user) => !user || puede(user, VER_VALOR);
 

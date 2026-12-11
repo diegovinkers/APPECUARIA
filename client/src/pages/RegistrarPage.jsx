@@ -18,6 +18,7 @@ import { formatNumero, formatUsd, opcionPotrero } from '../components/pecuaria';
 import { categoriasDeRaza, paraElegir, razasDelPotrero } from '../components/razas';
 import { useRaza } from '../context/RazaContext';
 import CamposPrecioVenta, { cuerpoVenta } from '../components/PrecioVenta';
+import { useVeValor } from '../hooks/usePuede';
 import { EsqueletoFicha } from '../components/Esqueleto';
 import AvisoRaza from '../components/AvisoRaza';
 
@@ -68,6 +69,8 @@ export default function RegistrarPage() {
   const [peso, setPeso] = useState('');
   const [precioVenta, setPrecioVenta] = useState('');
   const [precioPor, setPrecioPor] = useState('KG');
+  // Quien no ve el valor en USD no anota el precio de la venta (11/12).
+  const veoValor = useVeValor();
   const [lineas, setLineas] = useState([lineaVacia()]);
   const [madresId, setMadresId] = useState('');
   const [causaId, setCausaId] = useState('');
@@ -186,7 +189,7 @@ export default function RegistrarPage() {
     };
     if (sale) {
       if (!lote || entero(cabezas) < 1) return null;
-      return { ...comun, loteId: lote.loteId, cabezas: entero(cabezas), pesoPromedioKg: aNumero(peso), ...(esVenta && cuerpoVenta(precioVenta, precioPor)) };
+      return { ...comun, loteId: lote.loteId, cabezas: entero(cabezas), pesoPromedioKg: aNumero(peso), ...(esVenta && veoValor && cuerpoVenta(precioVenta, precioPor)) };
     }
     // Las líneas en 0 no se mandan (por ejemplo, un parto sin terneras).
     const conAnimales = lineas.filter((l) => entero(l.cabezas) > 0 && l.categoriaId);
@@ -201,7 +204,7 @@ export default function RegistrarPage() {
         ...loteDeLinea(l, comoLote),
       })),
     };
-  }, [tipo, potrero, fecha, nota, causaId, guia, campoOtroId, sale, lote, cabezas, peso, esVenta, precioVenta, precioPor, lineas, esNacimiento, madresId, porManga, operacionId, comoLote]);
+  }, [tipo, potrero, fecha, nota, causaId, guia, campoOtroId, sale, lote, cabezas, peso, esVenta, veoValor, precioVenta, precioPor, lineas, esNacimiento, madresId, porManga, operacionId, comoLote]);
 
   // Vista previa: se pide de nuevo cada vez que cambia el formulario.
   useEffect(() => {
@@ -381,7 +384,7 @@ export default function RegistrarPage() {
                 </div>
               )}
               {lote && entero(cabezas) > lote.cabezas && <p className="text-sm text-red-700">El lote tiene {formatNumero(lote.cabezas)} cabezas.</p>}
-              {lote && esVenta && (
+              {lote && esVenta && veoValor && (
                 <CamposPrecioVenta
                   precio={precioVenta}
                   por={precioPor}

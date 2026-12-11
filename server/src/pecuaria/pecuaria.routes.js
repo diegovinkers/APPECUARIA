@@ -145,6 +145,7 @@ import {
 } from './pecuaria.schema.js';
 import { authRequired } from '../auth/auth.middleware.js';
 import { requirePermission } from '../auth/permisos.js';
+import { requireValor, veValor } from '../auth/plata.js';
 import { validateBody } from '../middlewares/validate.js';
 import {
   alcance,
@@ -193,6 +194,16 @@ const registrar = requirePermission('pecuaria', 'CREAR');
 const revertir = requirePermission('pecuaria', 'ANULAR');
 const configurar = requirePermission('pecuaria', 'EDITAR');
 
+// Quien configura pero no ve el valor en USD no toca el precio de una
+// categoría (no lo ve: si lo mandara vacío, lo borraría).
+function sinPrecioSiNoVe(req, res, next) {
+  if (!veValor(req.user)) {
+    delete req.body.precioUsd;
+    delete req.body.precioPor;
+  }
+  next();
+}
+
 // Precios de INAC: GitHub Actions dispara la importación semanal con un token
 // (sin sesión). Va antes de authRequired; sin el encabezado Authorization sigue
 // a la ruta de abajo, la del botón (docs/PRECIOS_INAC.md).
@@ -206,8 +217,8 @@ router.patch('/usos-suelo/:id', configurar, validateBody(editarUsoSchema), usosS
 
 router.get('/categorias', ver, categoriasController.list);
 router.get('/categorias/opciones', ver, getOpcionesCategoria);
-router.post('/categorias', configurar, validateBody(crearCategoriaSchema), categoriasController.create);
-router.patch('/categorias/:id', configurar, validateBody(editarCategoriaSchema), categoriasController.update);
+router.post('/categorias', configurar, validateBody(crearCategoriaSchema), sinPrecioSiNoVe, categoriasController.create);
+router.patch('/categorias/:id', configurar, validateBody(editarCategoriaSchema), sinPrecioSiNoVe, categoriasController.update);
 
 // Las razas (05/12): salen de los datos; se agregan en Configuración.
 router.get('/razas', ver, getRazas);
@@ -367,12 +378,13 @@ router.post('/importaciones/:id/confirmar', configurar, alcanceImportacion, vali
 router.post('/importaciones/:id/descartar', configurar, alcanceImportacion, descartarImportacion);
 
 // Precios de mercado (INAC y cargados a mano). Comunes a todas las estancias.
-router.get('/precios', ver, getHistorialPrecios);
-router.get('/precios/ultimos', ver, getUltimosPrecios);
-router.get('/precios/importaciones', ver, getImportacionesPrecios);
-router.post('/precios/actualizar', registrar, postActualizarPrecios);
-router.post('/precios/importaciones/:id/aprobar', registrar, postAprobarPrecios);
-router.post('/precios', registrar, validateBody(cargarPrecioSchema), postPrecio);
-router.patch('/precios/:id', registrar, validateBody(corregirPrecioSchema), patchPrecio);
+// Son solo plata: piden además ver el valor en USD (auth/plata.js, 11/12).
+router.get('/precios', ver, requireValor, getHistorialPrecios);
+router.get('/precios/ultimos', ver, requireValor, getUltimosPrecios);
+router.get('/precios/importaciones', ver, requireValor, getImportacionesPrecios);
+router.post('/precios/actualizar', registrar, requireValor, postActualizarPrecios);
+router.post('/precios/importaciones/:id/aprobar', registrar, requireValor, postAprobarPrecios);
+router.post('/precios', registrar, requireValor, validateBody(cargarPrecioSchema), postPrecio);
+router.patch('/precios/:id', registrar, requireValor, validateBody(corregirPrecioSchema), patchPrecio);
 
 export default router;

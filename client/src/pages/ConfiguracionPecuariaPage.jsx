@@ -21,6 +21,7 @@ import { ConfigProcesos, ConfigToros } from '../components/ProcesosConfig';
 import { ESTILO_TONO, GENERAL, razasConocidas } from '../components/razas';
 import { useRaza } from '../context/RazaContext';
 import { FeedlotsDeEstancia } from '../components/FeedlotsDeEstancia';
+import { useVeValor } from '../hooks/usePuede';
 
 const GRUPOS = [
   ['CN', 'CN (campo natural)'],
@@ -294,6 +295,7 @@ function Categoria({ categoria: c, guardar, opciones = { grupos: [], lineasDicos
   const [peso, setPeso] = useState('');
   const [precio, setPrecio] = useState('');
   const [precioPor, setPrecioPor] = useState('KG');
+  const veoValor = useVeValor();
 
   const pesoN = numeroONull(peso);
   const precioN = numeroONull(precio);
@@ -319,17 +321,21 @@ function Categoria({ categoria: c, guardar, opciones = { grupos: [], lineasDicos
             Peso promedio (kg)
             <input inputMode="decimal" value={peso} onChange={(e) => setPeso(e.target.value)} placeholder="Ej. 190" aria-label="Peso promedio" className={`${inputClass} mt-1`} />
           </label>
-          <label className="block text-xs text-suelo-600">
-            Precio (USD)
-            <input inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Ej. 2,5" aria-label="Precio" className={`${inputClass} mt-1`} />
-          </label>
-          <label className="block text-xs text-suelo-600">
-            El precio es
-            <select value={precioPor} onChange={(e) => setPrecioPor(e.target.value)} aria-label="El precio es por" className={`${inputClass} mt-1`}>
-              <option value="KG">por kilo</option>
-              <option value="CABEZA">por cabeza</option>
-            </select>
-          </label>
+          {veoValor && (
+            <>
+              <label className="block text-xs text-suelo-600">
+                Precio (USD)
+                <input inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="Ej. 2,5" aria-label="Precio" className={`${inputClass} mt-1`} />
+              </label>
+              <label className="block text-xs text-suelo-600">
+                El precio es
+                <select value={precioPor} onChange={(e) => setPrecioPor(e.target.value)} aria-label="El precio es por" className={`${inputClass} mt-1`}>
+                  <option value="KG">por kilo</option>
+                  <option value="CABEZA">por cabeza</option>
+                </select>
+              </label>
+            </>
+          )}
         </div>
         <p className="text-xs text-suelo-500">
           El peso promedio se usa para los lotes que no tienen su peso cargado (se ve con "≈"). Con el precio se calcula el valor del ganado.
@@ -346,8 +352,8 @@ function Categoria({ categoria: c, guardar, opciones = { grupos: [], lineasDicos
                     nombre: nombre.trim(),
                     alias: separarAlias(alias),
                     pesoPromedioKg: pesoN,
-                    precioUsd: precioN,
-                    precioPor,
+                    // Quien no ve el valor no lo toca (11/12): si no, lo borraría.
+                    ...(veoValor && { precioUsd: precioN, precioPor }),
                   }),
                 'Categoría guardada.',
               );

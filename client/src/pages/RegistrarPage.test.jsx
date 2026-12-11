@@ -18,6 +18,9 @@ const api = vi.hoisted(() => ({
   vistaPreviaEntradaSalida: vi.fn(),
 }));
 vi.mock('../api/pecuaria', () => api);
+// Sin usuario (null) ve el valor; el test del capataz pone uno sin el permiso.
+const auth = vi.hoisted(() => ({ user: null }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => auth }));
 
 const { default: RegistrarPage, comoLoteDeEntrada, loteDeLinea } = await import('./RegistrarPage.jsx');
 
@@ -62,6 +65,7 @@ afterEach(() => {
   act(() => root.unmount());
   contenedor.remove();
   vi.clearAllMocks();
+  auth.user = null;
 });
 
 async function montar(ruta) {
@@ -123,6 +127,23 @@ describe('entradas y salidas con la Manga', () => {
     await act(async () => boton('Confirmar venta').click());
     await act(async () => {});
     expect(contenedor.querySelector('[data-testid="lugar"]').textContent).toBe('/pecuaria/operaciones/45');
+  });
+});
+
+// La plata (11/12): quien no ve el valor en USD no anota el precio de la venta.
+describe('precio de la venta', () => {
+  const precio = () => contenedor.querySelector('[aria-label="Precio de venta en dólares"]');
+  it('quien ve el valor lo anota; el capataz no lo ve ni lo manda', async () => {
+    await montar('/pecuaria/registrar?efecto=SALE&potrero=99&lote=991&tipo=VENTA');
+    expect(precio()).not.toBeNull();
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    auth.user = { id: 7, permisos: ['pecuaria:VER', 'pecuaria:CREAR'] };
+    await montar('/pecuaria/registrar?efecto=SALE&potrero=99&lote=991&tipo=VENTA');
+    expect(precio()).toBeNull();
+    await act(async () => boton('Todas').click());
+    await esperarPrevia();
+    expect(api.vistaPreviaEntradaSalida.mock.calls.at(-1)[0]).not.toHaveProperty('precioVentaUsd');
   });
 });
 

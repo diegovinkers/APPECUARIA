@@ -7,6 +7,7 @@ import { CLIENT_ORIGINS, FRONT_DIR, IS_PRODUCTION, TRUST_PROXY } from './config.
 import { servirFront } from './front.js';
 import { HttpError } from './errors.js';
 import { checkOrigin } from './middlewares/origin.js';
+import { sinPlata } from './auth/plata.js';
 import authRoutes from './auth/auth.routes.js';
 import usersRoutes from './users/users.routes.js';
 import rolesRoutes from './roles/roles.routes.js';
@@ -43,6 +44,8 @@ app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
+// Quien no ve el valor en USD no recibe ningún monto (auth/plata.js, 11/12).
+app.use('/api', sinPlata);
 app.use('/api', authRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/roles', rolesRoutes);

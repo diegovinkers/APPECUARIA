@@ -18,8 +18,6 @@ import { cerrarTecladoConEnter } from '../hooks/useTeclado';
 import { accionVaEn, accionesPara } from './feedlotCampo';
 import {
   esManga,
-  guardarPorManga,
-  leerPorManga,
   llevaManga,
   operacionesAbiertas,
   rutaAManga,
@@ -146,36 +144,28 @@ function OperacionesAbiertas({ lista, conEstancia, onIr }) {
   );
 }
 
-// "¿Por la Manga o derecho?" (diseño 2026-11-30-operaciones §7.1). Arranca
-// marcada la última respuesta de este celular. Si la estancia tiene
-// operaciones abiertas, "Por la Manga" puede sumar a una de ellas.
+// "¿Por la Manga o derecho?" (diseño 2026-11-30-operaciones §7.1). Sin nada
+// marcado y sin texto que explique (revisión del 11/12): se toca una y sigue.
+// Si la estancia tiene la Manga abierta, se puede sumar a lo que se está haciendo ahí.
 function PreguntaManga({ que, abiertas, onDerecho, onManga }) {
-  const [preferida] = useState(() => leerPorManga() ?? 'derecho');
-  const opcion = (marcada) =>
-    `flex min-h-12 w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left ${marcada ? 'border-campo-500 bg-campo-50 ring-1 ring-campo-500' : 'border-suelo-300 hover:border-campo-500 hover:bg-campo-50'}`;
+  const opcion = () => 'flex min-h-12 w-full items-center gap-3 rounded-lg border border-suelo-300 px-3 py-2.5 text-left hover:border-campo-500 hover:bg-campo-50';
   return (
     <div className="-mx-1 min-h-0 flex-1 space-y-2 overflow-y-auto px-1" data-testid="pregunta-manga">
       {que && <p className="px-1 pb-1 text-sm text-suelo-600">{que}</p>}
-      <button type="button" onClick={onDerecho} aria-pressed={preferida === 'derecho'} className={opcion(preferida === 'derecho')}>
+      <button type="button" onClick={onDerecho} className={opcion()}>
         <span className="text-campo-600">
           <Icono nombre="movimientos" className="h-6 w-6" />
         </span>
-        <span>
-          <span className="block font-medium">Derecho</span>
-          <span className="block text-xs text-suelo-500">Como siempre, en un solo paso</span>
-        </span>
+        <span className="block font-medium">Derecho</span>
       </button>
-      <button type="button" onClick={() => onManga(null)} aria-pressed={preferida === 'manga'} className={opcion(preferida === 'manga')}>
+      <button type="button" onClick={() => onManga(null)} className={opcion()}>
         <span className="text-campo-600">
           <Icono nombre="multiple" className="h-6 w-6" />
         </span>
-        <span>
-          <span className="block font-medium">Por la Manga{abiertas.length ? ': operación nueva' : ''}</span>
-          <span className="block text-xs text-suelo-500">Primero van a la Manga; ahí seguís con lo demás</span>
-        </span>
+        <span className="block font-medium">Pasan por la Manga</span>
       </button>
       {abiertas.map((o) => (
-        <button key={o.id} type="button" onClick={() => onManga(o.id)} className={opcion(false)}>
+        <button key={o.id} type="button" onClick={() => onManga(o.id)} className={opcion()}>
           <span className="text-trigo-600">
             <Icono nombre="mas" className="h-6 w-6" />
           </span>
@@ -283,13 +273,11 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
   }
 
   function derecho() {
-    guardarPorManga('derecho');
     if (accion.manga === 'entrada') setVia('derecho');
     else navigate(accion.destino(pregunta.potrero.id, pregunta.loteId));
   }
 
   function porManga(operacionId) {
-    guardarPorManga('manga');
     if (accion.manga === 'entrada') navigate(rutaEntradaManga({ campoId, tipo: accion.tipo, operacionId }));
     else navigate(rutaAManga({ potreroId: pregunta.potrero.id, loteId: pregunta.loteId, sigue: accion.sigue, operacionId }));
   }

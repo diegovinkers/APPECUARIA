@@ -130,23 +130,48 @@ export function seleccionInicial(contexto, lotes, opciones) {
   return SIN_ELEGIR;
 }
 
-// Lo que se sugiere en el paso 3 para un lote (como texto, para los inputs).
+// Lo que arranca escrito en el paso de datos para un lote (como texto, para
+// los inputs). La pesada, el recuento y el caravaneo arrancan vacíos: el
+// número de la app va al lado, como referencia, para que nadie confirme sin
+// pesar ni contar (revisión del 11/12).
 export function datosSugeridos(tipo, l) {
   switch (formularioDe(tipo)) {
     case 'pesada':
-      return { pesoPromedioKg: l.pesoPromedioKg == null ? '' : String(l.pesoPromedioKg).replace('.', ','), pesadas: String(l.cabezas) };
+      return { pesoPromedioKg: '', pesadas: '' };
     case 'recuento':
-      return { contadas: String(l.cabezas), motivo: '' };
+      return { contadas: '', motivo: '' };
     case 'ecografia':
       return { prenadas: '', vacias: '' };
     case 'cabezas':
-      return { cabezas: String(l.cabezas) };
+      return { cabezas: tipo?.clave === 'IDENTIFICACION' ? '' : String(l.cabezas) };
     default:
       return {};
   }
 }
 
 const entero = (t) => (String(t ?? '').trim() === '' ? null : Number.parseInt(t, 10));
+const vacio = (t) => String(t ?? '').trim() === '';
+
+// ¿Falta algo obligatorio en el paso de datos? (el peso y cuántas se
+// pesaron; las contadas y, si hay diferencia, el motivo; las caravaneadas).
+export function faltanDatos(tipo, lotes, datosLote = {}) {
+  const formulario = formularioDe(tipo);
+  return lotes.some((l) => {
+    const d = datosLote[l.loteId] ?? datosSugeridos(tipo, l);
+    if (formulario === 'pesada') return vacio(d.pesoPromedioKg) || vacio(d.pesadas);
+    if (formulario === 'recuento') return vacio(d.contadas) || (hayDiferencia(l, d) && vacio(d.motivo));
+    if (tipo?.clave === 'IDENTIFICACION') return vacio(d.cabezas);
+    return false;
+  });
+}
+
+// "Contaste 43 de 45: faltan 2" (antes de confirmar un recuento).
+export function textoRecuento(contadas, enApp) {
+  const fmt = (n) => Number(n).toLocaleString('es-UY');
+  const base = `Contaste ${fmt(contadas)} de ${fmt(enApp)}`;
+  if (contadas === enApp) return `${base}: están todas`;
+  return contadas < enApp ? `${base}: faltan ${fmt(enApp - contadas)}` : `${base}: sobran ${fmt(contadas - enApp)}`;
+}
 
 // ¿Hay diferencia en el recuento de este lote?
 export const hayDiferencia = (l, d) => entero(d?.contadas) != null && entero(d.contadas) !== l.cabezas;

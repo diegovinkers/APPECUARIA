@@ -2,8 +2,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   esManga,
-  guardarPorManga,
-  leerPorManga,
   llevaManga,
   operacionesAbiertas,
   rutaAManga,
@@ -25,16 +23,6 @@ describe('manga', () => {
     expect(llevaManga({ tipo: 'GRANJA' })).toBe(true);
     expect(llevaManga({ tipo: 'CONFINAMIENTO' })).toBe(false);
     expect(llevaManga(null)).toBe(false);
-  });
-
-  it('recuerda la última respuesta', () => {
-    expect(leerPorManga()).toBeNull();
-    guardarPorManga('manga');
-    expect(leerPorManga()).toBe('manga');
-    guardarPorManga('derecho');
-    expect(leerPorManga()).toBe('derecho');
-    window.localStorage.setItem('por-manga', 'otra cosa');
-    expect(leerPorManga()).toBeNull();
   });
 
   it('las rutas', () => {

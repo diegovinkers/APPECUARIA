@@ -127,11 +127,17 @@ describe('Al feedlot y Sacar a campo', () => {
     expect(opciones.map((o) => o.textContent)).toEqual(['C 5 · vacío', 'C 3 · 98 Novillos 1-2', 'C 9 · 40 Terneros Wagyu — no: tiene Wagyu']);
     expect(opciones[2].disabled).toBe(true);
 
+    // Las cabezas arrancan vacías, con lo que hay al lado; la Manga, sin marcar (revisión del 11/12).
+    expect(campo('Cabezas').value).toBe('');
+    expect(contenedor.textContent).toContain('Cabezas (hay 120)');
     act(() => boton('Engorde').click());
+    await escribir(campo('Cabezas'), '120');
     await escribir(campo('¿A qué corral?'), '51');
     expect(contenedor.textContent).toContain('cada lote sigue con su fecha de entrada');
     expect(boton('Ver cómo queda').disabled).toBe(true);
     await escribir(campo('Peso de entrada (kg)'), '180');
+    expect(boton('Ver cómo queda').disabled).toBe(true);
+    act(() => boton('Derecho').click());
     expect(boton('Ver cómo queda').disabled).toBe(false);
 
     api.vistaPreviaFeedlot.mockResolvedValue({
@@ -170,9 +176,9 @@ describe('Al feedlot y Sacar a campo', () => {
     api.getDestinosFeedlot.mockResolvedValue({ data: destinosEntrada });
     await montar('/pecuaria/al-feedlot?lote=11');
     expect(campo('¿A qué corral?').querySelector('option[value="manga"]')).toBeNull();
-    act(() => boton('Por la Manga').click());
-    expect(localStorage.getItem('por-manga')).toBe('manga');
+    act(() => boton('Pasan por la Manga').click());
     act(() => boton('Recría').click());
+    await escribir(campo('Cabezas'), '120');
     await escribir(campo('¿A qué corral?'), 'manga');
     api.vistaPreviaFeedlot.mockResolvedValue({
       data: {
@@ -207,6 +213,7 @@ describe('Al feedlot y Sacar a campo', () => {
     const categorias = [...campo('Categoría al salir').options].map((o) => o.textContent);
     expect(categorias).toEqual(['No, siguen como Terneros', 'Novillos 1-2']);
 
+    act(() => boton('Derecho').click());
     act(() => boton('Terminó la recría').click());
     await escribir(campo('Cabezas'), '40');
     expect(contenedor.textContent).toContain('Va una parte: sigue siendo el lote 26-09.');
@@ -233,7 +240,9 @@ describe('Al feedlot y Sacar a campo', () => {
     api.getLote.mockResolvedValue({ data: loteEnCorral });
     api.getDestinosFeedlot.mockResolvedValue({ data: destinosSalida });
     await montar('/pecuaria/sacar-a-campo?lote=12');
+    act(() => boton('Derecho').click());
     act(() => boton('Otro').click());
+    await escribir(campo('Cabezas'), '98');
     await escribir(campo('¿A qué potrero?'), '91');
     expect(boton('Ver cómo queda').disabled).toBe(true);
     await escribir(campo('Motivo'), 'rengos');

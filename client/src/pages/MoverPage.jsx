@@ -88,10 +88,9 @@ export default function MoverPage() {
         if (madres) setMadresId(String(madres.loteId));
       }
       const elegido = p.stock?.lineas.find((l) => l.loteId === loteId);
-      if (cambioCategoria && elegido && !guardado) {
-        setCabezas(String(elegido.cabezas));
-        setDestinoId(String(p.id));
-      }
+      // El cambio de categoría arranca con las cabezas vacías: se cuentan
+      // (revisión del 11/12).
+      if (cambioCategoria && elegido && !guardado) setDestinoId(String(p.id));
       const { data: lista } = await getPotreros(p.campoId);
       setPotreros([...lista].sort((a, b) => ordenNatural.compare(a.nombre, b.nombre)));
     })().catch((error) => setErrors(getErrorMessages(error, 'No se pudo cargar el lote')));
@@ -291,7 +290,7 @@ export default function MoverPage() {
         <h2 className="font-semibold">{destete ? '1. Cuántos terneros se destetan' : '1. Cuántos salen'}</h2>
         <div className="grid grid-cols-2 gap-3">
           <label className={etiqueta}>
-            Cabezas
+            Cabezas <span className="text-suelo-500">(hay {formatNumero(lote.cabezas)})</span>
             <div className="mt-1 flex gap-2">
               <input
                 inputMode="numeric"
@@ -301,9 +300,12 @@ export default function MoverPage() {
                 className={inputClass}
                 aria-label="Cabezas a mover"
               />
-              <button type="button" onClick={() => setCabezas(String(lote.cabezas))} className="rounded-md bg-suelo-200 px-3 text-sm text-suelo-900">
-                Todas
-              </button>
+              {/* En el cambio de categoría se cuentan: sin "Todas" (revisión del 11/12). */}
+              {!cambioCategoria && (
+                <button type="button" onClick={() => setCabezas(String(lote.cabezas))} className="min-h-11 rounded-md bg-suelo-200 px-3 text-sm text-suelo-900">
+                  Todas
+                </button>
+              )}
             </div>
           </label>
           <label className={etiqueta}>
@@ -312,7 +314,7 @@ export default function MoverPage() {
               inputMode="decimal"
               value={peso}
               onChange={(e) => setPeso(e.target.value)}
-              placeholder={lote.pesoPromedioKg ? `${formatNumero(lote.pesoPromedioKg)} (promedio)` : 'kg'}
+              placeholder={lote.pesoPromedioKg ? `${formatNumero(lote.pesoPromedioKg)} kg prom.` : 'kg'}
               className={`${inputClass} mt-1`}
               aria-label="Peso promedio de los que salen"
             />

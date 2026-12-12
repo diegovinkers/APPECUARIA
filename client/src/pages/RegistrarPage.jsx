@@ -14,7 +14,7 @@ import {
 import { getErrorMessages } from '../api/axios';
 import { BotonCancelar, ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { esManga, rutaDespues, textoSigueAbierta } from '../components/manga';
-import { formatNumero, formatUsd, opcionPotrero } from '../components/pecuaria';
+import { formatNumero, formatUsd, opcionPotrero, textoDeMas } from '../components/pecuaria';
 import { categoriasDeRaza, paraElegir, razasDelPotrero } from '../components/razas';
 import { useRaza } from '../context/RazaContext';
 import CamposPrecioVenta, { cuerpoVenta } from '../components/PrecioVenta';
@@ -375,21 +375,17 @@ export default function RegistrarPage() {
               </label>
               {lote && (
                 <div className="grid grid-cols-2 gap-3">
+                  {/* Sin "Todas": se escribe cuántas salen (revisión del 11/12). */}
                   <label className={etiqueta}>
-                    Cabezas
-                    <div className="mt-1 flex gap-2">
-                      <input
-                        inputMode="numeric"
-                        required
-                        value={cabezas}
-                        onChange={(e) => setCabezas(e.target.value.replace(/\D/g, ''))}
-                        className={inputClass}
-                        aria-label="Cabezas que salen"
-                      />
-                      <button type="button" onClick={() => setCabezas(String(lote.cabezas))} className="rounded-md bg-suelo-200 px-3 text-sm text-suelo-900">
-                        Todas
-                      </button>
-                    </div>
+                    Cabezas <span className="text-suelo-500">(hay {formatNumero(lote.cabezas)})</span>
+                    <input
+                      inputMode="numeric"
+                      required
+                      value={cabezas}
+                      onChange={(e) => setCabezas(e.target.value.replace(/\D/g, ''))}
+                      className={`${inputClass} mt-1`}
+                      aria-label="Cabezas que salen"
+                    />
                   </label>
                   <label className={etiqueta}>
                     {esVenta ? 'Peso de salida (opcional)' : 'Peso promedio (opcional)'}
@@ -397,14 +393,14 @@ export default function RegistrarPage() {
                       inputMode="decimal"
                       value={peso}
                       onChange={(e) => setPeso(e.target.value)}
-                      placeholder={lote.pesoPromedioKg ? `${formatNumero(lote.pesoPromedioKg)} (promedio del lote)` : 'kg'}
+                      placeholder={lote.pesoPromedioKg ? `${formatNumero(lote.pesoPromedioKg)} kg prom.` : 'kg'}
                       className={`${inputClass} mt-1`}
                       aria-label="Peso promedio de los que salen"
                     />
                   </label>
                 </div>
               )}
-              {lote && entero(cabezas) > lote.cabezas && <p className="text-sm text-red-700">El lote tiene {formatNumero(lote.cabezas)} cabezas.</p>}
+              {lote && entero(cabezas) > lote.cabezas && <p className="text-sm text-red-700">{textoDeMas(lote.cabezas, entero(cabezas))}</p>}
               {lote && esVenta && veoValor && (
                 <CamposPrecioVenta
                   precio={precioVenta}

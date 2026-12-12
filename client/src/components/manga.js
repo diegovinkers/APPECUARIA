@@ -6,24 +6,8 @@ export const esManga = (potrero) => potrero?.tipo === 'MANGA';
 // Las estancias y granjas tienen Manga; los feedlots no.
 export const llevaManga = (campo) => campo?.tipo === 'ESTANCIA' || campo?.tipo === 'GRANJA';
 
-// "¿Por la Manga o derecho?" arranca con la última respuesta de este celular
-// (decidido por Diego, 30/11). 'manga' | 'derecho' | null.
-const CLAVE = 'por-manga';
-export function leerPorManga() {
-  try {
-    const v = window.localStorage.getItem(CLAVE);
-    return v === 'manga' || v === 'derecho' ? v : null;
-  } catch {
-    return null;
-  }
-}
-export function guardarPorManga(valor) {
-  try {
-    window.localStorage.setItem(CLAVE, valor);
-  } catch {
-    // Sin almacenamiento (ventana privada): no se recuerda, y listo.
-  }
-}
+// "¿Por la Manga o derecho?" ya no recuerda la última respuesta: arranca sin
+// nada marcado y se contesta cada vez (revisión del 11/12).
 
 const conParams = (ruta, params) => {
   const q = new URLSearchParams();

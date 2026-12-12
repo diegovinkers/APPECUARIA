@@ -155,16 +155,18 @@ describe('por la Manga (operaciones, fase 3)', () => {
     });
   });
 
-  it('en Datos: "¿Por la Manga o derecho?" (arranca en derecho); por la Manga manda porManga y la operación a la que se suma', async () => {
+  it('en Datos: "¿Por la Manga o derecho?" (sin nada marcado, hay que contestarla); por la Manga manda porManga y la operación a la que se suma', async () => {
     await montar('/pecuaria/eventos/nuevo?tipo=24');
     await click(casilla('10.3 · Terneros'));
     await click(seguir());
     const caja = contenedor.querySelector('[data-testid="elegir-manga"]');
     expect(caja.textContent).toContain('¿Por la Manga o derecho?');
     const [derecho, manga] = caja.querySelectorAll('button');
-    expect(derecho.getAttribute('aria-pressed')).toBe('true');
+    expect([derecho.textContent, manga.textContent]).toEqual(['Derecho', 'Pasan por la Manga']);
+    expect(derecho.getAttribute('aria-pressed')).toBe('false');
+    expect(manga.getAttribute('aria-pressed')).toBe('false');
+    expect(boton('Revisar').disabled).toBe(true);
     await click(manga);
-    expect(almacen.get('por-manga')).toBe('manga');
     const select = contenedor.querySelector('select[aria-label="Operación"]');
     expect([...select.options].map((o) => o.textContent)).toEqual(['Operación nueva', 'Sumar a la #45 · Vacunación (30 Terneros)']);
     await act(async () => {
@@ -183,13 +185,13 @@ describe('por la Manga (operaciones, fase 3)', () => {
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/operaciones/45');
   });
 
-  it('derecho no manda porManga; la última respuesta se recuerda', async () => {
+  it('derecho no manda porManga; la última respuesta ya no se recuerda (revisión del 11/12)', async () => {
     almacen.set('por-manga', 'manga');
     await montar('/pecuaria/eventos/nuevo?tipo=24');
     await click(casilla('12 · Novillos'));
     await click(seguir());
     const [derecho, manga] = contenedor.querySelector('[data-testid="elegir-manga"]').querySelectorAll('button');
-    expect(manga.getAttribute('aria-pressed')).toBe('true');
+    expect(manga.getAttribute('aria-pressed')).toBe('false');
     await click(derecho);
     await click(boton('Revisar'));
     expect(api.vistaPreviaEventoRegistro.mock.calls.at(-1)[0]).not.toHaveProperty('porManga');
@@ -292,6 +294,8 @@ describe('el camino de 4 pasos', () => {
     await montar('/pecuaria/eventos/nuevo?tipo=15');
     await click(casilla('10.3 · Vacas'));
     await click(seguir());
+    await escribir(contenedor.querySelector('input[aria-label="Peso promedio, kg · 10.3 · Vacas"]'), '400');
+    await escribir(contenedor.querySelector('input[aria-label="Cuántas se pesaron · 10.3 · Vacas"]'), '40');
     await click(boton('Revisar'));
     expect(pasoActual()).toMatch(/3Datos/);
     expect(texto()).toContain('Escribí el peso promedio del lote 10.3 · Vacas');
@@ -362,24 +366,41 @@ describe('a quién', () => {
 });
 
 describe('los datos de cada tipo', () => {
-  it('la pesada sugiere el peso actual y cuántas se pesaron (todas)', async () => {
+  it('la pesada arranca vacía y obligatoria; lo de la app, al lado (revisión del 11/12)', async () => {
     await montar('/pecuaria/eventos/nuevo?tipo=15');
     await click(casilla('10.3 · Terneros'));
     await click(seguir());
-    const peso = contenedor.querySelector('input[aria-label="Peso promedio (kg) · 10.3 · Terneros"]');
-    expect(peso.value).toBe('250');
-    expect(contenedor.querySelector('input[aria-label="Cuántas se pesaron (de 80) · 10.3 · Terneros"]').value).toBe('80');
+    const peso = contenedor.querySelector('input[aria-label="Peso promedio, kg · 10.3 · Terneros"]');
+    const pesadas = contenedor.querySelector('input[aria-label="Cuántas se pesaron · 10.3 · Terneros"]');
+    expect(peso.value).toBe('');
+    expect(pesadas.value).toBe('');
+    expect(texto()).toContain('Peso promedio, kg · en la app: 250 kg');
+    expect(texto()).toContain('Cuántas se pesaron · en la app: 80');
+    expect(boton('Revisar').disabled).toBe(true);
+    await escribir(peso, '262');
+    expect(boton('Revisar').disabled).toBe(true);
+    await escribir(pesadas, '80');
+    expect(boton('Revisar').disabled).toBe(false);
   });
 
-  it('el recuento sugiere lo que dice la app; si hay diferencia pide el motivo', async () => {
+  it('el recuento arranca vacío; si hay diferencia pide el motivo; antes de confirmar, "Contaste 48 de 50: faltan 2"', async () => {
+    api.vistaPreviaEventoRegistro.mockResolvedValue({
+      data: { tipo: { id: 27, clave: 'RECUENTO', nombre: 'Recuento' }, oracion: 'Vas a contar', cambiaStock: false, avisos: [], lineas: [] },
+    });
     await montar('/pecuaria/eventos/nuevo?tipo=27');
     await click(casilla('12 · Novillos'));
     await click(seguir());
-    const contadas = contenedor.querySelector('input[aria-label="Contadas (la app dice 50) · 12 · Novillos"]');
-    expect(contadas.value).toBe('50');
+    const contadas = contenedor.querySelector('input[aria-label="Contadas · 12 · Novillos"]');
+    expect(contadas.value).toBe('');
+    expect(texto()).toContain('Contadas · en la app: 50');
+    expect(boton('Revisar').disabled).toBe(true);
     expect(texto()).not.toContain('Motivo de la diferencia');
     await escribir(contadas, '48');
     expect(texto()).toContain('Motivo de la diferencia');
+    expect(boton('Revisar').disabled).toBe(true);
+    await escribir(contenedor.querySelector('input[aria-label="Motivo de la diferencia · 12 · Novillos"]'), 'No aparecieron');
+    await click(boton('Revisar'));
+    expect(contenedor.querySelector('[data-testid="recuento-resumen"]').textContent).toBe('Contaste 48 de 50: faltan 2.');
   });
 });
 

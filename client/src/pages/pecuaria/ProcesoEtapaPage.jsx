@@ -23,7 +23,8 @@ import {
   totalDiagnostico,
 } from '../../components/procesos';
 import { EsqueletoFicha } from '../../components/Esqueleto';
-import { esManga, guardarPorManga, leerPorManga } from '../../components/manga';
+import { esManga } from '../../components/manga';
+import PreguntaVia from '../../components/PreguntaVia';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -161,13 +162,11 @@ export default function ProcesoEtapaPage() {
   // La ecografía por la Manga (operaciones, fase 5): los lotes van primero a
   // la Manga y se aparta ahí; después se sacan desde la operación. Si ya
   // están todos en la Manga, se hace ahí sin preguntar.
-  const [porManga, setPorManga] = useState(() => leerPorManga() === 'manga');
-  const elegirPorManga = (valor) => {
-    setPorManga(valor);
-    guardarPorManga(valor ? 'manga' : 'derecho');
-  };
+  // Arranca sin nada marcado (null) y hay que contestarla (revisión del 11/12).
+  const [porManga, setPorManga] = useState(null);
   const yaEnManga = lotes.length > 0 && lotes.every((l) => esManga(l.potrero));
-  const enManga = etapa === 'DIAGNOSTICO' && (yaEnManga || porManga);
+  const enManga = etapa === 'DIAGNOSTICO' && (yaEnManga || porManga === true);
+  const viaContestada = etapa !== 'DIAGNOSTICO' || yaEnManga || porManga != null;
 
   function cuerpo() {
     const base = { fecha, ...(texto(nota) && { nota: texto(nota) }) };
@@ -295,6 +294,7 @@ export default function ProcesoEtapaPage() {
     finParicionOk &&
     (etapa !== 'DIAGNOSTICO' || lotes.every((l) => totalDiagnostico(datos[l.loteId]) >= 1 && totalDiagnostico(datos[l.loteId]) <= l.cabezas));
   const destinoOk =
+    viaContestada &&
     (etapa !== 'DECISION' || lotes.every((l) => destinoDe(l, 'vacias').tipo)) &&
     (etapa !== 'DIAGNOSTICO' || lotes.every((l) => !faltaEcografia(l, datos[l.loteId], eleccionDe(l), { iatf: esIatf, enManga })));
   const torosOk = !faltaPotrero(salenDe) && !faltaPotrero(entran);
@@ -803,8 +803,9 @@ export default function ProcesoEtapaPage() {
               <input type="date" required value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} className={`${inputChico} mt-1`} />
             </label>
           )}
-          {etapa === 'DIAGNOSTICO' && (yaEnManga ? <AvisoYaEnManga /> : <ElegirMangaEcografia porManga={porManga} onPorManga={elegirPorManga} />)}
+          {etapa === 'DIAGNOSTICO' && (yaEnManga ? <AvisoYaEnManga /> : <ElegirMangaEcografia porManga={porManga} onPorManga={setPorManga} />)}
           {etapa === 'DIAGNOSTICO' &&
+            viaContestada &&
             lotes.map((l) => (
               <EcografiaLote
                 key={l.loteId}
@@ -1016,27 +1017,12 @@ function EcografiaLote({ lote, d, e, onCambiar, potreros, categorias, iatf, enMa
   );
 }
 
-// ¿La ecografía derecho o por la Manga? (operaciones, fase 5). Se recuerda
-// la última respuesta, como en el "+".
+// ¿La ecografía derecho o por la Manga? (operaciones, fase 5). Arranca sin
+// nada marcado (revisión del 11/12).
 function ElegirMangaEcografia({ porManga, onPorManga }) {
-  const boton = (activo) =>
-    `flex-1 rounded-md px-3 py-2 text-sm font-semibold ${activo ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'}`;
   return (
-    <section aria-label="Por la Manga o derecho" data-testid="elegir-manga" className="space-y-2 rounded-lg border border-suelo-200 bg-superficie p-3">
-      <p className="text-sm font-medium">¿Por la Manga o derecho?</p>
-      <div className="flex gap-1 rounded-lg bg-suelo-200/70 p-1">
-        <button type="button" aria-pressed={!porManga} onClick={() => onPorManga(false)} className={boton(!porManga)}>
-          Derecho
-        </button>
-        <button type="button" aria-pressed={porManga} onClick={() => onPorManga(true)} className={boton(porManga)}>
-          Por la Manga
-        </button>
-      </div>
-      <p className="text-xs text-suelo-500">
-        {porManga
-          ? 'Los lotes van enteros a la Manga y ahí se apartan: preñadas y vacías, cada una en su lote. Después las sacás a sus potreros desde la operación.'
-          : 'Cada grupo va directo a su potrero.'}
-      </p>
+    <section aria-label="Por la Manga o derecho" data-testid="elegir-manga" className="rounded-lg border border-suelo-200 bg-superficie p-3">
+      <PreguntaVia valor={porManga} onCambiar={onPorManga} />
     </section>
   );
 }

@@ -98,6 +98,8 @@ describe('el diagnóstico (reglas del campo)', () => {
     if (sin) await escribir(input('Lote V: preñadas sin mes'), sin);
     if (vacias) await escribir(input('Lote V: vacías'), vacias);
     await click(boton('Seguir'));
+    // "¿Por la Manga o derecho?" arranca sin marcar (revisión del 11/12).
+    await click(boton('Derecho'));
   }
   const grupoQueSeVa = (t) => [...contenedor.querySelectorAll('[aria-label="Lote V: quiénes se van"] button')].find((b) => b.textContent === t);
 
@@ -203,10 +205,11 @@ describe('la ecografía por la Manga (operaciones, fase 5)', () => {
   it('por la Manga: sin potreros; manda porManga y, al confirmar, va a la operación', async () => {
     api.registrarEtapa.mockResolvedValue({ data: { oracion: 'Anotaste el diagnóstico de 50 cabezas, en la Manga', operacion: { id: 45, estado: 'ABIERTA' } } });
     await hastaDestino();
-    // Arranca derecho (pide el potrero de las vacías).
-    expect(boton('Derecho').getAttribute('aria-pressed')).toBe('true');
+    // Arranca sin nada marcado y sin los lotes: hay que contestarla (revisión del 11/12).
+    expect(boton('Derecho').getAttribute('aria-pressed')).toBe('false');
+    expect(boton('Pasan por la Manga').getAttribute('aria-pressed')).toBe('false');
     expect(boton('Revisar').disabled).toBe(true);
-    await click(boton('Por la Manga'));
+    await click(boton('Pasan por la Manga'));
     expect(contenedor.querySelector('[data-testid="ecografia-en-manga"]').textContent).toContain('Vacías · 10: quedan en la Manga, en otro lote.');
     expect(select('Lote V · Vacías: a dónde')).toBeNull();
     expect(boton('Revisar').disabled).toBe(false);
@@ -220,13 +223,11 @@ describe('la ecografía por la Manga (operaciones, fase 5)', () => {
     });
     await click(boton('Confirmar'));
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/operaciones/45');
-    // Se recuerda para la próxima.
-    expect(window.localStorage.getItem('por-manga')).toBe('manga');
   });
 
   it('IATF por la Manga: las vacías eligen entore o engorde', async () => {
     await hastaDestino(LOTE_V, 'IATF');
-    await click(boton('Por la Manga'));
+    await click(boton('Pasan por la Manga'));
     expect(boton('Revisar').disabled).toBe(true);
     await click(opcion('Entore con toros'));
     await click(boton('Revisar'));

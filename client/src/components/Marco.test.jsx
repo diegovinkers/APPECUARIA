@@ -626,30 +626,27 @@ describe('Marco: el "+" con la Manga (operaciones, fase 3)', () => {
     operaciones: [{ operacion: { id: 45, titulo: 'Vacunación', estado: 'ABIERTA' }, desde: '2026-11-28', cabezas: 30, lotes: [{ categoria: 'Terneros', cabezas: 30 }] }],
   };
 
-  it('Mover: después del lote, "¿Por la Manga o derecho?"; derecho va como siempre y se recuerda', async () => {
+  it('Mover: después del lote, "¿Por la Manga o derecho?" (sin nada marcado); derecho va como siempre', async () => {
     await abrir();
     elegir('Mover de potrero');
     elegir('10.3');
     elegir('10.3 · Vacas');
     expect(texto()).toContain('¿Por la Manga o derecho?');
     expect(texto()).toContain('Mover de potrero: 10.3 · Vacas (40 Vacas), de 10.3');
-    // Sin nada guardado, arranca marcado Derecho.
+    // Sin nada marcado ni texto que explique (revisión del 11/12).
     const [derecho, manga] = opcionesPregunta();
-    expect(derecho.getAttribute('aria-pressed')).toBe('true');
-    expect(manga.getAttribute('aria-pressed')).toBe('false');
+    expect([derecho.textContent, manga.textContent]).toEqual(['Derecho', 'Pasan por la Manga']);
+    expect(derecho.hasAttribute('aria-pressed')).toBe(false);
+    expect(texto()).not.toContain('Como siempre');
     click(derecho);
     expect(donde()).toBe('/pecuaria/mover?potrero=10&lote=102');
-    expect(window.localStorage.getItem('por-manga')).toBe('derecho');
   });
 
-  it('Por la Manga lleva al primer paso, con lo que sigue después; arranca con la última respuesta', async () => {
-    window.localStorage.setItem('por-manga', 'manga');
+  it('Por la Manga lleva al primer paso, con lo que sigue después', async () => {
     await abrir();
     elegir('Venta');
     elegir('12');
-    const [derecho, manga] = opcionesPregunta();
-    expect(manga.getAttribute('aria-pressed')).toBe('true');
-    expect(derecho.getAttribute('aria-pressed')).toBe('false');
+    const [, manga] = opcionesPregunta();
     click(manga);
     expect(donde()).toBe('/pecuaria/mover?potrero=12&lote=121&manga=1&sigue=salida%3AVENTA');
   });
@@ -675,7 +672,7 @@ describe('Marco: el "+" con la Manga (operaciones, fase 3)', () => {
     // Volver lleva a la pregunta otra vez.
     click(boton('Volver'));
     expect(texto()).toContain('¿Por la Manga o derecho?');
-    elegir('Por la Manga');
+    elegir('Pasan por la Manga');
     expect(donde()).toBe('/pecuaria/registrar?efecto=ENTRA&manga=1&campo=1&tipo=COMPRA');
   });
 
@@ -689,7 +686,7 @@ describe('Marco: el "+" con la Manga (operaciones, fase 3)', () => {
     elegir('Mover de potrero');
     elegir('10.3');
     elegir('10.3 · Terneros');
-    expect(texto()).toContain('Por la Manga: operación nueva');
+    expect(texto()).toContain('Pasan por la Manga');
     elegir('Por la Manga: sumar a la #45');
     expect(donde()).toBe('/pecuaria/mover?potrero=10&lote=101&manga=1&sigue=mover&operacion=45');
   });

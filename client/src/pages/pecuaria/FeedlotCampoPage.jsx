@@ -9,7 +9,8 @@ import { useRaza } from '../../context/RazaContext';
 import { EsqueletoFicha } from '../../components/Esqueleto';
 import { PastoSelector } from '../../components/PastoSelector';
 import AvisoRaza from '../../components/AvisoRaza';
-import { esManga, guardarPorManga, leerPorManga } from '../../components/manga';
+import { esManga } from '../../components/manga';
+import PreguntaVia from '../../components/PreguntaVia';
 import { ENTRADA, NOMBRE, SALIDA, cuerpoFeedlot, ordenarDestinos, rutaAlTerminar, textoDestino, textoListo } from '../../components/feedlotCampo';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
@@ -61,7 +62,8 @@ function PantallaFeedlot({ loteId }) {
   const [errors, setErrors] = useState([]);
   const [cargando, setCargando] = useState(Boolean(loteId));
 
-  const [porManga, setPorManga] = useState(() => leerPorManga() === 'manga');
+  // "¿Por la Manga o derecho?": sin nada marcado (null) hasta que se contesta (revisión del 11/12).
+  const [porManga, setPorManga] = useState(null);
   const [causaId, setCausaId] = useState(null);
   const [cabezas, setCabezas] = useState('');
   const [destino, setDestino] = useState('');
@@ -82,7 +84,6 @@ function PantallaFeedlot({ loteId }) {
         if (!vigente) return;
         setLote(l.data);
         setDestinos(d.data);
-        setCabezas(String(l.data.actual?.cabezas ?? ''));
         if (d.data.direccion === SALIDA) {
           getCategorias()
             .then(({ data }) => vigente && setCategorias(data.filter((c) => c.activo)))
@@ -101,7 +102,7 @@ function PantallaFeedlot({ loteId }) {
   const causa = destinos?.causas.find((c) => c.id === causaId) ?? null;
   // La pregunta de la Manga: solo si hay Manga y no están ya en ella.
   const preguntaManga = Boolean(destinos?.manga && !destinos?.enLaManga);
-  const viaManga = preguntaManga && porManga;
+  const viaManga = preguntaManga && porManga === true;
   const tiene = lote?.actual?.cabezas ?? 0;
   const datosLote = lote && { id: lote.lote.id, cabezas: tiene };
 
@@ -129,7 +130,6 @@ function PantallaFeedlot({ loteId }) {
 
   function elegirVia(manga) {
     setPorManga(manga);
-    guardarPorManga(manga ? 'manga' : 'derecho');
     if (!manga && destino === 'manga') setDestino('');
   }
 
@@ -221,20 +221,7 @@ function PantallaFeedlot({ loteId }) {
         <>
           {preguntaManga && (
             <section className={seccion}>
-              <h2 className="font-semibold">¿Por la Manga o derecho?</h2>
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Por la Manga o derecho">
-                <button type="button" aria-pressed={!porManga} onClick={() => elegirVia(false)} className={`${chip(!porManga)} rounded-lg`}>
-                  Derecho
-                </button>
-                <button type="button" aria-pressed={porManga} onClick={() => elegirVia(true)} className={`${chip(porManga)} rounded-lg`}>
-                  Por la Manga
-                </button>
-              </div>
-              <p className="text-xs text-suelo-500">
-                {porManga
-                  ? `Pasan por la Manga de ${direccion === ENTRADA ? destinos.desde.nombre : destinos.campos[0].nombre}: ahí los pesás, vacunás o lo que haga falta.`
-                  : 'En un solo paso, sin pasar por la Manga.'}
-              </p>
+              <PreguntaVia valor={porManga} onCambiar={elegirVia} />
             </section>
           )}
 
@@ -267,8 +254,8 @@ function PantallaFeedlot({ loteId }) {
           <section className={seccion}>
             <h2 className="font-semibold">¿Cuántos y a dónde?</h2>
             <label className={etiqueta}>
-              Cabezas (de {formatNumero(tiene)})
-              <input inputMode="numeric" value={cabezas} onChange={(e) => setCabezas(e.target.value.replace(/\D/g, ''))} className={`${inputClass} mt-1`} aria-label="Cabezas" />
+              Cabezas <span className="text-suelo-500">(hay {formatNumero(tiene)})</span>
+              <input inputMode="numeric" required value={cabezas} onChange={(e) => setCabezas(e.target.value.replace(/\D/g, ''))} className={`${inputClass} mt-1`} aria-label="Cabezas" />
             </label>
             {n > tiene && <p className="text-sm text-red-700">{textoDeMas(tiene, n)}</p>}
             {n > 0 && n < tiene && <p className="text-xs text-suelo-500">Va una parte: sigue siendo el lote {l.nombre}.</p>}
@@ -277,9 +264,7 @@ function PantallaFeedlot({ loteId }) {
               <select value={destino} onChange={(e) => setDestino(e.target.value)} className={`${inputClass} mt-1`} aria-label={t.destino}>
                 <option value="">{t.elegir}</option>
                 {viaManga && (
-                  <option value="manga">
-                    Quedan en la Manga (después {direccion === ENTRADA ? 'los pasás al corral' : 'los sacás a un potrero'})
-                  </option>
+                  <option value="manga">Quedan en la Manga</option>
                 )}
                 {grupos.map((g) => {
                   // Wagyu y General nunca juntos: el de la otra raza, en gris y con el motivo.
@@ -367,7 +352,7 @@ function PantallaFeedlot({ loteId }) {
           </section>
 
           {!previa ? (
-            <button type="button" disabled={!cuerpo} onClick={verPrevia} className={buttonClass}>
+            <button type="button" disabled={!cuerpo || (preguntaManga && porManga == null)} onClick={verPrevia} className={buttonClass}>
               Ver cómo queda
             </button>
           ) : (

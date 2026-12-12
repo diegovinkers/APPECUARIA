@@ -121,7 +121,10 @@ describe('entradas y salidas con la Manga', () => {
     const potrero = [...contenedor.querySelectorAll('label')].find((l) => l.textContent.startsWith('Potrero')).querySelector('select');
     expect(potrero.value).toBe('99');
     api.registrarEntradaSalida.mockResolvedValue({ data: { movimientos: [{ cabezas: 30 }], operacion: { id: 45, tipo: 'MANGA', estado: 'CERRADA', cabezasEnManga: 0 } } });
-    await act(async () => boton('Todas').click());
+    // Sin "Todas": se escribe cuántas salen, con lo que hay al lado (revisión del 11/12).
+    expect(boton('Todas')).toBeUndefined();
+    expect(contenedor.textContent).toContain('Cabezas (hay 30)');
+    await escribir(contenedor.querySelector('[aria-label="Cabezas que salen"]'), '30');
     await esperarPrevia();
     expect(api.vistaPreviaEntradaSalida.mock.calls.at(-1)[0]).toMatchObject({ loteId: 991, cabezas: 30 });
     await act(async () => boton('Confirmar venta').click());
@@ -141,7 +144,7 @@ describe('precio de la venta', () => {
     auth.user = { id: 7, permisos: ['pecuaria:VER', 'pecuaria:CREAR'] };
     await montar('/pecuaria/registrar?efecto=SALE&potrero=99&lote=991&tipo=VENTA');
     expect(precio()).toBeNull();
-    await act(async () => boton('Todas').click());
+    await escribir(contenedor.querySelector('[aria-label="Cabezas que salen"]'), '30');
     await esperarPrevia();
     expect(api.vistaPreviaEntradaSalida.mock.calls.at(-1)[0]).not.toHaveProperty('precioVentaUsd');
   });

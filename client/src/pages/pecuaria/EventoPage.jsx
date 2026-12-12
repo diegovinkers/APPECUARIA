@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getLote, getManga, getPotrero, getProcesos, getTiposMovimiento, registrarEventoRegistro, vistaPreviaEventoRegistro } from '../../api/pecuaria';
-import { guardarPorManga, leerPorManga, llevaManga, operacionesAbiertas, rutaDespues, textoSigueAbierta } from '../../components/manga';
+import { llevaManga, operacionesAbiertas, rutaDespues, textoSigueAbierta } from '../../components/manga';
+import PreguntaVia from '../../components/PreguntaVia';
 import { EVENTOS_DE_PROCESO, NOMBRE_ETAPA, aplicaServicio, ofreceNuevoServicio, procesosParaEvento, textoSuelto } from '../../components/procesos';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
@@ -18,6 +19,8 @@ import {
   cambiarSeleccion,
   cuerpoEvento,
   datosSugeridos,
+  faltanDatos,
+  textoRecuento,
   hayDiferencia,
   indexarLotes,
   loteElegido,
@@ -130,9 +133,10 @@ export default function EventoPage() {
       });
   }, [campoId, raza]);
 
-  // "¿Por la Manga o derecho?" (operaciones, fase 3): arranca con la última
-  // respuesta de este celular. `sumarA`: una operación abierta de la estancia.
-  const [porManga, setPorManga] = useState(() => guardado?.porManga ?? leerPorManga() === 'manga');
+  // "¿Por la Manga o derecho?" (operaciones, fase 3): arranca sin nada marcado
+  // (null) y hay que contestarla (revisión del 11/12). `sumarA`: una operación
+  // abierta de la estancia.
+  const [porManga, setPorManga] = useState(() => guardado?.porManga ?? null);
   const [sumarA, setSumarA] = useState(guardado?.sumarA ?? '');
   const [abiertasManga, setAbiertasManga] = useState([]);
   useEffect(() => {
@@ -151,7 +155,7 @@ export default function EventoPage() {
     elegidos.length > 0 &&
     !elegidos.some((l) => l.enManga || enProceso.has(l.loteId)) &&
     !(ofreceServicio && empezar);
-  const vaPorManga = ofreceManga && porManga;
+  const vaPorManga = ofreceManga && porManga === true;
 
   // Los procesos donde este evento tiene sentido. Si hay, se pregunta primero.
   // Quien no carga procesos (el capataz, 11/12) no tiene la pregunta: el destete va suelto.
@@ -311,7 +315,18 @@ export default function EventoPage() {
   }
 
   const textoElegidos = elegidos.length ? `${formatNumero(elegidos.length)} ${elegidos.length === 1 ? 'lote' : 'lotes'} · ${formatNumero(suma(elegidos))} cab` : 'Elegí a quién';
-  const seguirDeshabilitado = (paso === 1 && !elegidos.length) || !tipo;
+  // Antes de confirmar un recuento: "Contaste 43 de 45: faltan 2" (por lote).
+  const resumenRecuento =
+    formularioDe(tipo) === 'recuento'
+      ? elegidos
+          .map((l) => {
+            const c = Number.parseInt(datosLote[l.loteId]?.contadas, 10);
+            return Number.isNaN(c) ? null : `${elegidos.length > 1 ? `${l.lote}: ` : ''}${textoRecuento(c, l.cabezas)}`;
+          })
+          .filter(Boolean)
+      : [];
+  const seguirDeshabilitado =
+    (paso === 1 && !elegidos.length) || !tipo || (paso === 2 && (faltanDatos(tipo, elegidos, datosLote) || (ofreceManga && porManga == null)));
 
   return (
     <Camino
@@ -450,17 +465,14 @@ export default function EventoPage() {
       {paso === 2 && ofreceManga && (
         <ElegirManga
           porManga={porManga}
-          onPorManga={(v) => {
-            setPorManga(v);
-            guardarPorManga(v ? 'manga' : 'derecho');
-          }}
+          onPorManga={setPorManga}
           abiertas={abiertasManga}
           sumarA={sumarA}
           onSumarA={setSumarA}
         />
       )}
 
-      {paso === 3 && previa && <PasoRevisar previa={previa} />}
+      {paso === 3 && previa && <PasoRevisar previa={previa} recuento={resumenRecuento} />}
     </Camino>
   );
 }
@@ -468,23 +480,10 @@ export default function EventoPage() {
 // "¿Por la Manga o derecho?" en un evento: por la Manga, los lotes elegidos
 // van enteros a la Manga y el evento se anota ahí (una operación, dos pasos).
 function ElegirManga({ porManga, onPorManga, abiertas, sumarA, onSumarA }) {
-  const boton = (activo) =>
-    `flex-1 rounded-md px-3 py-2 text-sm font-semibold ${activo ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'}`;
   return (
     <section aria-label="Por la Manga o derecho" data-testid="elegir-manga" className="mt-4 space-y-2 rounded-lg border border-suelo-200 p-3">
-      <p className="text-sm font-medium">¿Por la Manga o derecho?</p>
-      <div className="flex gap-1 rounded-lg bg-suelo-200/70 p-1">
-        <button type="button" aria-pressed={!porManga} onClick={() => onPorManga(false)} className={boton(!porManga)}>
-          Derecho
-        </button>
-        <button type="button" aria-pressed={porManga} onClick={() => onPorManga(true)} className={boton(porManga)}>
-          Por la Manga
-        </button>
-      </div>
-      <p className="text-xs text-suelo-500">
-        {porManga ? 'Primero van enteros a la Manga y ahí se anota. Después los sacás desde la operación.' : 'Se anota donde están, como siempre.'}
-      </p>
-      {porManga && abiertas.length > 0 && (
+      <PreguntaVia valor={porManga} onCambiar={onPorManga} />
+      {porManga === true && abiertas.length > 0 && (
         <label className={etiqueta}>
           Operación
           <select value={sumarA} onChange={(e) => onSumarA(e.target.value)} className={`${inputClass} mt-1`} aria-label="Operación">
@@ -741,7 +740,14 @@ export function PasoDatos({ tipo, formulario, elegidos, datosLote, onDato, comun
       {porLote && (
         <ul className="space-y-2" data-testid="datos-lotes">
           {elegidos.map((l) => (
-            <DatosLote key={l.loteId} formulario={formulario} lote={l} datos={datosLote[l.loteId] ?? datosSugeridos(tipo, l)} onDato={(campo, valor) => onDato(l.loteId, campo, valor)} />
+            <DatosLote
+              key={l.loteId}
+              formulario={formulario}
+              caravaneo={tipo?.clave === 'IDENTIFICACION'}
+              lote={l}
+              datos={datosLote[l.loteId] ?? datosSugeridos(tipo, l)}
+              onDato={(campo, valor) => onDato(l.loteId, campo, valor)}
+            />
           ))}
         </ul>
       )}
@@ -759,10 +765,13 @@ export function PasoDatos({ tipo, formulario, elegidos, datosLote, onDato, comun
   );
 }
 
-function DatosLote({ formulario, lote: l, datos, onDato }) {
-  const campo = (nombre, texto, props = {}) => (
+function DatosLote({ formulario, lote: l, datos, onDato, caravaneo = false }) {
+  // enApp: el número de la app, al lado y solo como referencia (revisión del
+  // 11/12: el casillero arranca vacío, para que se cuente o se pese).
+  const campo = (nombre, texto, props = {}, enApp = null) => (
     <label className="block min-w-0 text-xs text-suelo-600">
       {texto}
+      {enApp != null && <span className="text-suelo-500"> · en la app: {enApp}</span>}
       <input value={datos[nombre] ?? ''} onChange={(e) => onDato(nombre, e.target.value)} aria-label={`${texto} · ${l.lote}`} className={`${inputChico} mt-1`} {...props} />
     </label>
   );
@@ -774,13 +783,13 @@ function DatosLote({ formulario, lote: l, datos, onDato }) {
       <div className="mt-2 grid grid-cols-2 gap-2">
         {formulario === 'pesada' && (
           <>
-            {campo('pesoPromedioKg', 'Peso promedio (kg)', { inputMode: 'decimal', required: true, placeholder: l.pesoPromedioKg ? formatNumero(l.pesoPromedioKg) : 'kg' })}
-            {campo('pesadas', `Cuántas se pesaron (de ${formatNumero(l.cabezas)})`, { inputMode: 'numeric' })}
+            {campo('pesoPromedioKg', 'Peso promedio, kg', { inputMode: 'decimal', required: true }, l.pesoPromedioKg ? `${formatNumero(l.pesoPromedioKg)} kg` : null)}
+            {campo('pesadas', 'Cuántas se pesaron', { inputMode: 'numeric', required: true }, formatNumero(l.cabezas))}
           </>
         )}
         {formulario === 'recuento' && (
           <>
-            {campo('contadas', `Contadas (la app dice ${formatNumero(l.cabezas)})`, { inputMode: 'numeric', required: true })}
+            {campo('contadas', 'Contadas', { inputMode: 'numeric', required: true }, formatNumero(l.cabezas))}
             {hayDiferencia(l, datos) && campo('motivo', 'Motivo de la diferencia', { maxLength: 120, required: true, placeholder: 'Obligatorio' })}
           </>
         )}
@@ -790,7 +799,10 @@ function DatosLote({ formulario, lote: l, datos, onDato }) {
             {campo('vacias', `Vacías (de ${formatNumero(l.cabezas)})`, { inputMode: 'numeric' })}
           </>
         )}
-        {formulario === 'cabezas' && campo('cabezas', `Cabezas (de ${formatNumero(l.cabezas)})`, { inputMode: 'numeric', required: true })}
+        {formulario === 'cabezas' &&
+          (caravaneo
+            ? campo('cabezas', 'Cabezas', { inputMode: 'numeric', required: true }, formatNumero(l.cabezas))
+            : campo('cabezas', `Cabezas (de ${formatNumero(l.cabezas)})`, { inputMode: 'numeric', required: true }))}
       </div>
     </li>
   );
@@ -798,7 +810,7 @@ function DatosLote({ formulario, lote: l, datos, onDato }) {
 
 const pesoTexto = (p) => (p == null ? '—' : `${formatNumero(p, 1)} kg`);
 
-export function PasoRevisar({ previa }) {
+export function PasoRevisar({ previa, recuento = [] }) {
   // Un entore o una inseminación que empieza un servicio: la vista previa del proceso.
   if (previa.empezarServicio) {
     return (
@@ -816,6 +828,11 @@ export function PasoRevisar({ previa }) {
       <p className="rounded-lg border border-campo-200 bg-campo-50 px-4 py-3 text-base font-medium text-campo-900" data-testid="oracion">
         {previa.oracion}.
       </p>
+      {recuento.map((t) => (
+        <p key={t} className="text-base font-semibold" data-testid="recuento-resumen">
+          {t}.
+        </p>
+      ))}
       {previa.avisos.map((a) => (
         <Notice key={a}>{a}</Notice>
       ))}

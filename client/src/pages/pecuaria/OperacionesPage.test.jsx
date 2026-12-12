@@ -193,7 +193,7 @@ describe('la ficha de una operación', () => {
     const lote = contenedor.querySelector('[data-testid="lote-manga"]');
     const enlaces = [...lote.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(enlaces).toEqual([
-      ['Terneros 8.1', '/pecuaria/lotes/7'],
+      ['Terneros · Terneros 8.1', '/pecuaria/lotes/7'],
       ...accionesDelLote({ mangaId: 99, campoId: 1, loteId: 7 }).map((a) => [a.texto, a.ruta]),
     ]);
     expect(enlaces.at(-1)[1]).toBe('/pecuaria/mover-entre-campos?campo=1&potrero=99&lote=7');

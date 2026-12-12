@@ -12,6 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { AvisoOtraRaza } from '../components/AvisoRaza';
 import useFeedlotCampo from '../hooks/useFeedlotCampo';
 import { NOMBRE as NOMBRE_FEEDLOT, rutaFeedlot } from '../components/feedlotCampo';
+import { nombreLote } from '../components/lotes';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -280,17 +281,21 @@ export default function LotePage() {
           </div>
         )}
       </div>
-      <h1 className="mt-2 text-3xl font-bold">
-        {lote.nombre}
-        {/* Con apodo, el nombre automático ("26-07") se ve al lado. */}
-        {lote.automatico && <span className="ml-2 align-middle text-base font-normal text-suelo-500">· {lote.automatico}</span>}
+      {/* El lote por lo que es y dónde está, con el código al final (12/12):
+          "Terneros chicos de 8.1 · 26-02". Con apodo, el automático también. */}
+      <h1 className="mt-2 text-2xl font-bold sm:text-3xl">
+        {nombreLote({ categoria: lote.categoria, potrero: lote.potrero })}
+        <span className="ml-2 align-middle text-base font-normal text-suelo-600">
+          · {lote.nombre}
+          {lote.automatico && ` · ${lote.automatico}`}
+        </span>
         {!lote.activo && <span className="ml-2 align-middle text-sm font-medium text-suelo-600">cerrado</span>}
       </h1>
       <AvisoOtraRaza razaLote={lote.raza} />
       <p className="text-suelo-600">
-        {lote.categoria} · {lote.activo ? 'está en' : 'estuvo por última vez en'}{' '}
+        {lote.activo ? 'Está en' : 'Estuvo por última vez en'}{' '}
         <Link to={`/pecuaria/potreros/${lote.potrero.id}`} className="text-campo-700 hover:underline">
-          {lote.potrero.nombre}
+          {lote.potrero.tipo === 'MANGA' ? 'la Manga' : lote.potrero.nombre}
         </Link>
       </p>
       <EnProceso procesos={procesos} />

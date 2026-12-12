@@ -14,6 +14,7 @@ import { useRaza } from '../../context/RazaContext';
 import { EsqueletoFicha } from '../../components/Esqueleto';
 import { esManga, llevaManga, rutaDespues } from '../../components/manga';
 import AvisoRaza from '../../components/AvisoRaza';
+import { nombreLote } from '../../components/lotes';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -151,7 +152,7 @@ export default function MoverEntreCamposPage() {
       const m = data.movimiento;
       // A la ficha de la operación (los pasos por las Mangas).
       navigate(rutaDespues(data.operacion, '/pecuaria/historial'), {
-        state: { aviso: `Listo: ${formatNumero(m.cabezas)} cabezas de ${m.potreroOrigen} a ${m.campoDestino} · ${m.potreroDestino} (lote ${m.loteDestino}).` },
+        state: { aviso: `Listo: ${formatNumero(m.cabezas)} cabezas de ${m.potreroOrigen} a ${m.campoDestino} · ${m.potreroDestino}.` },
       });
     } catch (error) {
       setErrors(getErrorMessages(error, 'No se pudo registrar'));
@@ -227,7 +228,7 @@ export default function MoverEntreCamposPage() {
               <option value="">Elegí el lote…</option>
               {potrero.stock.lotes.map((l) => (
                 <option key={l.loteId} value={l.loteId}>
-                  {l.lote} · {l.categoria} · {formatNumero(l.cabezas)} cab
+                  {nombreLote({ codigo: l.lote, categoria: l.categoria, potrero })} · {formatNumero(l.cabezas)} cab
                 </option>
               ))}
             </select>
@@ -294,7 +295,7 @@ export default function MoverEntreCamposPage() {
       <section className={seccion}>
         <h2 className="font-semibold">3. Cómo llegan</h2>
         <p className="text-sm text-suelo-700" data-testid="mismo-lote">
-          {lote ? (todos ? `Va el grupo entero: sigue siendo el lote ${lote.lote}.` : `Siguen siendo del lote ${lote.lote}, ahora también en la otra estancia.`) : 'Siguen siendo del mismo lote.'}
+          {lote && todos ? 'Va el lote entero.' : 'Siguen siendo del mismo lote.'}
         </p>
         <label className={etiqueta}>
           Categoría al llegar
@@ -341,9 +342,9 @@ export default function MoverEntreCamposPage() {
             <strong>{formatNumero(previa.origen.despues.cabezas)}</strong> cabezas
           </p>
           <p>
-            Llegan <strong>{formatNumero(previa.destino.cabezas)} {previa.destino.categoria}</strong> a{' '}
+            Entran <strong>{formatNumero(previa.destino.cabezas)} {previa.destino.categoria}</strong> a{' '}
             <strong>{previa.destino.campo.nombre} · {previa.destino.potrero}</strong>,{' '}
-            {previa.destino.loteEntero ? `con su lote (${previa.destino.lote})` : `siguen siendo del lote ${previa.destino.lote}`}.
+            {previa.destino.loteEntero ? 'el lote entero' : 'del mismo lote'}.
           </p>
           <div className="flex gap-2">
             <button type="button" disabled={ocupado} onClick={confirmar} className={`${buttonClass} sm:w-auto`}>

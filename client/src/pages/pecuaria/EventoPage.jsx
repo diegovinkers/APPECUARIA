@@ -38,6 +38,7 @@ import { useRaza } from '../../context/RazaContext';
 import AvisoRaza from '../../components/AvisoRaza';
 import usePuede from '../../hooks/usePuede';
 import useBorrador, { useBorradorARestaurar } from '../../hooks/useBorrador';
+import { nombreLote } from '../../components/lotes';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -361,7 +362,7 @@ export default function EventoPage() {
       ? elegidos
           .map((l) => {
             const c = Number.parseInt(datosLote[l.loteId]?.contadas, 10);
-            return Number.isNaN(c) ? null : `${elegidos.length > 1 ? `${l.lote}: ` : ''}${textoRecuento(c, l.cabezas)}`;
+            return Number.isNaN(c) ? null : `${elegidos.length > 1 ? `${nombreLote({ codigo: l.lote, categoria: l.categoria, potrero: l.potrero })}: ` : ''}${textoRecuento(c, l.cabezas)}`;
           })
           .filter(Boolean)
       : [];
@@ -607,8 +608,8 @@ export function PasoDestete({ estancia, sinCampo, onElegirEstancia, potreros, po
       {potrero.stock.lotes
         .filter((l) => l.cabezas > 0)
         .map((l) => (
-          <Opcion key={l.loteId} activa={false} onClick={() => onElegir(potrero.id, l.loteId)} detalle={`${formatNumero(l.cabezas)} ${l.categoria}`}>
-            {l.lote}
+          <Opcion key={l.loteId} activa={false} onClick={() => onElegir(potrero.id, l.loteId)} detalle={`${formatNumero(l.cabezas)} cab`}>
+            {nombreLote({ codigo: l.lote, categoria: l.categoria, potrero })}
           </Opcion>
         ))}
       <button type="button" onClick={() => setPotreroId(null)} className="min-h-11 px-1 text-sm text-campo-700 hover:underline">
@@ -664,8 +665,7 @@ export function PasoAQuien({ tipo, estancia, campo, sinCampo, onElegirEstancia, 
       r.tipo === 'lote'
         ? (() => {
             const l = lotes.find((x) => x.loteId === r.id);
-            // Los lotes de la planilla ya llevan el potrero en el nombre ("12 · Novillos").
-            const texto = l && (l.lote.startsWith(`${l.potrero} · `) ? l.lote : `${l.potrero} · ${l.lote}`);
+            const texto = l && nombreLote({ codigo: l.lote, categoria: l.categoria, potrero: l.potrero });
             return l && { ...r, texto, activo: loteElegido(sel, lotes, l.loteId) };
           })()
         : (() => {
@@ -756,8 +756,8 @@ export function PasoAQuien({ tipo, estancia, campo, sinCampo, onElegirEstancia, 
                       <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1.5 text-sm">
                         <input type="checkbox" checked={loteElegido(sel, lotes, l.loteId)} onChange={() => onCambiar({ tipo: 'lote', id: l.loteId })} className="h-5 w-5 accent-campo-600" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{l.lote}</span>
-                          <span className="block text-xs text-suelo-500">{l.categoria}</span>
+                          <span className="block truncate font-medium">{nombreLote({ categoria: l.categoria, potrero: p.potrero })}</span>
+                          <span className="block text-xs text-suelo-600">{l.lote}</span>
                         </span>
                         <span className="shrink-0 text-suelo-600">{formatNumero(l.cabezas)} cab</span>
                       </label>
@@ -845,7 +845,8 @@ function DatosLote({ formulario, lote: l, datos, onDato, caravaneo = false }) {
   return (
     <li className="rounded-lg border border-suelo-200 bg-superficie p-3">
       <p className="text-sm">
-        <strong>{l.lote}</strong> <span className="text-suelo-500">· {l.potrero} · {l.categoria} · {formatNumero(l.cabezas)} cab</span>
+        <strong>{nombreLote({ categoria: l.categoria, potrero: l.potrero })}</strong>{' '}
+        <span className="text-suelo-600">· {l.lote} · {formatNumero(l.cabezas)} cab</span>
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
         {formulario === 'pesada' && (
@@ -922,8 +923,8 @@ export function PasoRevisar({ previa, recuento = [] }) {
               {previa.lineas.map((l) => (
                 <tr key={l.loteId}>
                   <td className="px-3 py-2">
-                    {l.lote}
-                    <span className="block text-xs text-suelo-500">{l.potrero}</span>
+                    {nombreLote({ categoria: l.categoria, potrero: l.potrero })}
+                    <span className="block text-xs text-suelo-600">{l.lote}</span>
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">
                     {previa.tipo.clave === 'PESADA' ? pesoTexto(l.antes.pesoPromedioKg) : `${formatNumero(l.antes.cabezas)} cab`}
@@ -941,9 +942,9 @@ export function PasoRevisar({ previa, recuento = [] }) {
           {previa.lineas.map((l) => (
             <li key={l.loteId} className="flex items-baseline justify-between gap-3 px-3 py-2">
               <span className="min-w-0">
-                <span className="block truncate font-medium">{l.lote}</span>
-                <span className="block text-xs text-suelo-500">
-                  {l.potrero}
+                <span className="block truncate font-medium">{nombreLote({ categoria: l.categoria, potrero: l.potrero })}</span>
+                <span className="block text-xs text-suelo-600">
+                  {l.lote}
                   {l.texto ? ` · ${l.texto}` : ''}
                 </span>
               </span>

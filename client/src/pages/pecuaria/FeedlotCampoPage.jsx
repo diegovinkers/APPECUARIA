@@ -12,6 +12,7 @@ import AvisoRaza from '../../components/AvisoRaza';
 import { esManga } from '../../components/manga';
 import PreguntaVia from '../../components/PreguntaVia';
 import { ENTRADA, NOMBRE, SALIDA, cuerpoFeedlot, ordenarDestinos, rutaAlTerminar, textoDestino, textoListo } from '../../components/feedlotCampo';
+import { nombreLote } from '../../components/lotes';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
@@ -189,9 +190,10 @@ function PantallaFeedlot({ loteId }) {
   return (
     <main className="mx-auto max-w-3xl space-y-4 px-4 py-5 pb-28 sm:py-8">
       <div>
-        <Link to={`/pecuaria/lotes/${l.id}`} className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
-          ← Lote {l.nombre}
-        </Link>
+        {/* Vuelve a donde estaba (el "+", la ficha del lote o la Manga), 12/12. */}
+        <button type="button" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(`/pecuaria/lotes/${l.id}`))} className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
+          ← Volver
+        </button>
         <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{NOMBRE[direccion]}</h1>
         <AvisoRaza />
         {!sinOtroLado && <p className="text-sm text-suelo-600">{t.ayuda(destinos)}</p>}
@@ -201,12 +203,15 @@ function PantallaFeedlot({ loteId }) {
       {/* El lote: de dónde salen y, en el corral, cuánto hace que entraron. */}
       <section className="rounded-lg border border-suelo-200 bg-suelo-100/60 px-4 py-3 text-sm" data-testid="lote-feedlot">
         <p>
-          <strong>{l.nombre}</strong> · {formatNumero(tiene)} {l.categoria} · en {destinos.enLaManga ? `la Manga de ${destinos.desde.nombre}` : `${destinos.desde.sigla} ${l.potrero?.nombre ?? ''}`}
+          <strong>
+            {formatNumero(tiene)} {nombreLote({ categoria: l.categoria, potrero: destinos.enLaManga ? { tipo: 'MANGA' } : l.potrero })}
+          </strong>{' '}
+          · {l.nombre}
         </p>
         {direccion === SALIDA && (
           <p className="text-suelo-600">
             {l.fechaEntrada
-              ? `Entraron el ${formatFecha(l.fechaEntrada)}${l.pesoEntradaKg != null ? ` con ${formatNumero(l.pesoEntradaKg)} kg` : ''} · ${dias === 1 ? '1 día' : `${formatNumero(dias)} días`} en el corral`
+              ? `Entraron el ${formatFecha(l.fechaEntrada)}${l.pesoEntradaKg != null ? ` con ${formatNumero(l.pesoEntradaKg)} kg prom.` : ''} · ${dias === 1 ? '1 día' : `${formatNumero(dias)} días`} en el corral`
               : 'Sin fecha de entrada al corral: el resultado no se puede calcular.'}
           </p>
         )}
@@ -258,7 +263,6 @@ function PantallaFeedlot({ loteId }) {
               <input inputMode="numeric" required value={cabezas} onChange={(e) => setCabezas(e.target.value.replace(/\D/g, ''))} className={`${inputClass} mt-1`} aria-label="Cabezas" />
             </label>
             {n > tiene && <p className="text-sm text-red-700">{textoDeMas(tiene, n)}</p>}
-            {n > 0 && n < tiene && <p className="text-xs text-suelo-500">Va una parte: sigue siendo el lote {l.nombre}.</p>}
             <label className={etiqueta}>
               {t.destino}
               <select value={destino} onChange={(e) => setDestino(e.target.value)} className={`${inputClass} mt-1`} aria-label={t.destino}>
@@ -383,7 +387,7 @@ export function VistaPrevia({ previa, ocupado, onConfirmar, onCambiar }) {
         </p>
       ) : (
         <p>
-          Llegan <strong>{formatNumero(destino.cabezas)} {destino.categoria}</strong> a{' '}
+          Entran <strong>{formatNumero(destino.cabezas)} {destino.categoria}</strong> a{' '}
           <strong>
             {destino.campo.sigla} · {destino.potrero}
           </strong>{' '}

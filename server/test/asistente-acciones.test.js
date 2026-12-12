@@ -145,7 +145,7 @@ describe('proponer: arma la vista previa y NO registra', () => {
     const a = accion('proponer_entrada_salida');
     const p = await proponer(ctx, a, { tipo: 'VENTA', loteId: vacas.id, cabezas: 10, pesoPromedioKg: 450, precioVentaUsd: 3.3, precioVentaPor: 'KG', guia: 'A123' }, { hoy: HOY });
     expect(p.cuerpo).toMatchObject({ loteId: vacas.id, cabezas: 10, precioVentaUsd: 3.3, precioVentaPor: 'KG', guia: 'A123' });
-    expect(p.tarjeta.titulo).toBe('Venta o faena: 10 cab. de 8.2/3');
+    expect(p.tarjeta.titulo).toBe('Venta: 10 cab. de 8.2/3');
     expect(p.tarjeta.renglones).toEqual(expect.arrayContaining(['8.2/3: 80 → 70 cab.', expect.stringMatching(/total USD 14\.850/)]));
     // Sin la guía, el error de la ruta de siempre.
     await expect(proponer(ctx, a, { tipo: 'VENTA', loteId: vacas.id, cabezas: 10 }, { hoy: HOY })).rejects.toThrow(/guía/);
@@ -396,7 +396,7 @@ describe('instrucciones y auditoría', () => {
     const { ctx } = await preparar();
     const t = armarInstrucciones(ctx.catalogo, { puedeRegistrar: true });
     expect(t).toMatch(/- MUERTE: Muerte \(causa obligatoria: Cobra, Mordida, Parto\)/);
-    expect(t).toMatch(/- VENTA: Venta o faena \(guía obligatoria\)/);
+    expect(t).toMatch(/- VENTA: Venta \(guía obligatoria\)/);
     expect(armarInstrucciones(ctx.catalogo)).not.toMatch(/proponer_movimiento/);
   });
 

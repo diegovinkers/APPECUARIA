@@ -48,7 +48,7 @@ describe('historial del potrero con carga y variación', () => {
     // 100 vacas de 400 + 100 terneros de 250 = 325 kg promedio en 50 ha.
     expect(llego.carga).toMatchObject({ cabezas: 200, pesoPromedio: 325, kgPvHa: 1300, cabHa: 4 });
     expect(llego.cambio).toMatchObject({ cabezas: 100, pesoPromedio: -75, kgPvHa: 500, cabHa: 2 });
-    expect(llego.movimiento).toMatch(/^Llegaron 100 Terneros desde P1/);
+    expect(llego.movimiento).toMatch(/^Entraron 100 Terneros desde P1/);
   });
 
   it('una salida (muerte) y una entrada (compra) no rompen el historial y usan el nombre del tipo', async () => {

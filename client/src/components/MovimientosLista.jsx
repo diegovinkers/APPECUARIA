@@ -6,7 +6,7 @@ import { nombreFiltro } from './razas';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList } from './ui';
 import { formatNumero, nombreConSigla } from './pecuaria';
-import { armarFilas, fechaHistorial, operacionDeFila, rutaDetalle } from './historial';
+import { armarFilas, fechaHistorial, operacionDeFila, opcionesTipo, rutaDetalle, soloDeEventos } from './historial';
 import { Paginador, TituloOrdenable, celda, paginar } from './tabla';
 import PanelFiltros from './PanelFiltros';
 import { EsqueletoTabla } from './Esqueleto';
@@ -243,8 +243,14 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
 
   const lugar = todas ? null : campoId;
   const filas = useMemo(
-    () => (datos ? ordenarFilas(armarFilas(datos.movimientos, lugar, datos.eventos ?? [], datos.operaciones ?? {}), orden) : []),
-    [datos, lugar, orden],
+    () =>
+      datos
+        ? ordenarFilas(
+            armarFilas(datos.movimientos, lugar, datos.eventos ?? [], datos.operaciones ?? {}).filter((fila) => ver === 'eventos' || !soloDeEventos(fila)),
+            orden,
+          )
+        : [],
+    [datos, lugar, orden, ver],
   );
   // Cambiar un filtro o el orden vuelve a la página 1 (no al volver de un
   // detalle: ahí se queda en la que estaba).
@@ -329,8 +335,8 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
           </Selector>
           <Selector etiqueta="Tipo" valor={f.tipoId} onChange={(v) => poner({ mtipo: v })}>
             <option value="">Todos</option>
-            {tiposDe(tipos, ver).map((t) => (
-              <option key={t.id} value={t.id}>
+            {opcionesTipo(tiposDe(tipos, ver)).map((t) => (
+              <option key={t.valor} value={t.valor}>
                 {t.nombre}
               </option>
             ))}

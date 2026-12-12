@@ -49,7 +49,7 @@ describe('catálogo inicial (seed)', () => {
       'Vacuna carbunclo': '8',
       'Vacuna aftosa': '9',
       Ecografía: '11',
-      'Nacimiento / parto': '12',
+      'Nacimiento': '12',
       Alimentación: '13',
     });
     expect(t.MUERTE).toMatchObject({ efecto: 'SALE', pideCausa: true, pideGuia: false, sexo: 'CUALQUIERA', activo: true });

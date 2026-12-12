@@ -47,6 +47,6 @@ export function textoAvisoManga(grupos) {
   return frases.length ? frases.join('. ') : null;
 }
 
-// El nombre de un paso de entrada: "Llegada (compra)".
-export const nombreEntrada = (tipo) => `Llegada (${tipo.nombre.toLowerCase()})`;
+// El nombre de un paso de entrada: "Entrada (compra)" (12/12: "entraron", nunca "llegaron").
+export const nombreEntrada = (tipo) => `Entrada (${tipo.nombre.toLowerCase()})`;
 export const nombreViaje = (origen, destino) => `Entre campos · ${origen} → ${destino}`;

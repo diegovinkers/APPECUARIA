@@ -114,6 +114,9 @@ describe('confirmar la importación', () => {
     expect(potreros['P 7']).toMatchObject({ hectareas: 1, hectareasAConfirmar: true });
     // Un potrero sin animales también tiene su versión (vacía).
     expect(potreros['Pivot 9'].stock).toMatchObject({ fecha: '2026-11-13', cabezas: 0 });
+    // En el historial del potrero se nombra por lo que fue, no por el archivo (12/12).
+    const { body: historial } = await agent.get(`/api/pecuaria/potreros/${potreros['2.2/3/4'].id}/historial`).expect(200);
+    expect(historial.versiones.at(-1)).toMatchObject({ origen: 'PLANILLA', detalle: 'Carga inicial (13/11)' });
 
     const [fila] = await prisma.auditoria.findMany({ where: { accion: 'IMPORTACION_CONFIRMADA' } });
     expect(fila).toMatchObject({ entidad: 'importacion', entidadId: String(previa.id) });

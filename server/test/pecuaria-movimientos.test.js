@@ -218,7 +218,7 @@ describe('historial y nombres de lotes', () => {
     const h1 = (await agent.get(`/api/pecuaria/potreros/${P1.id}/historial`).expect(200)).body;
     const h2 = (await agent.get(`/api/pecuaria/potreros/${P2.id}/historial`).expect(200)).body;
     expect(h1.versiones[0]).toMatchObject({ origen: 'MOVIMIENTO', movimiento: expect.stringMatching(/Salieron 50 Terneros del lote Lote A hacia P2 \(lote Lote A\)/) });
-    expect(h2.versiones[0]).toMatchObject({ origen: 'MOVIMIENTO', movimiento: expect.stringMatching(/Llegaron 50 Terneros desde P1 \(lote Lote A\) al lote Lote A, como Vacas/) });
+    expect(h2.versiones[0]).toMatchObject({ origen: 'MOVIMIENTO', movimiento: expect.stringMatching(/Entraron 50 Terneros desde P1 \(lote Lote A\) al lote Lote A, como Vacas/) });
   });
 
   it('se puede renombrar un lote (auditado); el nombre no se repite en el campo', async () => {

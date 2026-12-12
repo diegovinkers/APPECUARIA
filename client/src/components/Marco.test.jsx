@@ -562,7 +562,7 @@ describe('Marco: el botón +', () => {
     expect(texto()).not.toMatch(/\b14\b.*cab/);
     elegir('10.3');
     expect(texto()).toContain('¿Qué lote de 10.3?');
-    elegir('10.3 · Vacas');
+    elegir('Vacas de 10.3');
     expect(donde()).toBe('/pecuaria/mover?potrero=10&lote=102');
   });
 
@@ -685,9 +685,9 @@ describe('Marco: el "+" con la Manga (operaciones, fase 3)', () => {
     await abrir();
     elegir('Mover de potrero');
     elegir('10.3');
-    elegir('10.3 · Vacas');
+    elegir('Vacas de 10.3');
     expect(texto()).toContain('¿Por la Manga o derecho?');
-    expect(texto()).toContain('Mover de potrero: 10.3 · Vacas (40 Vacas), de 10.3');
+    expect(texto()).toContain('Mover de potrero: 40 Vacas de 10.3 · 10.3 · Vacas');
     // Sin nada marcado ni texto que explique (revisión del 11/12).
     const [derecho, manga] = opcionesPregunta();
     expect([derecho.textContent, manga.textContent]).toEqual(['Derecho', 'Pasan por la Manga']);
@@ -742,7 +742,7 @@ describe('Marco: el "+" con la Manga (operaciones, fase 3)', () => {
     expect(tarjeta.textContent).toContain('Seguir en la Manga');
     elegir('Mover de potrero');
     elegir('10.3');
-    elegir('10.3 · Terneros');
+    elegir('Terneros de 10.3');
     expect(texto()).toContain('Pasan por la Manga');
     elegir('Sumar a Vacunación en la Manga');
     expect(donde()).toBe('/pecuaria/mover?potrero=10&lote=101&manga=1&sigue=mover&operacion=45');

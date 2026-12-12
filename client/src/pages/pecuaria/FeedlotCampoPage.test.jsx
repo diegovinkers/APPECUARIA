@@ -121,7 +121,7 @@ describe('Al feedlot y Sacar a campo', () => {
     expect(api.getDestinosFeedlot).toHaveBeenCalledWith(11);
     expect(contenedor.querySelector('h1').textContent).toBe('Al feedlot');
     expect(contenedor.textContent).toContain('De un potrero de Estancia Ejemplo a un corral de Feedlot Ejemplo.');
-    expect(contenedor.querySelector('[data-testid="lote-feedlot"]').textContent).toContain('26-07 · 120 Terneros · en EJ 8.1');
+    expect(contenedor.querySelector('[data-testid="lote-feedlot"]').textContent).toContain('120 Terneros de 8.1 · 26-07');
     // Los corrales: el vacío primero; el de Wagyu, deshabilitado.
     const opciones = [...campo('¿A qué corral?').options].slice(1);
     expect(opciones.map((o) => o.textContent)).toEqual(['C 5 · vacío', 'C 3 · 98 Novillos 1-2', 'C 9 · 40 Terneros Wagyu — no: tiene Wagyu']);
@@ -208,7 +208,7 @@ describe('Al feedlot y Sacar a campo', () => {
     api.getDestinosFeedlot.mockResolvedValue({ data: destinosSalida });
     await montar('/pecuaria/sacar-a-campo?lote=12');
     expect(contenedor.querySelector('h1').textContent).toBe('Sacar a campo');
-    expect(contenedor.querySelector('[data-testid="lote-feedlot"]').textContent).toMatch(/Entraron el 13\/09\/2026 con 180 kg · \d+ días en el corral/);
+    expect(contenedor.querySelector('[data-testid="lote-feedlot"]').textContent).toMatch(/Entraron el 13\/09\/2026 con 180 kg prom\. · \d+ días en el corral/);
     expect(contenedor.querySelector('a[href*="tipo=VENTA"]').getAttribute('href')).toBe('/pecuaria/registrar?efecto=SALE&potrero=51&lote=12&tipo=VENTA');
     const categorias = [...campo('Categoría al salir').options].map((o) => o.textContent);
     expect(categorias).toEqual(['No, siguen como Terneros', 'Novillos 1-2']);
@@ -216,7 +216,7 @@ describe('Al feedlot y Sacar a campo', () => {
     act(() => boton('Derecho').click());
     act(() => boton('Terminó la recría').click());
     await escribir(campo('Cabezas'), '40');
-    expect(contenedor.textContent).toContain('Va una parte: sigue siendo el lote 26-09.');
+    expect(contenedor.textContent).not.toContain('sigue siendo el lote');
     await escribir(campo('¿A qué potrero?'), '91');
     // El pasto del potrero al entrar (opcional).
     act(() => [...contenedor.querySelector('[aria-label="Pasto al entrar"]').querySelectorAll('button')].find((b) => b.textContent.startsWith('Alto')).click());

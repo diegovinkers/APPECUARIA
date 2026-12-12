@@ -182,7 +182,8 @@ describe('la ficha del lote', () => {
   it('con el nombre automático, no se repite al lado', async () => {
     api.getLote.mockResolvedValue({ data: { ...datos(null), lote: { ...datos(null).lote, nombre: '26-12', zafra: '26', numero: 12, automatico: null } } });
     await montar();
-    expect(contenedor.querySelector('h1').textContent).not.toContain('·');
+    // El título: la categoría y el potrero, con el código al final una sola vez (12/12).
+    expect(contenedor.querySelector('h1').textContent.match(/26-12/g)).toHaveLength(1);
   });
 
   it('sin familia no muestra el cuadro', async () => {

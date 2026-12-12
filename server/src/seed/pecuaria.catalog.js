@@ -83,13 +83,13 @@ export const TIPOS_MOVIMIENTO = [
   { clave: 'ENTRADA_FEEDLOT', nombre: 'Al feedlot', efecto: 'MUEVE', pideCausa: true, niveles: ['LOTE', 'PARTE_LOTE'] },
   { clave: 'SALIDA_FEEDLOT', nombre: 'Sacar a campo', efecto: 'MUEVE', pideCausa: true, niveles: ['LOTE', 'PARTE_LOTE'] },
   // 2. Entradas
-  { clave: 'NACIMIENTO', nombre: 'Nacimiento / parto', efecto: 'ENTRA', niveles: ['LOTE', 'PARTE_LOTE'], cigam: '12' },
+  { clave: 'NACIMIENTO', nombre: 'Nacimiento', efecto: 'ENTRA', niveles: ['LOTE', 'PARTE_LOTE'], cigam: '12' },
   { clave: 'COMPRA', nombre: 'Compra', efecto: 'ENTRA', pideGuia: true, niveles: ['LOTE'] },
   { clave: 'TRASLADO_ENTRADA', nombre: 'Traslado desde otro campo', efecto: 'ENTRA', pideGuia: true, niveles: ['LOTE'] },
   // 3. Salidas
   { clave: 'MUERTE', nombre: 'Muerte', efecto: 'SALE', pideCausa: true, niveles: ['LOTE', 'PARTE_LOTE'], cigam: '6' },
   { clave: 'CONSUMO', nombre: 'Consumo', efecto: 'SALE', pideCausa: true, niveles: ['PARTE_LOTE'], cigam: '7' },
-  { clave: 'VENTA', nombre: 'Venta o faena', efecto: 'SALE', pideGuia: true, niveles: MOVER },
+  { clave: 'VENTA', nombre: 'Venta', efecto: 'SALE', pideGuia: true, niveles: MOVER },
   { clave: 'TRASLADO_SALIDA', nombre: 'Traslado a otro campo', efecto: 'SALE', pideGuia: true, niveles: MOVER },
   { clave: 'PERDIDA', nombre: 'Pérdida o abigeato', efecto: 'SALE', niveles: ['LOTE', 'PARTE_LOTE'] },
   // 4. Eventos que no cambian cuántos animales hay

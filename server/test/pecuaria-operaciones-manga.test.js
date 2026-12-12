@@ -57,7 +57,7 @@ describe('entrar', () => {
       .post(`${API}/entradas-salidas`)
       .send({ tipoId: compra.id, guia: 'G-1', campoId: campo.id, porManga: true, lineas: [{ cabezas: 80, nuevoLote: { categoriaId: cat.Terneros } }] })
       .expect(201);
-    expect(body.operacion).toMatchObject({ tipo: 'MANGA', estado: 'ABIERTA', titulo: 'Llegada (compra)' });
+    expect(body.operacion).toMatchObject({ tipo: 'MANGA', estado: 'ABIERTA', titulo: 'Entrada (compra)' });
     const lotes = await prisma.lote.findMany({ where: { potreroId: mangaEJ.id, activo: true } });
     expect(lotes.map((l) => l.operacionId)).toEqual([body.operacion.id]);
     expect((await stock(mangaEJ.id)).map((l) => l[2])).toEqual([80]);

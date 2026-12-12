@@ -244,6 +244,11 @@ describe('lista e historial', () => {
     expect(todo.resumen).toEqual({ movimientos: 3, cabezas: 10, entradas: 30, salidas: 2, eventos: 0 });
     expect(todo.movimientos.map((m) => m.tipo.clave)).toEqual(['LOTE_NUEVO', 'COMPRA', 'MUERTE']);
     expect((await lista(`?tipoId=${tipos.MUERTE.id}`)).movimientos.map((m) => m.tipo.clave)).toEqual(['MUERTE']);
+    // Varios tipos juntos (12/12: "Cambio de potrero" del filtro son los tres modos de mover).
+    const mover = await prisma.tipoMovimiento.findMany({ where: { clave: { in: ['SUMAR_LOTE', 'LOTE_NUEVO', 'LOTE_ENTERO'] } } });
+    expect((await lista(`?tipoId=${mover.map((t) => t.id).join(',')}`)).movimientos.map((m) => m.tipo.clave)).toEqual(['LOTE_NUEVO']);
+    expect((await lista(`?tipoId=${tipos.MUERTE.id},${tipos.COMPRA.id}`)).movimientos.map((m) => m.tipo.clave)).toEqual(['COMPRA', 'MUERTE']);
+    await agent.get(`${API}/campos/${campo.id}/movimientos?tipoId=1,x`).expect(400);
     expect((await lista(`?potreroId=${P3.id}`)).movimientos.map((m) => m.tipo.clave)).toEqual(['COMPRA']);
     expect((await lista(`?potreroId=${P2.id}`)).movimientos.map((m) => m.tipo.clave)).toEqual(['LOTE_NUEVO']);
   });

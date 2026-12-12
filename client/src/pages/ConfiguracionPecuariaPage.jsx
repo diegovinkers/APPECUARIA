@@ -218,7 +218,7 @@ export default function ConfiguracionPecuariaPage() {
       <section className="mb-8">
         <h2 className="mb-1 text-lg font-semibold">Usos de suelo</h2>
         <p className="mb-3 text-sm text-suelo-600">
-          El grupo dice en qué columna del resumen caen los animales de ese potrero. Hasta que lo confirme el encargado, es un supuesto.
+          El grupo dice en qué columna del resumen caen los animales de ese potrero. Lo confirma el jefe pecuario.
         </p>
         <ul className="divide-y divide-suelo-200 rounded-lg border border-suelo-200">
           {usos.map((u) => (

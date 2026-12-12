@@ -12,6 +12,7 @@ import { nombreOperacion } from '../../components/manga';
 import { useEstancia } from '../../context/EstanciaContext';
 import { esFamiliaVisible, rutaAlFeedlot, tienePareja } from '../../components/feedlotCampo';
 import ConfirmarConMotivo from '../../components/ConfirmarConMotivo';
+import { nombreLote } from '../../components/lotes';
 
 const etiqueta = 'block text-sm text-suelo-600';
 
@@ -271,12 +272,9 @@ function LoteEnManga({ lote: l, manga, volverA, registra, viaje, feedlot, ocupad
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0">
           <Link to={`/pecuaria/lotes/${l.loteId}`} className="font-medium hover:underline">
-            {l.lote}
+            {nombreLote({ codigo: l.lote, categoria: l.categoria })}
           </Link>
-          <span className="block text-xs text-suelo-500">
-            {l.categoria}
-            {l.pesoPromedioKg ? ` · ${formatNumero(l.pesoPromedioKg)} kg` : ''}
-          </span>
+          {l.pesoPromedioKg ? <span className="block text-xs text-suelo-600">{formatNumero(l.pesoPromedioKg)} kg prom.</span> : null}
         </span>
         <span className="shrink-0 font-semibold tabular-nums">{formatNumero(l.cabezas)}</span>
       </div>

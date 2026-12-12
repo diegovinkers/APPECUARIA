@@ -1413,7 +1413,9 @@ async function listarMovimientos(campos, { desde, hasta, potreroId, loteId, cate
   // Lo de estas estancias y lo que llegó o salió entre campos (un movimiento
   // entre campos tiene un potrero en cada una).
   if (campos) y.push({ OR: [{ campo: campos }, { potreroOrigen: { campo: campos } }, { potreroDestino: { campo: campos } }] });
-  if (tipoId) y.push({ tipoId });
+  // Uno o varios tipos (12/12: "Cambio de potrero" son tres).
+  const tipos = [tipoId].flat().filter(Boolean);
+  if (tipos.length) y.push({ tipoId: { in: tipos } });
   if (desde) y.push({ fecha: { gte: aFecha(desde) } });
   if (hasta) y.push({ fecha: { lte: aFecha(hasta) } });
   if (potreroId) y.push({ OR: [{ potreroOrigenId: potreroId }, { potreroDestinoId: potreroId }] });

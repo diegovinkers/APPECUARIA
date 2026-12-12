@@ -83,7 +83,7 @@ const historial = {
   versiones: [
     version(3, '2026-11-20', 'Reversión', 'Terneros chicos de 44.1', { cabezas: 272, pesoPromedio: 250, kgPvHa: 796, cabHa: 3.18 }, { cabezas: 5, pesoPromedio: 0, kgPvHa: 14.6, cabHa: 0.06 }, { movimiento: 'Llegaron 5 Terneros chicos desde 44.1', nota: 'Reversión del movimiento del 19/11/2026' }),
     version(2, '2026-11-19', 'Salieron 5', 'Terneros chicos a 44.1', { cabezas: 267, pesoPromedio: 250, kgPvHa: 781, cabHa: 3.12 }, { cabezas: -5, pesoPromedio: 0, kgPvHa: -14.6, cabHa: -0.06 }),
-    version(1, '2026-11-13', 'Planilla', 'cargas.xlsx (13.11)', { cabezas: 272, pesoPromedio: 250, kgPvHa: 796, cabHa: 3.18 }, null, { origen: 'PLANILLA' }),
+    version(1, '2026-11-13', 'Planilla', 'Carga inicial (13/11)', { cabezas: 272, pesoPromedio: 250, kgPvHa: 796, cabHa: 3.18 }, null, { origen: 'PLANILLA' }),
   ],
   usos: [],
   eventos: [],
@@ -275,7 +275,7 @@ describe('la ficha del potrero', () => {
     const detalle = contenedor.querySelector('[data-testid="detalle-historial"]');
     expect(detalle.textContent).toMatch(/Llegaron 5 Terneros chicos desde 44\.1/);
     expect(detalle.textContent).toMatch(/Nota: Reversión del movimiento/);
-    expect(detalle.textContent).toMatch(/8\.1 · Terneros chicos: 272/);
+    expect(detalle.textContent).toMatch(/272 Terneros chicos · 8\.1 · Terneros chicos/);
     // Sin "Lotes hoy", el lote se abre desde acá.
     expect(detalle.querySelector('a[href="/pecuaria/lotes/7"]').textContent).toBe('8.1 · Terneros chicos');
     act(() => fila.click());

@@ -296,17 +296,17 @@ export function describirMovimiento(m, potrero) {
     : m.tipo?.clave === 'DESTETE'
       ? 'Destete'
       : m.modo === 'ENTERO'
-        ? sale ? 'Salió el lote' : 'Llegó el lote'
+        ? sale ? 'Salió el lote' : 'Entró el lote'
         : `${sale ? 'Salieron' : 'Entraron'} ${m.cabezas}`;
   const detalle = m.modo === 'ENTERO' && !reversion ? `${loteO} · ${cab}${hacia}${como}` : `${catO}${hacia}${sale ? '' : como}`;
   const texto =
     m.modo === 'ENTERO'
       ? sale
         ? `Salió el lote ${loteO} entero (${cab}) hacia ${lugar}`
-        : `Llegó el lote ${loteO} entero (${cab}) desde ${lugar}${como}`
+        : `Entró el lote ${loteO} entero (${cab}) desde ${lugar}${como}`
       : sale
         ? `Salieron ${cab} del lote ${loteO} hacia ${lugar} (lote ${loteD})`
-        : `Llegaron ${cab} desde ${lugar} (lote ${loteO}) al lote ${loteD}${como}`;
+        : `Entraron ${cab} desde ${lugar} (lote ${loteO}) al lote ${loteD}${como}`;
   return { titulo, detalle, texto };
 }
 
@@ -437,6 +437,13 @@ export async function historialPotrero(id) {
     const oculto = m.modo === 'REVERSION' || revertidos.has(m.id);
     ocultas.set(vid, (ocultas.get(vid) ?? true) && oculto);
   }
+  // La planilla se nombra por lo que fue, no por el archivo (12/12): la
+  // primera, "Carga inicial (13/11)"; otra después, "Planilla del 20/11".
+  const primeraPlanilla = Math.min(...versiones.filter((v) => v.importacion).map((v) => v.id));
+  const textoPlanilla = (v) => {
+    const [, m, d] = fechaISO(v.fecha).split('-');
+    return v.id === primeraPlanilla ? `Carga inicial (${d}/${m})` : `Planilla del ${d}/${m}`;
+  };
   // De la más nueva a la más vieja; la variación es contra la que sigue en la lista.
   const filas = versiones.filter((v) => !ocultas.get(v.id)).map((v) => {
     const lineas = ordenarLineas(v.lineas).map(toLinea);
@@ -447,7 +454,7 @@ export async function historialPotrero(id) {
     const detalle =
       mov?.detalle ??
       evento?.texto ??
-      (v.importacion ? `${v.importacion.archivo} (${v.importacion.hoja})` : (v.nota ?? null));
+      (v.importacion ? textoPlanilla(v) : (v.nota ?? null));
     return {
       id: v.id,
       fecha: fechaISO(v.fecha),

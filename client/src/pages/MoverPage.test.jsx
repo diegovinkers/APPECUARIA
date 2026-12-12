@@ -319,9 +319,9 @@ describe('mover: los que van siguen siendo del mismo lote', () => {
     await cambiar('Potrero de destino', 2);
     expect(contenedor.textContent).not.toMatch(/Sumar al lote|lote nuevo|Formar/);
     expect(contenedor.querySelector('[data-testid="mismo-lote"]').textContent).toBe(
-      'Van 40 de 100: siguen siendo del lote A, ahora también en 2. Se juntan con los 30 del mismo lote que ya están ahí.',
+      'Van 40 de 100 a 2. Se juntan con los 30 del mismo lote que ya están ahí.',
     );
-    expect(contenedor.querySelector('[data-testid="otros-lotes-destino"]').textContent).toMatch(/otros lotes: no se juntan.*B · Terneros · 50 cab/);
+    expect(contenedor.querySelector('[data-testid="otros-lotes-destino"]').textContent).toMatch(/También hay en 2:Terneros de 2 · B · 50 cab/);
     await esperarPrevia();
     expect(ultimoCuerpo()).toMatchObject({ modo: 'NUEVO', mismoLote: true, cabezas: 40, destinoPotreroId: 2 });
     expect(ultimoCuerpo()).not.toHaveProperty('categoriaId');
@@ -337,7 +337,7 @@ describe('mover: los que van siguen siendo del mismo lote', () => {
     await montar();
     await cambiar('Cabezas a mover', 100);
     await cambiar('Potrero de destino', 2);
-    expect(contenedor.querySelector('[data-testid="mismo-lote"]').textContent).toMatch(/^Va el grupo entero: sigue siendo el lote A, ahora en 2\./);
+    expect(contenedor.querySelector('[data-testid="mismo-lote"]').textContent).toMatch(/^Va el lote entero a 2\./);
     await esperarPrevia();
     expect(ultimoCuerpo()).toMatchObject({ modo: 'ENTERO', cabezas: 100 });
   });

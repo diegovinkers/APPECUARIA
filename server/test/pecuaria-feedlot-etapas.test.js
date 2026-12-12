@@ -310,7 +310,7 @@ describe('precio de venta real', () => {
     expect(lista[0]).toMatchObject({ precioVentaUsd: 3.2, precioVentaPor: 'KG', valorVentaUsd: 11_520 });
 
     const [a] = await auditoria('MOVIMIENTO_REGISTRADO');
-    expect(a.detalle).toMatchObject({ tipo: 'Venta o faena', cabezas: 10, pesoPromedioKg: 360, precioVentaUsd: 3.2, precioVentaPor: 'KG', valorVentaUsd: 11_520, guia: 'V-1' });
+    expect(a.detalle).toMatchObject({ tipo: 'Venta', cabezas: 10, pesoPromedioKg: 360, precioVentaUsd: 3.2, precioVentaPor: 'KG', valorVentaUsd: 11_520, guia: 'V-1' });
   });
 
   it('por cabeza no pide el peso; una venta sin precio no lo lleva', async () => {

@@ -21,6 +21,7 @@ import CamposPrecioVenta, { cuerpoVenta } from '../components/PrecioVenta';
 import { useVeValor } from '../hooks/usePuede';
 import { EsqueletoFicha } from '../components/Esqueleto';
 import AvisoRaza from '../components/AvisoRaza';
+import { nombreLote } from '../components/lotes';
 import useBorrador, { useBorradorARestaurar } from '../hooks/useBorrador';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
@@ -368,7 +369,7 @@ export default function RegistrarPage() {
                   <option value="">Elegí el lote…</option>
                   {lotes.map((l) => (
                     <option key={l.loteId} value={l.loteId}>
-                      {l.lote} · {l.categoria} · {formatNumero(l.cabezas)} cab
+                      {nombreLote({ codigo: l.lote, categoria: l.categoria, potrero })} · {formatNumero(l.cabezas)} cab
                     </option>
                   ))}
                 </select>
@@ -416,14 +417,14 @@ export default function RegistrarPage() {
             <>
               {esNacimiento && (
                 <label className={etiqueta}>
-                  Lote de las madres (opcional: si no, quedan los lotes de vacas del potrero)
+                  Lote de las madres
                   <select value={madresId} onChange={(e) => setMadresId(e.target.value)} className={`${inputClass} mt-1`}>
                     <option value="">Sin indicar</option>
                     {lotes
                       .filter((l) => sexoDe.get(l.categoriaId) !== 'MACHO')
                       .map((l) => (
                         <option key={l.loteId} value={l.loteId}>
-                          {l.lote} · {l.categoria} · {formatNumero(l.cabezas)} cab
+                          {nombreLote({ codigo: l.lote, categoria: l.categoria, potrero })} · {formatNumero(l.cabezas)} cab
                         </option>
                       ))}
                   </select>
@@ -578,13 +579,13 @@ function LineaEntrada({ linea: l, categorias, lotes, potrero, comoLote, onCambia
             <option value="nuevo">Lote nuevo</option>
             {mismos.map((x) => (
               <option key={x.loteId} value={x.loteId}>
-                Sumar a {x.lote}
+                Sumar a {nombreLote({ codigo: x.lote, categoria: x.categoria, potrero })}
               </option>
             ))}
           </select>
         ) : (
           <p className="self-center text-xs text-suelo-600" data-testid="lote-de-entrada">
-            {comoLote === 'TERNEROS' ? `Al lote de terneros de ${potrero.nombre} (si no hay, se forma)` : 'Forman un lote nuevo, con su número'}
+            {comoLote === 'TERNEROS' ? `Al lote de terneros de ${potrero.nombre}` : 'Lote nuevo'}
           </p>
         )}
         <input
@@ -600,7 +601,7 @@ function LineaEntrada({ linea: l, categorias, lotes, potrero, comoLote, onCambia
         <input
           value={l.nombre}
           onChange={(e) => onCambiar('nombre', e.target.value)}
-          placeholder="Apodo del lote (opcional; si no, solo su número)"
+          placeholder="Apodo del lote (opcional)"
           className={inputClass}
           aria-label="Nombre del lote nuevo"
         />
@@ -634,8 +635,8 @@ function ComoQueda({ previa: p }) {
       <ul className="mt-2 text-suelo-600">
         {p.lineas.map((x) => (
           <li key={x.loteId ?? x.lote}>
-            {x.lote}: {formatNumero(x.cabezas)} {x.categoria}
-            {x.pesoPromedioKg ? ` · ${formatNumero(x.pesoPromedioKg, 1)} kg` : ''}
+            {formatNumero(x.cabezas)} {x.categoria} · {x.lote}
+            {x.pesoPromedioKg ? ` · ${formatNumero(x.pesoPromedioKg, 1)} kg prom.` : ''}
           </li>
         ))}
         {!p.lineas.length && <li>Queda vacío.</li>}

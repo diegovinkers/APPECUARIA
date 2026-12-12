@@ -400,7 +400,7 @@ describe('a quién', () => {
     root = createRoot(contenedor);
     await montar('/pecuaria/eventos/nuevo?tipo=24');
     const recientes = contenedor.querySelector('[data-testid="recientes"]');
-    expect(recientes.textContent).toBe('12 · Novillos');
+    expect(recientes.textContent).toBe('Novillos de 12 · 12 · Novillos');
     await click(recientes.querySelector('button'));
     expect(casilla('12 · Novillos').checked).toBe(true);
   });
@@ -572,7 +572,7 @@ describe('el destete (24/11: es un evento, salió del "+")', () => {
     expect(potreros.some((t) => t.startsWith('12'))).toBe(false);
     await click(boton('10.3'));
     expect(texto()).toContain('¿Cuál es el lote de los terneros?');
-    await click(boton('10.3 · Terneros'));
+    await click(boton('Terneros de 10.3'));
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/mover?potrero=10&lote=101&destete=1');
   });
 
@@ -582,7 +582,7 @@ describe('el destete (24/11: es un evento, salió del "+")', () => {
     await click(boton('Destete'));
     expect(JSON.parse(almacen.get('sapsa.borrador.7')).titulo).toBe('Destete');
     await click(boton('10.3'));
-    await click(boton('10.3 · Terneros'));
+    await click(boton('Terneros de 10.3'));
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/mover?potrero=10&lote=101&destete=1');
     expect(almacen.has('sapsa.borrador.7')).toBe(false);
   });

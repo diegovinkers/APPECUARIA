@@ -16,6 +16,7 @@ import { filtrarBusqueda, textosPotrero } from './busqueda';
 import { EsqueletoLista } from './Esqueleto';
 import { cerrarTecladoConEnter } from '../hooks/useTeclado';
 import { accionVaEn, accionesPara } from './feedlotCampo';
+import { nombreLote } from './lotes';
 import {
   nombreOperacion,
   esManga,
@@ -303,8 +304,10 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
   const loteDePregunta = pregunta && (pregunta.potrero.stock?.lotes ?? []).find((l) => l.loteId === pregunta.loteId);
   let que = null;
   if (pregunta) {
-    const delLote = loteDePregunta ? `${loteDePregunta.lote} (${formatNumero(loteDePregunta.cabezas)} ${loteDePregunta.categoria})` : 'el lote';
-    que = `${accion.texto}: ${delLote}, de ${pregunta.potrero.nombre}`;
+    const delLote = loteDePregunta
+      ? `${formatNumero(loteDePregunta.cabezas)} ${nombreLote({ codigo: loteDePregunta.lote, categoria: loteDePregunta.categoria, potrero: pregunta.potrero })}`
+      : `el lote de ${pregunta.potrero.nombre}`;
+    que = `${accion.texto}: ${delLote}`;
   } else if (preguntaEntrada) que = `${accion.texto}${campo ? ` en ${campo.nombre}` : ''}`;
 
   return (
@@ -424,9 +427,9 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
                   className="flex w-full items-center justify-between gap-3 px-2 py-2.5 text-left hover:bg-suelo-100"
                 >
                   <span>
-                    <span className="block font-medium">{l.lote}</span>
-                    <span className="block text-xs text-suelo-500">
-                      {l.categoria}
+                    <span className="block font-medium">{nombreLote({ categoria: l.categoria, potrero })}</span>
+                    <span className="block text-xs text-suelo-600">
+                      {l.lote}
                       {l.partidasTexto ? ` · ${l.partidasTexto}` : ''}
                     </span>
                   </span>

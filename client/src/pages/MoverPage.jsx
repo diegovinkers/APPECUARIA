@@ -12,6 +12,7 @@ import { EsqueletoFicha } from '../components/Esqueleto';
 import { esManga, rutaDespues, siguienteEnManga, textoSigue, textoSigueAbierta } from '../components/manga';
 import AvisoRaza from '../components/AvisoRaza';
 import useBorrador, { useBorradorARestaurar } from '../hooks/useBorrador';
+import { nombreLote } from '../components/lotes';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const aNumero = (texto) => (String(texto).trim() === '' ? null : Number(String(texto).replace(',', '.')));
@@ -202,7 +203,7 @@ export default function MoverPage() {
   // El borrador (11/12): se guarda en el celular mientras se completa.
   const { borrar } = useBorrador({
     tipo: 'mover',
-    titulo: [tituloMover({ porManga, destete, cambioCategoria, desdeManga }), lote && `Lote ${lote.lote}`, n > 0 && `${formatNumero(n)} cab`]
+    titulo: [tituloMover({ porManga, destete, cambioCategoria, desdeManga }), lote && nombreLote({ codigo: lote.lote, categoria: lote.categoria, potrero: origen }), n > 0 && `${formatNumero(n)} cab`]
       .filter(Boolean)
       .join(' · '),
     estado: { madresId, cabezas, peso, destinoId, categoriaNueva, fecha, nota, pastoOrigen, pastoDestino, aparteSale, aparteQueda },
@@ -229,10 +230,10 @@ export default function MoverPage() {
       }
       const hecho =
         m.tipo === 'DESTETE'
-          ? `Destete registrado: ${m.cabezas} ${m.categoriaOrigen} del lote ${m.loteOrigen} a ${m.potreroDestino}; madres: ${m.loteMadres}.`
+          ? `Destete registrado: ${m.cabezas} ${m.categoriaOrigen} de ${origen.nombre} a ${m.potreroDestino}.`
           : m.modo === 'CATEGORIA' || m.potreroDestinoId === origen.id
-            ? `Categoría cambiada: ${m.cabezas} del lote ${m.loteOrigen} pasan de ${m.categoriaOrigen} a ${m.categoriaDestino}.`
-            : `Movimiento registrado: ${m.cabezas} ${m.categoriaOrigen} del lote ${m.loteOrigen} a ${m.potreroDestino}.`;
+            ? `Categoría cambiada: ${m.cabezas} ${m.categoriaOrigen} de ${origen.nombre} pasan a ${m.categoriaDestino}.`
+            : `Movimiento registrado: ${m.cabezas} ${m.categoriaOrigen} de ${origen.nombre} a ${m.potreroDestino}.`;
       const aviso = [hecho, textoSigueAbierta(op)].filter(Boolean).join(' ');
       // Desde la Manga, la ficha del potrero al que fueron (o la de la operación).
       navigate(rutaDespues(op, `/pecuaria/potreros/${desdeManga ? m.potreroDestinoId : potreroId}`), { state: { aviso } });
@@ -264,8 +265,8 @@ export default function MoverPage() {
       <h1 className="mb-1 mt-2 text-3xl font-bold">{tituloMover({ porManga, destete, cambioCategoria, desdeManga })}</h1>
       <AvisoRaza />
       <p className="mb-6 text-suelo-600">
-        Lote <strong className="text-suelo-800">{lote.lote}</strong> · {lote.categoria} · {formatNumero(lote.cabezas)} cab
-        {lote.pesoPromedioKg ? ` · ${formatNumero(lote.pesoPromedioKg)} kg` : ''} · potrero {origen.nombre}
+        <strong className="text-suelo-800">{nombreLote({ categoria: lote.categoria, potrero: origen })}</strong> · {lote.lote} · {formatNumero(lote.cabezas)} cab
+        {lote.pesoPromedioKg ? ` · ${formatNumero(lote.pesoPromedioKg)} kg prom.` : ''}
       </p>
       <ErrorList errors={errors} />
 
@@ -279,7 +280,7 @@ export default function MoverPage() {
               .filter((l) => l.loteId !== loteId)
               .map((l) => (
                 <option key={l.loteId} value={l.loteId}>
-                  {l.lote} · {l.categoria} · {formatNumero(l.cabezas)} cab
+                  {nombreLote({ codigo: l.lote, categoria: l.categoria, potrero: origen })} · {formatNumero(l.cabezas)} cab
                 </option>
               ))}
           </select>
@@ -328,7 +329,7 @@ export default function MoverPage() {
           <h2 className="font-semibold">2. Van a la Manga{origen.campo?.nombre ? ` de ${origen.campo.nombre}` : ''}</h2>
           <p className="text-sm text-suelo-700">
             {operacionId ? 'Se suman a lo que se está haciendo en la Manga. ' : ''}
-            {n > lote.cabezas ? '' : n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}: siguen siendo del lote ${lote.lote}.` : 'Va el grupo entero.'}
+            {n > lote.cabezas ? '' : n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}.` : 'Va el lote entero.'}
           </p>
           {sigue && <p className="text-sm text-suelo-600">Después: {textoSigue(sigue).replace(/^Ahora, /, '')}</p>}
         </section>
@@ -390,11 +391,11 @@ export default function MoverPage() {
 
             {enDestino.otros.length > 0 && (
               <div className="text-sm text-suelo-600" data-testid="otros-lotes-destino">
-                <p>También hay en {destino.nombre} (otros lotes: no se juntan):</p>
+                <p>También hay en {destino.nombre}:</p>
                 <ul className="mt-1 list-disc pl-5">
                   {enDestino.otros.map((l) => (
                     <li key={l.loteId}>
-                      {l.lote} · {l.categoria} · {formatNumero(l.cabezas)} cab
+                      {nombreLote({ codigo: l.lote, categoria: l.categoria, potrero: destino })} · {formatNumero(l.cabezas)} cab
                     </li>
                   ))}
                 </ul>
@@ -584,14 +585,10 @@ const mismoEstado = (a, b) => claveEstados(a) === claveEstados(b);
 export function textoQueVa({ lote, n, todos, mismoPotrero, destino, enDestino }) {
   const parte = n > 0 && !todos ? `${formatNumero(n)} de ${formatNumero(lote.cabezas)}` : null;
   if (mismoPotrero) {
-    return parte
-      ? `Se quedan en ${destino.nombre}: ${parte} siguen siendo del lote ${lote.lote}, con la categoría nueva.`
-      : `Se quedan en ${destino.nombre}: el grupo entero del lote ${lote.lote} cambia de categoría.`;
+    return parte ? `Cambian ${parte}; se quedan en ${destino.nombre}.` : `Cambia el lote entero; se queda en ${destino.nombre}.`;
   }
   const junta = enDestino?.igual ? ` Se juntan con los ${formatNumero(enDestino.igual.cabezas)} del mismo lote que ya están ahí.` : '';
-  return parte
-    ? `Van ${parte}: siguen siendo del lote ${lote.lote}, ahora también en ${destino.nombre}.${junta}`
-    : `Va el grupo entero: sigue siendo el lote ${lote.lote}, ahora en ${destino.nombre}.${junta}`;
+  return parte ? `Van ${parte} a ${destino.nombre}.${junta}` : `Va el lote entero a ${destino.nombre}.${junta}`;
 }
 
 // Cómo quedan los potreros: antes → después.
@@ -615,8 +612,8 @@ function Impacto({ previa }) {
             <ul className="mt-2 text-suelo-600">
               {l.lineas.map((x) => (
                 <li key={x.loteId ?? 'nuevo'}>
-                  {x.lote}: {formatNumero(x.cabezas)} {x.categoria}
-                  {x.pesoPromedioKg ? ` · ${formatNumero(x.pesoPromedioKg, 1)} kg` : ''}
+                  {formatNumero(x.cabezas)} {x.categoria} · {x.lote}
+                  {x.pesoPromedioKg ? ` · ${formatNumero(x.pesoPromedioKg, 1)} kg prom.` : ''}
                 </li>
               ))}
             </ul>

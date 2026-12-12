@@ -281,7 +281,7 @@ function FilaSimple({ f, par, hoy, abierta, onTocar, icono, colorIcono, nombre, 
 // Un evento: no cambia los números del potrero; las cabezas que tocó, entre
 // paréntesis. Anulado: tachado.
 function FilaEvento({ e, ...props }) {
-  const detalle = [e.categoria, e.lote?.nombre && `lote ${e.lote.nombre}`, e.texto].filter(Boolean).join(' · ');
+  const detalle = [e.categoria, e.texto, e.lote?.nombre].filter(Boolean).join(' · ');
   const marca = e.enLaManga ? (
     <span className="mr-1 rounded bg-trigo-100 px-1 font-medium text-trigo-600" data-testid="evento-en-la-manga">
       en la Manga
@@ -393,16 +393,12 @@ function Detalle({ v, potreroId }) {
           <span className="font-medium">En la Manga:</span> {v.enLaManga.join(', ')}
         </p>
       )}
-      {v.importacion && (
-        <p className="text-suelo-700">
-          Planilla {v.importacion.archivo} ({v.importacion.hoja})
-        </p>
-      )}
       <p className="mt-1 text-suelo-700" data-testid="lotes-de-la-fila">
         {v.lineas?.length
           ? v.lineas.map((l, i) => (
               <Fragment key={`${l.loteId ?? l.lote}-${i}`}>
-                {i > 0 && ' · '}
+                {i > 0 && ', '}
+                {formatNumero(l.cabezas)} {l.categoria} ·{' '}
                 {l.loteId ? (
                   <Link to={`/pecuaria/lotes/${l.loteId}`} className="font-medium text-campo-700 hover:underline" onClick={(e) => e.stopPropagation()}>
                     {l.lote}
@@ -410,7 +406,6 @@ function Detalle({ v, potreroId }) {
                 ) : (
                   l.lote
                 )}
-                : {formatNumero(l.cabezas)} {l.categoria}
               </Fragment>
             ))
           : 'Quedó vacío'}

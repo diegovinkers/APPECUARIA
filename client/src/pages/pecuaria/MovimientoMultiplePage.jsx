@@ -12,6 +12,7 @@ import { ElegirEstancia, SinEstancia } from './comun';
 import { EsqueletoFicha } from '../../components/Esqueleto';
 import AvisoRaza from '../../components/AvisoRaza';
 import useBorrador, { useBorradorARestaurar } from '../../hooks/useBorrador';
+import { nombreLote } from '../../components/lotes';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-xs text-suelo-500';
@@ -325,7 +326,7 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
             <option value="">Elegí…</option>
             {opciones.map((l) => (
               <option key={l.loteId} value={l.loteId}>
-                {l.lote} · {l.categoria} · {formatNumero(l.cabezas)}
+                {nombreLote({ codigo: l.lote, categoria: l.categoria, potrero: nombreDe(p.potreroOrigenId) })} · {formatNumero(l.cabezas)} cab
               </option>
             ))}
           </select>
@@ -376,7 +377,7 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
       {lote && p.destinoPotreroId && (
         <div className="space-y-1.5 text-sm">
           <p className="text-suelo-700" data-testid={`mismo-lote-${n}`}>
-            {todas ? `Va el grupo entero: sigue siendo el lote ${lote.lote}.` : `Siguen siendo del lote ${lote.lote}.`}
+            {todas ? 'Va el lote entero.' : 'Siguen siendo del mismo lote.'}
           </p>
           <label className={etiqueta}>
             Categoría de los que van
@@ -406,7 +407,7 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
           </p>
           {aviso.otras.map((l) => (
             <button key={l.loteId} type="button" onClick={() => onLiberar(l)} className="block font-medium text-campo-700 hover:underline">
-              + Agregar movimiento para sacar {l.lote} ({formatNumero(l.cabezas)} {l.categoria}) de {nombreDe(p.destinoPotreroId)}
+              + Agregar movimiento para sacar {formatNumero(l.cabezas)} {nombreLote({ codigo: l.lote, categoria: l.categoria, potrero: nombreDe(p.destinoPotreroId) })}
             </button>
           ))}
         </div>
@@ -444,7 +445,7 @@ function Previa({ previa, ocupado, onConfirmar, onVolver }) {
                 <td className="py-1.5 pr-3 text-right">{formatNumero(p.antes.cabezas)}</td>
                 <td className="py-1.5 pr-3 text-right font-semibold">{formatNumero(p.despues.cabezas)}</td>
                 <td className="py-1.5 text-xs">
-                  {p.lineas.map((l) => `${l.lote} (${formatNumero(l.cabezas)})`).join(', ') || 'vacío'}
+                  {p.lineas.map((l) => `${formatNumero(l.cabezas)} ${l.categoria ?? ''} · ${l.lote}`.replace('  ', ' ')).join(', ') || 'vacío'}
                   {p.aviso && <span className="block text-amber-800">{p.aviso}</span>}
                 </td>
               </tr>

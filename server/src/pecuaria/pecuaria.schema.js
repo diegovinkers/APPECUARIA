@@ -684,6 +684,12 @@ export const eventoSchema = z.object({
 
 // Filtros de la lista de movimientos (vienen en la URL, como texto).
 const idEnUrl = z.preprocess((v) => (v === undefined || v === '' ? undefined : Number(v)), z.int().positive().optional());
+// Uno o varios ids separados por coma (12/12: el filtro Tipo del Historial
+// junta en "Cambio de potrero" los tres modos de mover).
+const idsEnUrl = z.preprocess(
+  (v) => (v === undefined || v === '' ? undefined : String(v).split(',').map(Number)),
+  z.array(z.int().positive(), { error: 'Los ids tienen que ser números' }).optional(),
+);
 const fechaEnUrl = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'La fecha tiene que tener el formato AAAA-MM-DD')
@@ -702,7 +708,7 @@ export const filtrosMovimientosSchema = z.object({
   potreroId: idEnUrl,
   loteId: idEnUrl,
   categoriaId: idEnUrl,
-  tipoId: idEnUrl,
+  tipoId: idsEnUrl,
   raza: razaEnUrl,
   // Qué se lista (eventos, 20/11): todo, los movimientos (como antes) o los eventos.
   ver: z

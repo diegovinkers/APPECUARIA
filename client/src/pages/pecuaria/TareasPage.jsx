@@ -44,13 +44,13 @@ export default function TareasPage() {
 const TEXTOS = {
   TAREA: {
     vacio: 'No hay tareas pendientes. Con "+ Agregar" dejás una.',
-    vacioSinCrear: 'No hay tareas pendientes. Cuando el encargado deje una, aparece acá.',
+    vacioSinCrear: 'No hay tareas pendientes. Cuando haya una, aparece acá.',
     hechas: 'No hay tareas hechas en el último mes.',
     nueva: '+ Agregar',
   },
   OBJETIVO: {
     vacio: 'No hay objetivos pendientes. Con "+ Agregar" dejás uno.',
-    vacioSinCrear: 'No hay objetivos pendientes. Cuando el encargado deje uno, aparece acá.',
+    vacioSinCrear: 'No hay objetivos pendientes. Cuando haya uno, aparece acá.',
     hechas: 'No hay objetivos cumplidos en el último mes.',
     nueva: '+ Agregar',
   },

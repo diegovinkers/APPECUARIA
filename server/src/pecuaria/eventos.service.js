@@ -564,7 +564,9 @@ export async function listarEventos(campos, { desde, hasta, potreroId, loteId, c
   y.push({ OR: [{ etapa: null }, { etapa: { not: 'DECISION' } }] });
   if (campos) y.push({ campo: campos });
   if (grupoId) y.push({ grupoId });
-  if (tipoId) y.push({ tipoId });
+  // Uno o varios tipos (12/12: "Cambio de potrero" son tres).
+  const tipos = [tipoId].flat().filter(Boolean);
+  if (tipos.length) y.push({ tipoId: { in: tipos } });
   if (desde) y.push({ fecha: { gte: aFecha(desde) } });
   if (hasta) y.push({ fecha: { lte: aFecha(hasta) } });
   if (potreroId) y.push({ potreroId });

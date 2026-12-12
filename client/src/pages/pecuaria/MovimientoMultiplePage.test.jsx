@@ -85,7 +85,7 @@ describe('Movimiento múltiple', () => {
     // En 2 hay vacas: como no hay un lote de terneros, propone el lote entero (van las 100).
     expect(contenedor.textContent).toContain('En 2 hay Vacas: los Terneros se mezclarían.');
 
-    act(() => boton('Agregar movimiento para sacar B').click());
+    act(() => boton('Agregar movimiento para sacar 80 Vacas de 2 · B').click());
     // El paso nuevo ya viene con el potrero 2, el lote B y sus 80 cabezas.
     expect(contenedor.querySelector('select[aria-label="Potrero de origen del movimiento 2"]').value).toBe('2');
     expect(contenedor.querySelector('select[aria-label="Lote del movimiento 2"]').value).toBe('22');
@@ -144,14 +144,14 @@ describe('Movimiento múltiple', () => {
     elegir('Lote del movimiento 1', 11);
     elegir('Potrero de destino del movimiento 1', 3);
     expect(contenedor.textContent).not.toMatch(/Sumar al lote|Formar un lote nuevo/);
-    expect(contenedor.querySelector('[data-testid="mismo-lote-1"]').textContent).toBe('Va el grupo entero: sigue siendo el lote A.');
+    expect(contenedor.querySelector('[data-testid="mismo-lote-1"]').textContent).toBe('Va el lote entero.');
     const cabezas = contenedor.querySelector('input[aria-label="Cabezas del movimiento 1"]');
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     act(() => {
       set.call(cabezas, '40');
       cabezas.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(contenedor.querySelector('[data-testid="mismo-lote-1"]').textContent).toBe('Siguen siendo del lote A.');
+    expect(contenedor.querySelector('[data-testid="mismo-lote-1"]').textContent).toBe('Siguen siendo del mismo lote.');
     elegir('Categoría de los que van del movimiento 1', 2);
     await act(async () => boton('Ver cómo queda').click());
     expect(api.vistaPreviaMultiple.mock.calls[0][0].pasos).toEqual([{ loteOrigenId: 11, cabezas: 40, destinoPotreroId: 3, modo: 'NUEVO', mismoLote: true, categoriaId: 2 }]);

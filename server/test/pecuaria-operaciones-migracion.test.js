@@ -73,7 +73,7 @@ describe('envolverLoYaCargado', () => {
     expect(reversion.evento).toMatchObject({ tipo: 'REVERSION', revierteAId: mov.eventoId });
     expect(reversion.paso).toBe(1);
     const compraOp = await prisma.movimiento.findFirst({ where: { modo: 'ENTRADA' }, include: { evento: true } });
-    expect(compraOp.evento.titulo).toBe('Llegada (compra)');
+    expect(compraOp.evento.titulo).toBe('Entrada (compra)');
 
     expect(await envolverLoYaCargado(prisma, quiet)).toEqual({ movimientos: 0, reversiones: 0, eventos: 0, pasos: 0 });
     expect(await foto()).toEqual(antes);

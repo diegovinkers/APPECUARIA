@@ -250,6 +250,32 @@ export function armarFilas(movimientos = [], campoId = null, registros = [], ope
   return filas.map((f, i) => ({ ...f, i }));
 }
 
+// Un trabajo en la Manga que no cambió a los animales de lugar (fueron y
+// volvieron a los mismos potreros) y solo anotó eventos (una pesada, una
+// vacuna) va solo en la pestaña Eventos (12/12: "las pesadas, solo en Eventos").
+export function soloDeEventos(fila) {
+  const op = fila.op;
+  if (!op || op.tipo === 'ENTRE_CAMPOS' || op.proceso) return false;
+  if (!op.eventos?.length || op.movimientos?.length) return false;
+  const ids = (l) => (l ?? []).map((p) => p.id).sort((a, b) => a - b).join(',');
+  const { origenes = [], destinos = [] } = op.recorrido ?? {};
+  return origenes.length > 0 && ids(origenes) === ids(destinos);
+}
+
+// El filtro Tipo (12/12): los mismos nombres que la lista. Los tres modos de
+// mover son "Cambio de potrero" y el entre campos, "Traslado"; la reversión no
+// tiene fila (no va). Cada opción lleva los ids de sus tipos ("12,13,14").
+const NOMBRE_FILTRO = { SUMAR_LOTE: 'Cambio de potrero', LOTE_NUEVO: 'Cambio de potrero', LOTE_ENTERO: 'Cambio de potrero', ENTRE_CAMPOS: 'Traslado' };
+export function opcionesTipo(tipos = []) {
+  const porNombre = new Map();
+  for (const t of tipos) {
+    if (t.clave === 'REVERSION') continue;
+    const nombre = NOMBRE_FILTRO[t.clave] ?? t.nombre;
+    porNombre.set(nombre, [...(porNombre.get(nombre) ?? []), t.id]);
+  }
+  return [...porNombre].map(([nombre, ids]) => ({ valor: ids.join(','), nombre }));
+}
+
 // La operación de una fila (para el enlace "Parte de la operación #45").
 export function operacionDeFila(fila) {
   if (fila.op) return fila.op;

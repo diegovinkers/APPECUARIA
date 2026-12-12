@@ -313,7 +313,7 @@ export function Causas({ causas, tipos, guardar }) {
     <section className="mb-8">
       <h2 className="mb-1 text-lg font-semibold">Causas</h2>
       <p className="mb-3 text-sm text-suelo-600">
-        Las que piden los tipos marcados con "Pide causa" (por ejemplo, la muerte). Las primeras vienen de CIGAM; falta completarlas con el encargado.
+        Las que piden los tipos marcados con "Pide causa" (por ejemplo, la muerte). Las primeras vienen de CIGAM.
       </p>
       <ul className="divide-y divide-suelo-200 rounded-lg border border-suelo-200">
         {causas.map((c) => (

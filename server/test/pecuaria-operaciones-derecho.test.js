@@ -45,7 +45,7 @@ describe('derecho', () => {
       .post(`${API}/entradas-salidas`)
       .send({ tipoId: compra.id, guia: 'G-1', potreroId: P55.id, lineas: [{ cabezas: 30, nuevoLote: { categoriaId: cat.Terneros } }] })
       .expect(201);
-    expect(e.operacion).toMatchObject({ tipo: 'SIMPLE', estado: 'CERRADA', titulo: 'Llegada (compra)' });
+    expect(e.operacion).toMatchObject({ tipo: 'SIMPLE', estado: 'CERRADA', titulo: 'Entrada (compra)' });
     expect((await prisma.movimiento.findUnique({ where: { id: e.movimientos[0].id } })).paso).toBe(1);
 
     const pesada = await tipoPorClave('PESADA');

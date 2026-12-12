@@ -321,6 +321,16 @@ describe('la ficha del potrero', () => {
     expect(guardar?.disabled ?? true).toBe(true);
   });
 
+  it('el capataz (registra, no configura): no cambia el uso de suelo (noche del 12/12)', async () => {
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
+    api.getCategorias.mockResolvedValue({ data: [] });
+    await montar();
+    const menu = contenedor.querySelector('[aria-label="Más opciones"]');
+    if (menu) act(() => menu.click());
+    const opciones = [...contenedor.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
+    expect(opciones).not.toContain('Cambiar uso de suelo');
+  });
+
   it('quien solo ve no tiene el menú', async () => {
     permisos.lista = ['pecuaria:VER'];
     await montar();

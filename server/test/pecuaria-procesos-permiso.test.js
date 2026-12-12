@@ -61,6 +61,29 @@ describe('el capataz no carga procesos', () => {
   });
 });
 
+describe('el destete (noche del 12/12): tampoco lo hace el capataz', () => {
+  it('mover con destete, el múltiple con un paso de destete y el tipo DESTETE suelto: 403; el jefe sí', async () => {
+    const { agent, capataz, tipos, potrero, cat } = await preparar();
+    const p1 = await potrero('P1', { hectareas: 100, lotes: [['Madres', 'Vacas de cría', 80, 450], ['Al pie', 'Terneros', 75, 150]] });
+    const { potrero: P2 } = await potrero('P2', { hectareas: 50 });
+    const destete = { loteOrigenId: p1.lote['Al pie'].id, cabezas: 75, destinoPotreroId: P2.id, modo: 'ENTERO', destete: true, loteMadresId: p1.lote.Madres.id };
+    for (const ruta of ['/movimientos/vista-previa', '/movimientos']) {
+      const r = await capataz.post(`${API}${ruta}`).send(destete).expect(403);
+      expect(r.body.code).toBe('SOLO_PROCESOS');
+    }
+    const { destete: _d, loteMadresId: _m, ...sinDestete } = destete;
+    await capataz.post(`${API}/movimientos/multiple/vista-previa`).send({ pasos: [{ ...destete }] }).expect(403);
+    await capataz.post(`${API}/movimientos/multiple`).send({ pasos: [{ ...destete }] }).expect(403);
+    const r = await capataz.post(`${API}/eventos-registro`).send({ tipoId: tipos.DESTETE.id, lineas: [{ loteId: p1.lote['Al pie'].id }] }).expect(403);
+    expect(r.body.code).toBe('SOLO_PROCESOS');
+    expect(await prisma.movimiento.count({ where: { tipo: { clave: 'DESTETE' } } })).toBe(0);
+    // Mover a los terneros sin destete, sí (es un movimiento cualquiera).
+    await capataz.post(`${API}/movimientos/vista-previa`).send(sinDestete).expect(200);
+    // El jefe desteta.
+    await agent.post(`${API}/movimientos`).send({ ...destete, categoriaId: cat.Terneros }).expect(201);
+  });
+});
+
 describe('migración permiso_procesos', () => {
   const carpeta = join(import.meta.dirname, '../prisma/migrations');
   const migracion = readdirSync(carpeta).find((d) => d.endsWith('_permiso_procesos'));

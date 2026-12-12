@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:ANULAR'] }));
+const permisos = vi.hoisted(() => ({ lista: ['pecuaria:VER', 'pecuaria:ANULAR', 'pecuaria-procesos:VER'] }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
 vi.mock('../../context/EstanciaContext', () => ({ useEstancia: () => ({ campoId: 1, todas: false }) }));
 const api = vi.hoisted(() => ({
@@ -156,7 +156,7 @@ const escribir = (el, valor) =>
 const motivo = (t) => escribir(ventana().querySelector('textarea'), t);
 
 beforeEach(() => {
-  permisos.lista = ['pecuaria:VER', 'pecuaria:ANULAR'];
+  permisos.lista = ['pecuaria:VER', 'pecuaria:ANULAR', 'pecuaria-procesos:VER'];
   for (const f of Object.values(api)) f.mockReset();
   api.getHistorialOperacion.mockResolvedValue({ data: DETALLE_OP });
   for (const f of ['revertirEvento', 'anularGrupoEventos', 'anularEventoRegistro', 'corregirRegistro', 'corregirPesoMovimiento']) api[f].mockResolvedValue({ data: {} });
@@ -341,6 +341,17 @@ describe('quién puede y adónde vuelve', () => {
     await montar();
     expect(boton('Revertir')).toBeUndefined();
     expect(contenedor.querySelector('[data-testid="desde-el-proceso"] a').getAttribute('href')).toBe('/pecuaria/procesos/9');
+  });
+
+  it('lo de un proceso, para quien no ve Procesos: sin enlace, lo corrige el jefe pecuario (noche del 12/12)', async () => {
+    permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
+    api.getHistorialOperacion.mockResolvedValue({
+      data: { ...DETALLE_OP, operaciones: { 45: { ...DETALLE_OP.operaciones[45], tipo: 'PROCESO', proceso: { id: 9, nombre: 'IATF EJ' }, etapa: 'DIAGNOSTICO' } } },
+    });
+    await montar();
+    const aviso = contenedor.querySelector('[data-testid="desde-el-proceso"]');
+    expect(aviso.querySelector('a')).toBeNull();
+    expect(aviso.textContent).toBe('Es parte del proceso IATF EJ. Lo corrige el jefe pecuario.');
   });
 
   it('"← Historial": si se vino desde la lista, vuelve atrás (la lista queda como estaba); si se entró directo, a Historial', async () => {

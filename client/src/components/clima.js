@@ -11,6 +11,16 @@ export const claveClima = (campoId, hoy) => `clima:${campoId}:${hoy}`;
 // Las estancias por las que se pregunta: las de la vista (no los feedlots).
 export const estanciasParaClima = (campos) => (campos ?? []).filter((c) => c.tipo !== 'CONFINAMIENTO');
 
+// Noche del 12/12: la pregunta la ve solo quien anota la lluvia en esa
+// estancia (registra y la tiene asignada), no el jefe: quien ve todas las
+// estancias (o el superadmin) no la ve.
+export function estanciasQueAnota(user, campos) {
+  if (!user || user.esSuperadmin || user.todasLasEstancias) return [];
+  if (!(user.permisos ?? []).includes('pecuaria:CREAR')) return [];
+  const mias = new Set(user.campoIds ?? []);
+  return estanciasParaClima(campos).filter((c) => mias.has(c.id));
+}
+
 export function leerRespuesta(campoId, hoy) {
   try {
     const v = localStorage.getItem(claveClima(campoId, hoy));
@@ -35,5 +45,3 @@ export function debePreguntar(clima, campoId) {
   return c ? c.preguntar !== false : true;
 }
 
-// Si alguna estancia tuvo un dato del clima que decidió (si no, la pregunta es "de prueba").
-export const hayPronostico = (clima) => (clima ?? []).some((c) => c.conPronostico);

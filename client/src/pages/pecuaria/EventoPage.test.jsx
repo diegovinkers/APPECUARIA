@@ -546,19 +546,19 @@ describe('el destete (24/11: es un evento, salió del "+")', () => {
     expect(almacen.has('sapsa.borrador.7')).toBe(false);
   });
 
-  it('el capataz (no carga procesos, 11/12): sin los de reproducción y el destete va suelto, sin preguntar el proceso', async () => {
+  it('el capataz (no carga procesos): sin los de reproducción ni el destete (noche del 12/12)', async () => {
     permisos.lista = ['pecuaria:VER', 'pecuaria:CREAR'];
     api.getProcesos.mockResolvedValue({ data: conCrias });
     await montar('/pecuaria/eventos/nuevo');
     expect(boton('Ecografía')).toBeUndefined();
     expect(boton('Entore')).toBeUndefined();
     expect(boton('Pesada')).toBeTruthy();
-    expect(boton('Destete')).toBeTruthy();
+    expect(boton('Destete')).toBeUndefined();
     act(() => root.unmount());
     root = createRoot(contenedor);
     await montar('/pecuaria/eventos/nuevo?tipo=30');
     expect(contenedor.querySelector('[data-testid="de-proceso"]')).toBeNull();
-    expect(contenedor.querySelector('[data-testid="destete-potrero"]')).toBeTruthy();
+    expect(contenedor.querySelector('[data-testid="destete-potrero"]')).toBeNull();
   });
 
   it('sin procesos con crías, va directo a elegir el potrero', async () => {

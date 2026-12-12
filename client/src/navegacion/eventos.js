@@ -75,8 +75,9 @@ export const nombreCorto = (tipo) => CORTO[tipo.clave] ?? tipo.nombre;
 export const esDestete = (tipo) => tipo?.clave === 'DESTETE';
 // Los de reproducción que se cuelgan solos de un proceso abierto (11/12,
 // cambios del sábado §4): solo quien carga procesos (pecuaria-procesos:CREAR)
-// los ve; el capataz no (la API tampoco se los acepta).
-export const DE_PROCESO = new Set(['ENTORE', 'INSEMINACION', 'TRANSFERENCIA_EMBRIONES', 'FIN_SERVICIO', 'ECOGRAFIA', 'ABORTO']);
+// los ve; el capataz no (la API tampoco se los acepta). El destete tampoco,
+// ni suelto (noche del 12/12).
+export const DE_PROCESO = new Set(['ENTORE', 'INSEMINACION', 'TRANSFERENCIA_EMBRIONES', 'FIN_SERVICIO', 'ECOGRAFIA', 'ABORTO', 'DESTETE']);
 export const tiposDeEvento = (tipos = [], { conProcesos = true } = {}) =>
   tipos.filter((t) => (t.efecto === 'REGISTRO' || esDestete(t)) && t.activo !== false && t.clave !== 'PARICION' && (conProcesos || !DE_PROCESO.has(t.clave)));
 

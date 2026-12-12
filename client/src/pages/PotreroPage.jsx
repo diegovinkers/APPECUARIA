@@ -105,7 +105,8 @@ export default function PotreroPage() {
         puedo('pecuaria:CREAR') && potrero.lluvia && ['lluvia', 'Anotar lluvia'],
         // Corregir el stock a mano: solo el superadmin, con motivo (02/12).
         puedo('superadmin') && ['stock', 'Editar stock'],
-        puedo('pecuaria:CREAR') && !esCorral && ['uso', 'Cambiar uso de suelo'],
+        // Cambiar el uso es configurar el potrero (noche del 12/12): EDITAR.
+        puedo('pecuaria:EDITAR') && !esCorral && ['uso', 'Cambiar uso de suelo'],
         puedo('pecuaria:EDITAR') && esCorral && ['comedero', potrero.metrosComedero == null ? 'Cargar metros de comedero' : 'Corregir metros de comedero'],
         puedo('pecuaria:EDITAR') && !esCorral && ['hectareas', potrero.hectareasAConfirmar ? 'Cargar hectáreas' : 'Corregir hectáreas'],
       ].filter(Boolean);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { borrarTarea, crearTarea, editarTarea, estadoTarea, getTareas } from '../../api/tareas';
 import { getErrorMessages } from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
 import { useEstancia } from '../../context/EstanciaContext';
 import usePuede from '../../hooks/usePuede';
 import usePotreros from '../../hooks/usePotreros';
@@ -9,7 +10,7 @@ import Icono from '../../components/Icono';
 import { EsqueletoLista } from '../../components/Esqueleto';
 import { ErrorList, inputClass } from '../../components/ui';
 import { TONO_CUANDO, cuando, cuantas, donde, porcentajeAvance, seMideSolo, separar, textoAvance, textoHecha, textoSemana } from '../../components/tareas';
-import { debePreguntar, estanciasParaClima, guardarRespuesta, hayPronostico, leerRespuesta } from '../../components/clima';
+import { debePreguntar, estanciasQueAnota, guardarRespuesta, leerRespuesta } from '../../components/clima';
 import { rutaLluvia } from '../../navegacion/menu';
 import { Encabezado, SinEstancia } from './comun';
 
@@ -41,6 +42,7 @@ const TEXTOS = {
 // Inicio, la Manga abierta y las pestañas).
 export function VistaTareas({ tipo, titulo, arriba = null, conClima = false }) {
   const puedo = usePuede();
+  const { user } = useAuth();
   const { campoId, todas, campo, camposDelGrupo } = useEstancia();
   const [params, setParams] = useSearchParams();
   const ver = params.get('estado') === 'hechas' || (tipo === 'TAREA' && params.get('ver') === 'hechas') ? 'HECHA' : 'PENDIENTE';
@@ -121,7 +123,7 @@ export function VistaTareas({ tipo, titulo, arriba = null, conClima = false }) {
         )}
       </Encabezado>
 
-      {conClima && <PreguntaClima estancias={estanciasParaClima(enVista)} clima={datos?.clima} hoy={hoy} puedeLluvia={puedo('pecuaria:CREAR')} />}
+      {conClima && <PreguntaClima estancias={estanciasQueAnota(user, enVista)} clima={datos?.clima} hoy={hoy} puedeLluvia={puedo('pecuaria:CREAR')} />}
 
       <ErrorList errors={errors} />
 
@@ -417,11 +419,11 @@ function FormTarea({ tipo: tipoDeLaPagina, tarea, estancias, hoy, puedeBorrar, o
 
 // "¿Está lloviendo en …?" Sí / No, una vez por día y estancia; la respuesta
 // queda en este navegador. Cuándo se pregunta lo decide el servidor con la
-// lluvia prevista (MET Norway, 11/12); sin ese dato, todos los días ("de prueba").
+// lluvia prevista (MET Norway, 11/12); sin ese dato, todos los días. Sin la
+// marca "de prueba" (noche del 12/12).
 function PreguntaClima({ estancias: todas, clima, hoy, puedeLluvia }) {
   const [vuelta, setVuelta] = useState(0);
   const estancias = todas.filter((c) => debePreguntar(clima, c.id));
-  const simulado = !hayPronostico(clima);
   if (!hoy || !estancias.length) return null;
   const responder = (campoId, valor) => {
     guardarRespuesta(campoId, hoy, valor);
@@ -432,7 +434,6 @@ function PreguntaClima({ estancias: todas, clima, hoy, puedeLluvia }) {
       <h2 className="flex items-center gap-2 text-sm font-semibold">
         <Icono nombre="lluvia" className="h-5 w-5 text-campo-600" />
         Clima
-        {simulado && <span className="rounded bg-suelo-100 px-1.5 py-0.5 text-xs font-normal text-suelo-600">de prueba</span>}
       </h2>
       <ul className="mt-2 divide-y divide-suelo-100">
         {estancias.map((c) => {
@@ -468,7 +469,6 @@ function PreguntaClima({ estancias: todas, clima, hoy, puedeLluvia }) {
           );
         })}
       </ul>
-      {simulado && <p className="mt-1 text-xs text-suelo-500">Todavía no hay datos del clima: la pregunta es de prueba y la respuesta queda solo en este teléfono.</p>}
     </section>
   );
 }

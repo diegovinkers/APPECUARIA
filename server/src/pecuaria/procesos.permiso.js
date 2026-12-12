@@ -15,13 +15,26 @@ export const cargarProcesos = requirePermission(MODULO_PROCESOS, 'CREAR');
 export const cargaProcesos = (user) => tienePermiso(user, MODULO_PROCESOS, 'CREAR');
 
 export const SOLO_QUIEN_CARGA_PROCESOS =
-  'Los eventos de reproducción (entore, inseminación, embriones, fin del servicio, ecografía y aborto) los carga quien maneja los procesos';
+  'El servicio, la ecografía, la parición y el destete los carga el jefe pecuario';
+
+// Los tipos que son pasos de un proceso: los de reproducción, más la
+// parición y el destete (noche del 12/12: el capataz tampoco desteta, ni con
+// proceso ni suelto).
+export const TIPOS_DE_PROCESO = new Set([...TIPOS_REPRODUCCION, 'PARICION', 'DESTETE']);
 
 // Después de validateBody(eventoSchema): un tipo de reproducción pide el permiso.
 export async function eventoDeReproduccion(req, res, next) {
   if (!cargaProcesos(req.user)) {
     const tipo = await prisma.tipoMovimiento.findUnique({ where: { id: req.body.tipoId }, select: { clave: true } });
-    if (tipo && TIPOS_REPRODUCCION.has(tipo.clave)) throw forbidden(SOLO_QUIEN_CARGA_PROCESOS, 'SOLO_PROCESOS');
+    if (tipo && TIPOS_DE_PROCESO.has(tipo.clave)) throw forbidden(SOLO_QUIEN_CARGA_PROCESOS, 'SOLO_PROCESOS');
   }
+  next();
+}
+
+// Después de validateBody(movimientoSchema o multipleSchema): un destete
+// suelto (mover con destete: true) también pide el permiso.
+export function desteteDeProcesos(req, res, next) {
+  const destete = req.body.destete === true || (req.body.pasos ?? []).some((p) => p.destete === true);
+  if (destete && !cargaProcesos(req.user)) throw forbidden(SOLO_QUIEN_CARGA_PROCESOS, 'SOLO_PROCESOS');
   next();
 }

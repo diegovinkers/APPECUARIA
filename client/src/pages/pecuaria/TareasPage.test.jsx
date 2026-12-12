@@ -34,9 +34,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let contenedor;
 let root;
 
-const CAPATAZ = { esSuperadmin: false, permisos: ['pecuaria:VER', 'pecuaria:CREAR', 'tareas:VER', 'tareas:EDITAR'] };
+const CAPATAZ = { esSuperadmin: false, campoIds: [1, 2], permisos: ['pecuaria:VER', 'pecuaria:CREAR', 'tareas:VER', 'tareas:EDITAR'] };
 const ENCARGADO = {
   esSuperadmin: false,
+  todasLasEstancias: true,
   permisos: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-resumen:VER', 'pecuaria-valor:VER', 'tareas:VER', 'tareas:CREAR', 'tareas:EDITAR', 'tareas:ANULAR'],
 };
 
@@ -111,11 +112,12 @@ describe('Tareas (las sueltas y el clima)', () => {
     expect(texto()).not.toContain('Recorrer el 8.1');
   });
 
-  it('la pregunta del clima: de prueba, una vez por día; "Sí" ofrece anotar la lluvia', async () => {
+  it('la pregunta del clima: una vez por día, sin "de prueba"; "Sí" ofrece anotar la lluvia', async () => {
     await montar();
     const clima = contenedor.querySelector('[data-testid="pregunta-clima"]');
     expect(clima.textContent).toContain('¿Está lloviendo en La Gateada?');
-    expect(clima.textContent).toContain('de prueba');
+    expect(clima.textContent).not.toContain('de prueba');
+    expect(clima.textContent).not.toContain('este teléfono');
     // Sin milímetros ni pronóstico.
     expect(clima.textContent).not.toMatch(/mm|pronóstico/);
     await click(boton('Sí'));
@@ -128,7 +130,6 @@ describe('Tareas (las sueltas y el clima)', () => {
 
   it('con el clima de MET Norway (11/12): pregunta solo donde el servidor dice, sin "de prueba"', async () => {
     estado.todas = true;
-    sesion.user = ENCARGADO;
     api.getTareas.mockResolvedValue({
       data: {
         hoy: '2026-12-06',
@@ -147,6 +148,20 @@ describe('Tareas (las sueltas y el clima)', () => {
     expect(clima.textContent).not.toMatch(/mm|pronóstico/);
   });
 
+  it('el jefe (ve todas las estancias) no ve la pregunta; quien registra, solo la de sus estancias (noche del 12/12)', async () => {
+    sesion.user = ENCARGADO;
+    estado.todas = true;
+    await montar();
+    expect(contenedor.querySelector('[data-testid="pregunta-clima"]')).toBeNull();
+    sesion.user = { ...CAPATAZ, campoIds: [2] };
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    await montar();
+    const clima = contenedor.querySelector('[data-testid="pregunta-clima"]');
+    expect(clima.textContent).toContain('El Silencio');
+    expect(clima.textContent).not.toContain('La Gateada');
+  });
+
   it('si ninguna estancia lleva pregunta hoy, no aparece', async () => {
     api.getTareas.mockResolvedValue({ data: { hoy: '2026-12-06', tareas: TAREAS, clima: [{ campoId: 1, preguntar: false, conPronostico: true }] } });
     await montar();
@@ -161,7 +176,8 @@ describe('Tareas (las sueltas y el clima)', () => {
     // Con todas las estancias: la sigla adelante y lo de las dos.
     expect(texto()).toContain('EG · 8.1');
     expect(texto()).toContain('En El Silencio');
-    expect(contenedor.querySelector('[data-testid="pregunta-clima"]').textContent).toContain('¿Está lloviendo en El Silencio?');
+    // El jefe no ve la pregunta del clima (noche del 12/12).
+    expect(contenedor.querySelector('[data-testid="pregunta-clima"]')).toBeNull();
 
     await click(boton('+ Nueva'));
     const form = contenedor.querySelector('form[aria-label="Nueva tarea"]');

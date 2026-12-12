@@ -326,15 +326,21 @@ export default function HistorialDetallePage() {
         </section>
       )}
 
-      {deProceso && proceso && (
-        <p className="mt-4 text-sm text-suelo-600" data-testid="desde-el-proceso">
-          Es parte del proceso{' '}
-          <Link to={`/pecuaria/procesos/${proceso.id}`} className="font-semibold text-campo-700 hover:underline">
-            {proceso.nombre}
-          </Link>
-          : se anula o se corrige desde el proceso.
-        </p>
-      )}
+      {deProceso && proceso &&
+        (puedo('pecuaria-procesos:VER') ? (
+          <p className="mt-4 text-sm text-suelo-600" data-testid="desde-el-proceso">
+            Es parte del proceso{' '}
+            <Link to={`/pecuaria/procesos/${proceso.id}`} className="font-semibold text-campo-700 hover:underline">
+              {proceso.nombre}
+            </Link>
+            : se anula o se corrige desde el proceso.
+          </p>
+        ) : (
+          // Quien no ve Procesos (el capataz): sin enlace (noche del 12/12).
+          <p className="mt-4 text-sm text-suelo-600" data-testid="desde-el-proceso">
+            Es parte del proceso {proceso.nombre}. Lo corrige el jefe pecuario.
+          </p>
+        ))}
 
       {(ofreceRevertir || (conRevertir && corregibleMovimiento(m, correccionPeso))) && (
         <div className="mt-6 flex flex-wrap gap-2 border-t border-suelo-200 pt-4">

@@ -150,7 +150,7 @@ import {
 import { authRequired } from '../auth/auth.middleware.js';
 import { requirePermission } from '../auth/permisos.js';
 import { requireValor, veValor } from '../auth/plata.js';
-import { cargarProcesos, eventoDeReproduccion } from './procesos.permiso.js';
+import { cargarProcesos, desteteDeProcesos, eventoDeReproduccion } from './procesos.permiso.js';
 import { validateBody } from '../middlewares/validate.js';
 import {
   alcance,
@@ -278,7 +278,8 @@ const soloSuperadmin = (req, res, next) => {
   next();
 };
 router.put('/potreros/:id/stock', registrar, alcance('potrero'), soloSuperadmin, validateBody(stockSchema), putStock);
-router.put('/potreros/:id/uso', registrar, alcance('potrero'), validateBody(usoSchema), putUso);
+// Cambiar el uso de suelo es configurar el potrero (noche del 12/12): EDITAR.
+router.put('/potreros/:id/uso', configurar, alcance('potrero'), validateBody(usoSchema), putUso);
 // Pasto (docs/superpowers/plans/2026-11-26-pasto.md): una recorrida sin mover
 // ganado; el que se anota al mover va con el movimiento. Anular pide revertir.
 router.get('/potreros/:id/pasto', ver, alcance('potrero'), getPastoPotrero);
@@ -303,8 +304,8 @@ router.post('/lotes/:id/apartes', registrar, alcance('lote'), validateBody(apart
 router.post('/apartes/:id/anular', revertir, alcance('aparte'), validateBody(motivoSchema), postAnularAparte);
 router.get('/campos/:campoId/movimientos', ver, alcance('campo', 'campoId'), getMovimientos);
 // La vista previa no guarda nada, pero solo tiene sentido para quien registra.
-router.post('/movimientos/vista-previa', registrar, validateBody(movimientoSchema), alcanceMovimiento, postVistaPreviaMovimiento);
-router.post('/movimientos', registrar, envio('movimientos'), validateBody(movimientoSchema), alcanceMovimiento, postMovimiento);
+router.post('/movimientos/vista-previa', registrar, validateBody(movimientoSchema), desteteDeProcesos, alcanceMovimiento, postVistaPreviaMovimiento);
+router.post('/movimientos', registrar, envio('movimientos'), validateBody(movimientoSchema), desteteDeProcesos, alcanceMovimiento, postMovimiento);
 // Operaciones (diseño 2026-11-30-operaciones §6.10).
 router.get('/operaciones', ver, getOperaciones);
 router.get('/operaciones/:id', ver, alcanceOperacion, getOperacion);
@@ -325,8 +326,8 @@ router.post('/movimientos/entre-campos', registrar, soloTodasEntreCampos, valida
 router.get('/movimientos/feedlot/destinos', registrar, alcanceConsulta('lote', 'lote'), getDestinosFeedlot);
 router.post('/movimientos/feedlot/vista-previa', registrar, validateBody(feedlotSchema), alcanceFeedlot, postVistaPreviaFeedlot);
 router.post('/movimientos/feedlot', registrar, envio('feedlot'), validateBody(feedlotSchema), alcanceFeedlot, postFeedlot);
-router.post('/movimientos/multiple/vista-previa', registrar, validateBody(multipleSchema), alcanceMultiple, postVistaPreviaMultiple);
-router.post('/movimientos/multiple', registrar, validateBody(multipleSchema), alcanceMultiple, postMultiple);
+router.post('/movimientos/multiple/vista-previa', registrar, validateBody(multipleSchema), desteteDeProcesos, alcanceMultiple, postVistaPreviaMultiple);
+router.post('/movimientos/multiple', registrar, validateBody(multipleSchema), desteteDeProcesos, alcanceMultiple, postMultiple);
 router.post('/eventos/:id/revertir', revertir, alcanceEvento, validateBody(revertirSchema), postRevertirEvento);
 // Entradas (nacimiento, compra...) y salidas (muerte, venta...). Quedan en la
 // misma lista que los movimientos y se revierten igual.

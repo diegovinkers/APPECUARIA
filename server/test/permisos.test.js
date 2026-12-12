@@ -127,6 +127,14 @@ describe('permisos de Pecuaria por rol', () => {
     expect(await prisma.potrero.count({ where: { nombre: { in: ['Nuevo', 'C9'] } } })).toBe(0);
     await jefe.post(`/api/pecuaria/campos/${campo.id}/potreros`).send({ nombre: 'Nuevo' }).expect(201);
   });
+
+  it('el capataz no cambia el uso de suelo; quien configura (EDITAR) sí (noche del 12/12)', async () => {
+    const { agent: jefe, campo, P1, uso } = await dosEstancias();
+    await usuarioCon(CAPATAZ, { permisos: ['pecuaria:VER', 'pecuaria:CREAR'], campoIds: [campo.id] });
+    const capataz = await loggedAgent(CAPATAZ);
+    await capataz.put(`/api/pecuaria/potreros/${P1.id}/uso`).send({ usoSueloId: uso.Avena }).expect(403);
+    await jefe.put(`/api/pecuaria/potreros/${P1.id}/uso`).send({ usoSueloId: uso.Avena }).expect(200);
+  });
 });
 
 describe('alcance por estancia', () => {

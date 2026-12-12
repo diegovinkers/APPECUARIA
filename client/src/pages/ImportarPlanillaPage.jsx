@@ -61,7 +61,7 @@ export default function ImportarPlanillaPage() {
 
   return (
     <main className="w-full px-4 lg:px-6 py-6 sm:py-10">
-      <Link to="/pecuaria/resumen" className="text-sm text-campo-600 hover:underline">
+      <Link to="/pecuaria/resumen" className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
         ← Resumen
       </Link>
       <h1 className="mb-6 mt-2 text-3xl font-bold">Importar planilla de cargas</h1>

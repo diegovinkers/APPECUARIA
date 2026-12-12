@@ -324,7 +324,7 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
             </button>
           )}
           <h2 className="flex-1 text-base font-semibold">{titulo}</h2>
-          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-md p-1 text-suelo-500 hover:bg-suelo-200/70">
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="-mr-2 flex h-11 w-11 items-center justify-center rounded-md text-suelo-600 hover:bg-suelo-200/70">
             <Icono nombre="cerrar" />
           </button>
         </div>
@@ -339,7 +339,7 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
                   type="button"
                   onClick={() => setVista(v.clave)}
                   aria-pressed={vista === v.clave}
-                  className={`flex-1 rounded-md px-2 py-1.5 text-sm font-semibold ${vista === v.clave ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'}`}
+                  className={`min-h-11 flex-1 rounded-md px-2 text-sm font-semibold ${vista === v.clave ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'}`}
                 >
                   {v.texto}
                 </button>

@@ -110,7 +110,7 @@ export function Recorrido({ partes, siglaColumna = false }) {
     <span className="line-clamp-3 break-words text-[13px] leading-[1.125rem] md:line-clamp-2 md:text-sm md:leading-5" data-testid="recorrido">
       {partes.map((p, i) =>
         p.tipo === 'flecha' ? (
-          <span key={i} className="text-suelo-400">
+          <span key={i} className="text-suelo-500">
             {p.antes ? '→ ' : p.despues ? ' →' : ' → '}
           </span>
         ) : p.tipo === 'coma' ? (

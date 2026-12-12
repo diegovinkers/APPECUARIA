@@ -189,7 +189,7 @@ function PantallaFeedlot({ loteId }) {
   return (
     <main className="mx-auto max-w-3xl space-y-4 px-4 py-5 pb-28 sm:py-8">
       <div>
-        <Link to={`/pecuaria/lotes/${l.id}`} className="text-sm text-campo-600 hover:underline">
+        <Link to={`/pecuaria/lotes/${l.id}`} className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
           ← Lote {l.nombre}
         </Link>
         <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{NOMBRE[direccion]}</h1>

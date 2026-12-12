@@ -37,7 +37,8 @@
   --color-suelo-200: #e9e4d8;
   --color-suelo-300: #d6d0c2;
   --color-suelo-400: #a9a69b;
-  --color-suelo-500: #8a877c;
+  /* Contraste 4,5 en claro (bloque 9, 12/12): antes #8a877c (3,6 sobre blanco). */
+  --color-suelo-500: #706e65;
   --color-suelo-600: #6b6a62;
   --color-suelo-700: #4a4a44;
   --color-suelo-800: #2f332d;
@@ -58,7 +59,8 @@
   --color-trigo-100: #f6ead2;
   --color-trigo-400: #d9a94f;
   --color-trigo-500: #c8922e;
-  --color-trigo-600: #a97923;
+  /* Antes #a97923 (3,7): "Manga" en ocre sobre trigo-100 o blanco ya pasa 4,5. */
+  --color-trigo-600: #86611b;
   --color-trigo-900: #2a1c05;
 
   --color-tierra-100: #efe4da;

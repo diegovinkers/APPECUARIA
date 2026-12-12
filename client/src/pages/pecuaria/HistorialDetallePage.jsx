@@ -439,7 +439,7 @@ export default function HistorialDetallePage() {
 
 function BotonVolver({ onClick }) {
   return (
-    <button type="button" onClick={onClick} className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-campo-700 hover:underline" data-testid="volver">
+    <button type="button" onClick={onClick} className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-campo-700 hover:underline" data-testid="volver">
       ← Historial
     </button>
   );

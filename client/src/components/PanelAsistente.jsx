@@ -422,7 +422,7 @@ export default function PanelAsistente({ abierto, onCerrar }) {
               {vista === 'lista' ? 'Conversaciones' : (titulo ?? 'Nueva conversación')}
             </p>
           </div>
-          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="rounded-md p-1.5 text-suelo-600 hover:bg-suelo-200/70">
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="flex h-11 w-11 items-center justify-center rounded-md text-suelo-600 hover:bg-suelo-200/70">
             <Icono nombre="cerrar" className="h-6 w-6" />
           </button>
         </div>

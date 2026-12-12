@@ -68,7 +68,7 @@ export default function PanelFiltros({ activos = 0, onLimpiar, compacto = false,
         onClick={() => setAbierto((a) => !a)}
         aria-label={compacto ? 'Filtros' : undefined}
         aria-expanded={abierto}
-        className="flex items-center gap-1.5 rounded-md border border-suelo-300 bg-superficie px-2.5 py-1.5 text-sm font-medium text-suelo-800 hover:border-campo-400"
+        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-suelo-300 bg-superficie px-2.5 text-sm font-medium text-suelo-800 hover:border-campo-400"
       >
         <Icono nombre="configuracion" className="h-4 w-4" />
         {!compacto && <span>Filtros</span>}

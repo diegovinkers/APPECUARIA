@@ -97,7 +97,7 @@ export default function HistorialPotrero({ filas, potreroId, hoy = new Date().to
           href={`/api/pecuaria/potreros/${potreroId}/historial.xlsx?ver=${filtro || 'todo'}`}
           download
           data-testid="descargar-excel"
-          className="inline-flex items-center gap-1 rounded-md border border-suelo-300 px-2.5 py-1 text-sm font-medium text-campo-700 hover:bg-campo-50"
+          className="inline-flex min-h-11 items-center gap-1 rounded-md border border-suelo-300 px-3 text-sm font-medium text-campo-700 hover:bg-campo-50"
         >
           <span aria-hidden="true">⬇</span> Excel
         </a>
@@ -111,7 +111,7 @@ export default function HistorialPotrero({ filas, potreroId, hoy = new Date().to
             aria-pressed={filtro === valor}
             aria-label={largo}
             onClick={() => elegir(valor)}
-            className={`border-r border-suelo-300 px-1 py-1.5 last:border-r-0 ${filtro === valor ? 'bg-boton font-semibold text-white' : 'bg-superficie text-suelo-700 hover:bg-suelo-100'}`}
+            className={`min-h-11 border-r border-suelo-300 px-1 last:border-r-0 ${filtro === valor ? 'bg-boton font-semibold text-white' : 'bg-superficie text-suelo-700 hover:bg-suelo-100'}`}
           >
             <span className="md:hidden">{corto}</span>
             <span className="hidden md:inline">{largo}</span>

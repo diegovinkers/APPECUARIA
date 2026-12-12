@@ -256,7 +256,7 @@ function Tile({ etiqueta, valor, to }) {
   const cuerpo = (
     <>
       <span className="block text-xs font-medium text-suelo-600">{etiqueta}</span>
-      <span className={`mt-0.5 block font-bold tabular-nums ${valor ? 'text-xl' : 'text-base text-suelo-400'}`}>{valor ?? 'sin dato'}</span>
+      <span className={`mt-0.5 block font-bold tabular-nums ${valor ? 'text-xl' : 'text-base text-suelo-500'}`}>{valor ?? 'sin dato'}</span>
     </>
   );
   const clase = 'block rounded-xl border border-suelo-200 bg-superficie px-3 py-2.5';

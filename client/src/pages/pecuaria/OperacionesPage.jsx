@@ -102,7 +102,7 @@ export function ListaOperaciones() {
       },
       { replace: true },
     );
-  const chip = (activo) => `rounded-full px-3 py-1 text-sm ${activo ? 'bg-boton text-white' : 'bg-suelo-200/70 text-suelo-700 hover:bg-suelo-300/60'}`;
+  const chip = (activo) => `inline-flex min-h-11 items-center rounded-full px-3 text-sm ${activo ? 'bg-boton text-white' : 'bg-suelo-200/70 text-suelo-700 hover:bg-suelo-300/60'}`;
 
   if (!hayEstancia) return <SinEstancia />;
   return (

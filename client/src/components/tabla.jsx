@@ -116,12 +116,12 @@ export function TituloOrdenable({ col, titulo, orden, onOrdenar, derecha, fija, 
     <th
       scope="col"
       aria-sort={activa ? (orden.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-      className={`sticky top-0 border-b border-r border-suelo-300 bg-suelo-100 px-1.5 py-1.5 md:px-2 font-medium last:border-r-0 ${fija ? 'left-0 z-20' : 'z-10'} ${derecha ? 'text-right' : ''} ${className}`}
+      className={`sticky top-0 border-b border-r border-suelo-300 bg-suelo-100 px-1.5 py-0 md:px-2 font-medium last:border-r-0 ${fija ? 'left-0 z-20' : 'z-10'} ${derecha ? 'text-right' : ''} ${className}`}
     >
-      <button type="button" onClick={() => onOrdenar(col)} className="inline-flex items-center gap-1 whitespace-nowrap hover:text-suelo-900">
+      <button type="button" onClick={() => onOrdenar(col)} className={`flex min-h-11 w-full items-center gap-1 whitespace-nowrap hover:text-suelo-900 ${derecha ? 'justify-end' : ''}`}>
         {titulo}
         {/* En el celular, la flechita ↕ de las que no ordenan no se muestra (ocupa lugar). */}
-        <span aria-hidden="true" className={`text-suelo-400 ${activa ? '' : 'hidden md:inline'}`}>
+        <span aria-hidden="true" className={`text-suelo-500 ${activa ? '' : 'hidden md:inline'}`}>
           {activa ? (orden.dir === 'asc' ? '▲' : '▼') : '↕'}
         </span>
       </button>

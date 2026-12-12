@@ -80,7 +80,7 @@ const COLOR_GRUPO = {
 export function UsoBadge({ uso, chico = false }) {
   if (!uso) return <span className="text-xs text-suelo-500">Sin uso</span>;
   return (
-    <span className={`rounded px-2 ${chico ? 'min-w-0 max-w-full truncate py-0 leading-4' : 'py-0.5'} text-xs font-medium ${COLOR_GRUPO[uso.grupo] ?? COLOR_GRUPO.OTRO}`}>
+    <span className={`rounded px-2 ${chico ? 'inline-block min-w-0 max-w-full break-words py-0 leading-4' : 'py-0.5'} text-xs font-medium ${COLOR_GRUPO[uso.grupo] ?? COLOR_GRUPO.OTRO}`}>
       {uso.nombre}
     </span>
   );

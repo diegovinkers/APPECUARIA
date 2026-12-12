@@ -218,12 +218,12 @@ export default function CorralesLista({ potreros, todas = false }) {
           <Select etiqueta="Categoría" valor={f.categoria} onChange={(v) => poner({ categoria: v })} opciones={[['', 'Todas'], ...categorias]} />
           <Select etiqueta="Animales" valor={f.animales} onChange={(v) => poner({ animales: v })} opciones={ANIMALES} />
         </div>
-        <label className="flex items-center gap-2 text-sm text-suelo-700">
-          <input type="checkbox" checked={f.apretado} onChange={(e) => poner({ apretado: e.target.checked ? '1' : '' })} />
+        <label className="flex min-h-11 items-center gap-3 text-sm text-suelo-700">
+          <input type="checkbox" className="h-5 w-5 shrink-0 accent-campo-600" checked={f.apretado} onChange={(e) => poner({ apretado: e.target.checked ? '1' : '' })} />
           Solo con el comedero apretado{cmObjetivo ? ` (menos de ${formatNumero(cmObjetivo)} cm por cabeza)` : ''}
         </label>
-        <label className="flex items-center gap-2 text-sm text-suelo-700">
-          <input type="checkbox" checked={f.incompletos} onChange={(e) => poner({ incompletos: e.target.checked ? '1' : '' })} />
+        <label className="flex min-h-11 items-center gap-3 text-sm text-suelo-700">
+          <input type="checkbox" className="h-5 w-5 shrink-0 accent-campo-600" checked={f.incompletos} onChange={(e) => poner({ incompletos: e.target.checked ? '1' : '' })} />
           Solo con datos incompletos (sin fecha o peso de entrada, o sin metros de comedero)
         </label>
       </PanelFiltros>
@@ -355,7 +355,7 @@ function CorralFila({ potrero: p, todas, par, onAbrir, onSacar = null, conValor 
       </td>
       <td className={`${c} ${SOLO_COMPU} overflow-hidden`}>
         <div className="truncate" title={vacio ? undefined : cabezasPorCategoria(p.stock.lotes)}>
-          {vacio ? <span className="text-suelo-400">vacío</span> : cabezasPorCategoria(p.stock.lotes)}
+          {vacio ? <span className="text-suelo-500">vacío</span> : cabezasPorCategoria(p.stock.lotes)}
         </div>
       </td>
       <td className={`${n} font-semibold`}>{vacio ? '—' : formatNumero(cabezas)}</td>

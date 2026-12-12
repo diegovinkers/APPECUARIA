@@ -253,7 +253,7 @@ export default function MoverPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
-      <Link to={`/pecuaria/potreros/${potreroId}`} className="text-sm text-campo-600 hover:underline">
+      <Link to={`/pecuaria/potreros/${potreroId}`} className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
         ← {origen.nombre}
       </Link>
       {location.state?.aviso && (
@@ -348,7 +348,7 @@ export default function MoverPage() {
               return (
                 <option key={p.id} value={p.id} disabled={Boolean(motivo)}>
                   {p.nombre}
-                  {p.id === origen.id ? ' (este mismo)' : ''} · {cabezasPorCategoria(p.stock?.lotes)} · {p.usoActual?.nombre ?? 'sin uso'}
+                  {p.id === origen.id ? ' (este mismo)' : ''} · {cabezasPorCategoria(p.stock?.lotes)}
                   {motivo ? ` — no: ${motivo}` : ''}
                 </option>
               );

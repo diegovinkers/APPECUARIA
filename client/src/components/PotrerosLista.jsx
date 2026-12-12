@@ -309,8 +309,8 @@ export default function PotrerosLista({ potreros, todas = false, agregar = null 
           <Select etiqueta="Animales" valor={f.animales} onChange={(v) => poner({ animales: v })} opciones={ANIMALES} />
           <Select etiqueta="Pasto (el último anotado)" valor={f.pasto} onChange={(v) => poner({ pasto: v })} opciones={PASTOS} />
         </div>
-        <label className="flex items-center gap-2 text-sm text-suelo-700">
-          <input type="checkbox" checked={f.incompletos} onChange={(e) => poner({ incompletos: e.target.checked ? '1' : '' })} />
+        <label className="flex min-h-11 items-center gap-3 text-sm text-suelo-700">
+          <input type="checkbox" className="h-5 w-5 shrink-0 accent-campo-600" checked={f.incompletos} onChange={(e) => poner({ incompletos: e.target.checked ? '1' : '' })} />
           Solo con datos incompletos (sin hectáreas o sin peso)
         </label>
       </PanelFiltros>
@@ -401,16 +401,17 @@ export function BarraBuscar({ valor, onCambiar, placeholder, agregar }) {
           value={valor}
           onChange={(e) => onCambiar(e.target.value)}
           onKeyDown={cerrarTecladoConEnter}
-          placeholder={placeholder}
+          // En la barra, solo "Buscar": el texto largo no entra a 360 px (bloque 9).
+          placeholder="Buscar"
           aria-label={placeholder.replace('…', '')}
-          className="block w-full rounded-md border border-suelo-300 bg-superficie py-1.5 pl-8 pr-8 text-sm text-suelo-900 placeholder-suelo-400 outline-none focus:border-campo-500 focus:ring-2 focus:ring-campo-500/40"
+          className={`block h-11 w-full rounded-md border border-suelo-300 bg-superficie pl-8 text-sm ${valor ? 'pr-10' : 'pr-2'} text-suelo-900 placeholder-suelo-500 outline-none focus:border-campo-500 focus:ring-2 focus:ring-campo-500/40`}
         />
         {valor && (
           <button
             type="button"
             onClick={() => onCambiar('')}
             aria-label="Borrar la búsqueda"
-            className="absolute right-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-suelo-500 hover:bg-suelo-100 hover:text-suelo-800"
+            className="absolute right-0 top-1/2 flex h-11 w-10 -translate-y-1/2 items-center justify-center rounded text-suelo-500 hover:bg-suelo-100 hover:text-suelo-800"
           >
             <Icono nombre="cerrar" className="h-3.5 w-3.5" />
           </button>
@@ -423,7 +424,7 @@ export function BarraBuscar({ valor, onCambiar, placeholder, agregar }) {
           aria-label="Agregar potrero"
           title="Agregar potrero"
           data-testid="agregar-potrero"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-suelo-300 bg-superficie text-xl leading-none text-campo-700 hover:border-campo-500"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-suelo-300 bg-superficie text-xl leading-none text-campo-700 hover:border-campo-500"
         >
           +
         </Link>
@@ -491,7 +492,7 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, conRaza: conColRaza 
             <UsoBadge uso={usoDe(p)} chico />
             {p.pasto && <PastoMarca valor={p.pasto.altura} corta />}
           </div>
-          <span className="mt-0.5 block truncate md:mt-0">{vacio ? (p.usoActual?.grupo === 'OTRO' ? '' : 'vacío') : categoriasCortas(p.stock.lotes)}</span>
+          <span className="mt-0.5 block break-words md:mt-0 md:truncate">{vacio ? (p.usoActual?.grupo === 'OTRO' ? '' : 'vacío') : categoriasCortas(p.stock.lotes)}</span>
         </div>
       </td>
       <td className={`${celda} ${fondo} ${SOLO_COMPU} overflow-hidden whitespace-nowrap`}>
@@ -542,7 +543,7 @@ function PotreroFila({ potrero: p, todas, par, cargaMaxima, conRaza: conColRaza 
       </td>
       <td className={`${celda} ${fondo} ${SOLO_ANCHA} overflow-hidden`}>
         <div className="truncate" title={vacio ? undefined : [cabezasPorCategoria(p.stock.lotes), lotesConCabezas(p.stock.lotes), p.stock.partidasTexto].filter(Boolean).join(' · ')}>
-          {vacio ? <span className="text-suelo-400">vacío</span> : cabezasPorCategoria(p.stock.lotes)}
+          {vacio ? <span className="text-suelo-500">vacío</span> : cabezasPorCategoria(p.stock.lotes)}
           {/* Los lotes que hay, con sus cabezas ("26-07 · 100 cab"). */}
           {!vacio && (
             <span className="text-xs text-suelo-500" data-testid="lotes-potrero">

@@ -3,10 +3,10 @@ import { useState } from 'react';
 import Icono from './Icono';
 
 export const inputClass =
-  'w-full rounded-md border border-suelo-300 bg-superficie px-4 py-2 text-suelo-900 placeholder-suelo-400 outline-none focus:ring-2 focus:ring-campo-500';
+  'min-h-11 w-full rounded-md border border-suelo-300 bg-superficie px-4 py-2 text-suelo-900 placeholder-suelo-500 outline-none focus:ring-2 focus:ring-campo-500';
 
 export const buttonClass =
-  'w-full rounded-md bg-boton px-4 py-2 font-medium text-white transition hover:bg-boton-hover disabled:opacity-50';
+  'min-h-11 w-full rounded-md bg-boton px-4 py-2 font-medium text-white transition hover:bg-boton-hover disabled:opacity-50';
 
 // Cancelar una carga antes de confirmarla (11/12): borra el borrador del
 // celular y vuelve. Salir con "←" deja el borrador ("¿seguís?").
@@ -16,7 +16,7 @@ export function BotonCancelar({ onCancelar, disabled = false, className = 'mt-2'
       type="button"
       onClick={onCancelar}
       disabled={disabled}
-      className={`${className} w-full rounded-md border border-suelo-300 px-4 py-2 text-sm font-medium text-suelo-800 hover:border-suelo-400 disabled:opacity-50`}
+      className={`${className} min-h-11 w-full rounded-md border border-suelo-300 px-4 py-2 text-sm font-medium text-suelo-800 hover:border-suelo-400 disabled:opacity-50`}
     >
       Cancelar
     </button>

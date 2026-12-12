@@ -45,7 +45,7 @@ export default function LluviaPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-4 sm:py-8">
-      <Link to={inicial ? `/pecuaria/potreros/${inicial}` : '/pecuaria/potreros'} className="text-sm text-campo-600 hover:underline">
+      <Link to={inicial ? `/pecuaria/potreros/${inicial}` : '/pecuaria/potreros'} className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
         ← {inicial ? 'Volver al potrero' : 'Potreros'}
       </Link>
       <h1 className="mt-1 text-2xl font-bold">Anotar lluvia</h1>

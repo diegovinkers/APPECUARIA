@@ -135,7 +135,7 @@ export function VistaTareas({ tipo, titulo, arriba = null, conClima = false }) {
       {arriba}
       <Encabezado titulo={titulo}>
         {puedo('tareas:CREAR') && !form && (
-          <button type="button" onClick={() => setForm({ nueva: true })} className="rounded-md bg-boton px-3 py-1.5 text-sm font-medium text-white hover:bg-boton-hover">
+          <button type="button" onClick={() => setForm({ nueva: true })} className="min-h-11 rounded-md bg-boton px-3 text-sm font-medium text-white hover:bg-boton-hover">
             {textos.nueva}
           </button>
         )}
@@ -168,7 +168,7 @@ export function VistaTareas({ tipo, titulo, arriba = null, conClima = false }) {
             type="button"
             onClick={() => verPestana(estado)}
             aria-pressed={ver === estado}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${ver === estado ? 'border-campo-600 text-campo-700' : 'border-transparent text-suelo-500'}`}
+            className={`-mb-px min-h-11 border-b-2 px-3 text-sm font-medium ${ver === estado ? 'border-campo-600 text-campo-700' : 'border-transparent text-suelo-600'}`}
           >
             {texto}
             {datos && <span className="ml-1 text-suelo-500">({cuantas(tareas, estado)})</span>}
@@ -267,7 +267,7 @@ function Item({ tarea, hoy, conSigla, puedeMarcar, puedeEditar, onMarcar, onEdit
           onClick={() => onMarcar(tarea)}
           aria-label={hecha ? `Volver a pendiente: ${tarea.titulo}` : `Marcar hecha: ${tarea.titulo}`}
           aria-pressed={hecha}
-          className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${hecha ? 'border-campo-600 bg-campo-600 text-white' : 'border-suelo-300 text-transparent hover:border-campo-600'}`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 ${hecha ? 'border-campo-600 bg-campo-600 text-white' : 'border-suelo-300 text-transparent hover:border-campo-600'}`}
         >
           <Icono nombre="check" className="h-5 w-5" />
         </button>

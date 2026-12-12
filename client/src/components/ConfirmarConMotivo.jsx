@@ -60,7 +60,7 @@ export default function ConfirmarConMotivo({ titulo, lineas = [], aviso, boton, 
           <ul className="mt-2 space-y-1 text-sm text-suelo-700" data-testid="que-se-hace">
             {lineas.map((l, i) => (
               <li key={i} className="flex gap-2">
-                <span className="text-suelo-400" aria-hidden="true">
+                <span className="text-suelo-500" aria-hidden="true">
                   •
                 </span>
                 <span>{l}</span>

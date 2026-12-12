@@ -176,9 +176,11 @@ describe('la tabla de potreros', () => {
     // Solo las cabezas (cab/ha tiene su columna, también en el celular), y todo centrado a lo alto.
     expect(cabezas.textContent).toBe('50');
     expect(cabezas.className).toContain('align-middle');
-    // Todas las filas del mismo alto; lo largo se corta con "…" (no baja de renglón).
+    // Las filas tienen un alto mínimo; en el celular, lo largo baja de renglón
+    // en vez de cortarse con "…" (bloque 9, noche del 12/12). En la compu, se corta.
     for (const tr of contenedor.querySelectorAll('tbody tr')) expect(tr.className).toContain('h-[4.5rem]');
-    expect(contenedor.querySelector('[data-testid="linea-celular"] span.truncate')).not.toBeNull();
+    expect(contenedor.querySelector('[data-testid="linea-celular"] span.truncate')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="linea-celular"] span.break-words')).not.toBeNull();
     const titulo = (th) => th.textContent.replace(/[▲▼↕]/g, '').trim();
     const ths = [...contenedor.querySelectorAll('thead th')];
     // Escondidas en el celular (lista aprobada el 02/12): Uso y Pasto aparecen

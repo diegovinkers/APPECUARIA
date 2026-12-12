@@ -39,7 +39,7 @@ export default function AvisosApp() {
   return (
     <>
       {!enLinea && (
-        <div role="status" className="sticky top-0 z-50 bg-amber-600 px-4 py-2 text-center text-sm font-medium text-white">
+        <div role="status" className="sticky top-0 z-50 bg-amber-700 px-4 py-2 text-center text-sm font-medium text-white">
           Sin conexión: no se puede guardar nada hasta que vuelva la señal.
         </div>
       )}
@@ -55,14 +55,14 @@ export default function AvisosApp() {
               <button
                 type="button"
                 onClick={() => updateServiceWorker(true)}
-                className="flex-1 rounded-md bg-boton px-4 py-2 font-medium text-white transition hover:bg-boton-hover"
+                className="min-h-11 flex-1 rounded-md bg-boton px-4 py-2 font-medium text-white transition hover:bg-boton-hover"
               >
                 Actualizar
               </button>
               <button
                 type="button"
                 onClick={() => setHayVersionNueva(false)}
-                className="rounded-md px-4 py-2 text-suelo-700 transition hover:bg-suelo-300/60"
+                className="min-h-11 rounded-md px-4 py-2 text-suelo-700 transition hover:bg-suelo-300/60"
               >
                 Después
               </button>

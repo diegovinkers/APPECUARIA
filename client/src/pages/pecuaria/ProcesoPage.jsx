@@ -188,11 +188,11 @@ export default function ProcesoPage() {
     <main className="flex min-h-full w-full flex-col px-4 lg:px-6 pt-6 sm:pt-10">
       {/* Quien no tiene la página Procesos (el capataz, 11/12) llega desde una ficha: vuelve a ella. */}
       {puedo('pecuaria-procesos:VER') ? (
-        <Link to="/pecuaria/procesos" className="text-sm text-campo-600 hover:underline">
+        <Link to="/pecuaria/procesos" className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
           ← Procesos
         </Link>
       ) : (
-        <button type="button" onClick={() => window.history.back()} className="text-sm text-campo-600 hover:underline">
+        <button type="button" onClick={() => window.history.back()} className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
           ← Volver
         </button>
       )}

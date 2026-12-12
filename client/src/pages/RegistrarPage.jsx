@@ -278,7 +278,7 @@ export default function RegistrarPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
       {!esManga(potrero) && (
-        <Link to={`/pecuaria/potreros/${potrero.id}`} className="text-sm text-campo-600 hover:underline">
+        <Link to={`/pecuaria/potreros/${potrero.id}`} className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
           ← {potrero.nombre}
         </Link>
       )}
@@ -302,7 +302,7 @@ export default function RegistrarPage() {
             type="button"
             aria-pressed={efecto === valor}
             onClick={() => cambiarEfecto(valor)}
-            className={`rounded-md border px-3 py-2 text-sm font-medium ${efecto === valor ? 'border-campo-500 bg-campo-50 text-campo-800' : 'border-suelo-300 text-suelo-700'}`}
+            className={`min-h-11 rounded-md border px-3 py-2 text-sm font-medium ${efecto === valor ? 'border-campo-500 bg-campo-50 text-campo-800' : 'border-suelo-300 text-suelo-700'}`}
           >
             {texto}
           </button>
@@ -320,7 +320,7 @@ export default function RegistrarPage() {
               type="button"
               aria-pressed={tipo?.id === t.id}
               onClick={() => elegirTipo(t)}
-              className={`rounded-full px-3 py-1.5 text-sm ${tipo?.id === t.id ? 'bg-boton text-white' : 'bg-suelo-200/70 text-suelo-700 hover:bg-suelo-300/60'}`}
+              className={`min-h-11 rounded-full px-3 py-1.5 text-sm ${tipo?.id === t.id ? 'bg-boton text-white' : 'bg-suelo-200/70 text-suelo-700 hover:bg-suelo-300/60'}`}
             >
               {t.nombre}
             </button>
@@ -591,7 +591,7 @@ function LineaEntrada({ linea: l, categorias, lotes, potrero, comoLote, onCambia
           inputMode="decimal"
           value={l.peso}
           onChange={(e) => onCambiar('peso', e.target.value)}
-          placeholder="Peso promedio (opcional)"
+          placeholder="kg prom."
           className={inputClass}
           aria-label="Peso promedio"
         />
@@ -606,7 +606,7 @@ function LineaEntrada({ linea: l, categorias, lotes, potrero, comoLote, onCambia
         />
       )}
       {onQuitar && (
-        <button type="button" onClick={onQuitar} className="text-xs text-red-700 hover:underline">
+        <button type="button" onClick={onQuitar} className="inline-flex min-h-11 items-center px-2 text-sm text-red-700 hover:underline">
           Quitar
         </button>
       )}

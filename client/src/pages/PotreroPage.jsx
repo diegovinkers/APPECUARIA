@@ -119,7 +119,7 @@ export default function PotreroPage() {
   return (
     <main className="w-full px-4 lg:px-6 py-4 sm:py-8">
       <div className="flex items-center justify-between gap-2">
-        <Link to="/pecuaria/potreros" className="text-sm text-campo-600 hover:underline">
+        <Link to="/pecuaria/potreros" className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
           ← Potreros
         </Link>
         <MenuAcciones acciones={acciones} onElegir={(m) => (m === 'pasto' ? navigate(rutaPasto({ potrero: potrero.id })) : m === 'lluvia' ? navigate(rutaLluvia({ potrero: potrero.id })) : setModo(m))} />
@@ -455,7 +455,7 @@ function EditarStock({ potrero, onGuardar, onCancelar }) {
               <button
                 type="button"
                 onClick={() => setFilas((fs) => fs.filter((_, j) => j !== i))}
-                className="rounded-md px-3 py-2 text-suelo-600 hover:text-red-700"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-suelo-600 hover:text-red-700"
                 aria-label="Quitar lote"
               >
                 ✕

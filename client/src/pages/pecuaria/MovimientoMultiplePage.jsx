@@ -280,7 +280,7 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">Movimiento {n}</h2>
         {puedeQuitar && (
-          <button type="button" onClick={onQuitar} className="text-sm text-red-700 hover:underline">
+          <button type="button" onClick={onQuitar} className="inline-flex min-h-11 items-center px-2 text-sm text-red-700 hover:underline">
             Quitar
           </button>
         )}

@@ -46,7 +46,9 @@ export function Marca() {
   return (
     <span className="flex shrink-0 items-center gap-1.5">
       <Logo className="h-8 w-8 rounded-lg bg-white p-0.5 lg:h-9 lg:w-9" />
-      <span className="flex flex-col items-start leading-none">
+      {/* En un celular angosto (menos de 380 px) queda solo el logo: así el nombre
+          de la estancia entra entero (bloque 9, noche del 12/12). */}
+      <span className="flex flex-col items-start leading-none max-[379px]:hidden">
         <span className="text-sm font-bold tracking-[0.08em] text-white">SAPSA</span>
         <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-white/75">Pecuaria</span>
       </span>
@@ -61,7 +63,7 @@ export function SelectorEstancia() {
   const { campos, campoId, todas, campo, grupo, setCampoId } = useEstancia();
   if (!campos?.length) return null;
   if (campos.length === 1) {
-    return <span className="min-w-0 max-w-[30vw] truncate rounded-full bg-white/15 px-2.5 py-1 text-xs lg:max-w-[14rem] lg:text-sm">{campo?.nombre}</span>;
+    return <span className="min-w-0 max-w-[45vw] truncate rounded-full bg-white/15 px-2.5 py-1 text-xs lg:max-w-[14rem] lg:text-sm">{campo?.nombre}</span>;
   }
   const { estancias, feedlots } = separarGrupos(campos);
   const opciones = (lista, todos, texto) => (
@@ -80,7 +82,7 @@ export function SelectorEstancia() {
       value={valor}
       onChange={(e) => setCampoId([TODAS, FEEDLOTS].includes(e.target.value) ? e.target.value : Number(e.target.value))}
       aria-label="Estancia"
-      className="min-w-0 max-w-[30vw] truncate rounded-full border-0 bg-white/15 px-2.5 py-1 text-xs text-white lg:max-w-[14rem] lg:text-sm outline-none focus:ring-2 focus:ring-trigo-400 [&_option]:text-suelo-900 [&_optgroup]:text-suelo-900"
+      className="h-11 min-w-0 max-w-[45vw] truncate rounded-full border-0 bg-white/15 px-2.5 text-xs text-white lg:max-w-[14rem] lg:text-sm outline-none focus:ring-2 focus:ring-trigo-400 [&_option]:text-suelo-900 [&_optgroup]:text-suelo-900"
     >
       {feedlots.length === 0 ? (
         opciones(estancias, TODAS, 'Todas las estancias')
@@ -105,7 +107,7 @@ export function SelectorTema() {
   const { preferencia, elegir } = useTema();
   return (
     <div className="px-3 pb-2 pt-1">
-      <p id="titulo-tema" className="mb-1 text-xs text-suelo-500">
+      <p id="titulo-tema" className="mb-1 text-xs text-suelo-600">
         Pantalla
       </p>
       <div role="radiogroup" aria-labelledby="titulo-tema" className="grid grid-cols-3 gap-1 rounded-lg bg-suelo-200/70 p-1">
@@ -116,8 +118,8 @@ export function SelectorTema() {
             role="radio"
             aria-checked={preferencia === valor}
             onClick={() => elegir(valor)}
-            className={`rounded-md px-2 py-1.5 text-xs font-medium ${
-              preferencia === valor ? 'bg-superficie text-campo-700 shadow-sm' : 'text-suelo-600 hover:text-suelo-900'
+            className={`min-h-11 rounded-md px-2 text-xs font-medium ${
+              preferencia === valor ? 'bg-superficie text-campo-700 shadow-sm' : 'text-suelo-700 hover:text-suelo-900'
             }`}
           >
             {texto}
@@ -165,7 +167,14 @@ export function BotonRaza({ compu = false, className = '' }) {
         data-tono={actual.tono}
         className={`flex h-11 items-center gap-1 rounded-md border px-2 text-xs font-semibold lg:px-2.5 lg:text-sm ${ESTILO_TONO[actual.tono]}`}
       >
-        {actual.valor == null ? `Raza: ${actual.texto}` : actual.texto}
+        {/* En el celular, "Raza:" chico arriba de "Todas": ocupa menos ancho. */}
+        {actual.valor == null ? (
+          <span className={compu ? '' : 'flex flex-col items-start leading-tight'}>
+            <span className={compu ? '' : 'text-[10px] font-medium'}>Raza:</span> <span>{actual.texto}</span>
+          </span>
+        ) : (
+          actual.texto
+        )}
         <span aria-hidden="true" className="text-[10px] opacity-75">▾</span>
       </button>
       {abierto && (
@@ -195,7 +204,7 @@ export function BotonRaza({ compu = false, className = '' }) {
                     {f.texto}
                     {elegido && <span className="ml-1 text-campo-700">✓</span>}
                   </span>
-                  <span className="block text-xs text-suelo-500">{f.ayuda}</span>
+                  <span className="block text-xs text-suelo-600">{f.ayuda}</span>
                 </span>
               </button>
             );
@@ -269,7 +278,7 @@ export function ContenidoPanel({ menu, achicado = false, cuentas = {}, onCerrar,
   const { pathname } = useLocation();
   const { campos, campo } = useEstancia();
   const { user } = useAuth();
-  const fila = `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${achicado ? 'justify-center' : ''}`;
+  const fila = `flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm ${achicado ? 'justify-center' : ''}`;
 
   return (
     <nav aria-label="Menú" className="flex h-full flex-col">
@@ -591,7 +600,7 @@ function MarcoInterno() {
       {/* En el celular entran logo, estancia, tema, iniciales y ☰ a 360 px: logo
           un poco más bajo y menos espacio entre cosas (24/11). */}
       <header className={`relative z-30 flex shrink-0 items-center gap-1.5 bg-barra px-3 py-2.5 text-white lg:gap-3 lg:px-4 ${barras ? '' : 'acostado:hidden'}`}>
-        <Link to="/" className="flex shrink-0 items-center" aria-label="SAPSA, ir al inicio">
+        <Link to="/" className="flex min-h-11 min-w-11 shrink-0 items-center" aria-label="SAPSA, ir al inicio">
           <Marca />
         </Link>
         <SelectorEstancia />
@@ -625,7 +634,7 @@ function MarcoInterno() {
           onClick={() => setMenuAbierto((a) => !a)}
           aria-label="Menú"
           aria-expanded={menuAbierto}
-          className="relative rounded-md p-1.5 hover:bg-white/15"
+          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-white/15"
         >
           <Icono nombre={menuAbierto ? 'cerrar' : 'menu'} className="h-6 w-6" />
           {avisosNuevos > 0 && !menuAbierto && (
@@ -674,7 +683,7 @@ function MarcoInterno() {
         >
           <div className="mb-3 flex items-center justify-between">
             <p className="font-semibold">Filtros</p>
-            <button type="button" onClick={() => setFiltrosAbierto(false)} aria-label="Cerrar" className="rounded-md p-1.5 text-suelo-600 hover:bg-suelo-200/70">
+            <button type="button" onClick={() => setFiltrosAbierto(false)} aria-label="Cerrar" className="flex h-11 w-11 items-center justify-center rounded-md text-suelo-600 hover:bg-suelo-200/70">
               <Icono nombre="cerrar" className="h-6 w-6" />
             </button>
           </div>

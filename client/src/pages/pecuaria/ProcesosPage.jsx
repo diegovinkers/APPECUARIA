@@ -50,7 +50,7 @@ export default function ProcesosPage() {
       {hayEstancia && (verTodos || puedeEmpezar) && (
         <BarraAbajo data-testid="barra-procesos">
           {puedeEmpezar && (
-            <Link to="/pecuaria/procesos/nuevo" className="flex-1 rounded-lg bg-boton px-3 py-2 text-center text-sm font-semibold text-white shadow-sm hover:bg-boton-hover">
+            <Link to="/pecuaria/procesos/nuevo" className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-boton px-3 text-center text-sm font-semibold text-white shadow-sm hover:bg-boton-hover">
               + Nuevo proceso
             </Link>
           )}

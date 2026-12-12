@@ -255,7 +255,7 @@ export default function LotePage() {
   return (
     <main className="w-full px-4 lg:px-6 py-6 sm:py-10">
       <div className="flex items-center justify-between gap-2">
-        <Link to="/pecuaria/historial" className="text-sm text-campo-600 hover:underline">
+        <Link to="/pecuaria/historial" className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
           ← Historial
         </Link>
         {puedo('pecuaria:CREAR') && (

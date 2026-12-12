@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ getCategorias: vi.fn(), vistaPreviaMultiple: vi.fn(), registrarMultiple: vi.fn() }));
 vi.mock('../../api/pecuaria', () => api);
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 7 } }) }));
 vi.mock('../../context/EstanciaContext', () => ({
   useEstancia: () => ({ campoId: 1, campo: { id: 1, nombre: 'La Gateada' }, todas: false, campos: [], setCampoId: vi.fn() }),
 }));
@@ -23,6 +24,7 @@ vi.mock('../../hooks/usePotreros', () => ({
 }));
 
 const { default: MovimientoMultiplePage, pasoParaApi } = await import('./MovimientoMultiplePage.jsx');
+const { leerBorrador } = await import('../../borrador');
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let contenedor;
@@ -38,6 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   contenedor.remove();
+  localStorage.clear();
 });
 
 const elegir = (etiqueta, valor) => {
@@ -62,6 +65,18 @@ async function montar() {
 }
 
 describe('Movimiento múltiple', () => {
+  it('guarda un borrador mientras se carga, y Cancelar lo borra (12/12)', async () => {
+    await montar();
+    expect(leerBorrador(7)).toBeNull();
+    elegir('Potrero de origen del movimiento 1', 1);
+    elegir('Lote del movimiento 1', 11);
+    const b = leerBorrador(7);
+    expect(b.tipo).toBe('multiple');
+    expect(b.estado.pasos[0]).toMatchObject({ potreroOrigenId: '1', loteOrigenId: '11' });
+    await act(async () => boton('Cancelar').click());
+    expect(leerBorrador(7)).toBeNull();
+  });
+
   it('avisa si se mezclan categorías y ofrece el movimiento que libera el potrero', async () => {
     await montar();
     elegir('Potrero de origen del movimiento 1', 1);

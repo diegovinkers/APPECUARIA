@@ -166,6 +166,18 @@ export function faltanDatos(tipo, lotes, datosLote = {}) {
 }
 
 // "Contaste 43 de 45: faltan 2" (antes de confirmar un recuento).
+// ¿Hay algo escrito? (datos de los lotes o los comunes). Sirve para preguntar
+// antes de borrar al cambiar de evento (12/12). Lo vacío ('', null) no cuenta.
+export function algunDato(datos) {
+  const lleno = (v) => {
+    if (v == null || v === '' || v === false) return false;
+    if (Array.isArray(v)) return v.some(lleno);
+    if (typeof v === 'object') return Object.values(v).some(lleno);
+    return true;
+  };
+  return lleno(datos ?? {});
+}
+
 export function textoRecuento(contadas, enApp) {
   const fmt = (n) => Number(n).toLocaleString('es-UY');
   const base = `Contaste ${fmt(contadas)} de ${fmt(enApp)}`;

@@ -15,6 +15,7 @@ import Icono from '../../components/Icono';
 import { esDestete, formularioDe, guardarRecientes, leerRecientes, potrerosParaDestete, rutaDestete, tiposDeEvento } from '../../navegacion/eventos';
 import {
   SIN_ELEGIR,
+  algunDato,
   buscar,
   cambiarSeleccion,
   cuerpoEvento,
@@ -73,6 +74,12 @@ export default function EventoPage() {
   const [campoContexto, setCampoContexto] = useState(contexto.potrero || contexto.lote ? undefined : null);
   const [elegida, setElegida] = useState(guardado?.elegida ?? null);
   const [paso, setPaso] = useState(guardado ? Math.min(guardado.paso ?? 0, 2) : params.get('tipo') ? 1 : 0);
+  // Hasta qué paso se llegó: se puede volver a tocar cualquiera, para atrás o
+  // para adelante, sin perder lo cargado (12/12).
+  const [visitado, setVisitado] = useState(guardado ? Math.min(guardado.visitado ?? guardado.paso ?? 0, 2) : params.get('tipo') ? 1 : 0);
+  useEffect(() => setVisitado((v) => Math.max(v, paso)), [paso]);
+  // Cambiar de evento con datos cargados: se pregunta antes de borrar (12/12).
+  const [cambiarA, setCambiarA] = useState(null);
   const [sel, setSel] = useState(guardado?.sel ?? SIN_ELEGIR);
   const [conInicial, setConInicial] = useState(Boolean(guardado));
   const [busqueda, setBusqueda] = useState('');
@@ -175,8 +182,26 @@ export default function EventoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [potreros, tipo, conInicial]);
 
-  function elegirTipo(t) {
+  // Lo que se pierde si se cambia de evento: los datos escritos, la nota y los
+  // animales elegidos a mano (los de la ficha de donde se abrió se vuelven a
+  // elegir solos).
+  const hayDatos =
+    elegidos.some((l) => {
+      const d = datosLote[l.loteId];
+      return algunDato(d) && JSON.stringify(d) !== JSON.stringify(datosSugeridos(tipo, l));
+    }) ||
+    algunDato(comunes) ||
+    Boolean(nota.trim()) ||
+    (elegidos.length > 0 && !(contexto.potrero || contexto.lote));
+
+  function elegirTipo(t, { confirmado = false } = {}) {
+    if (tipo && t.id !== tipoId && hayDatos && !confirmado) {
+      setCambiarA(t);
+      return;
+    }
+    setCambiarA(null);
     if (t.id !== tipoId) {
+      setVisitado(1);
       setTipoId(t.id);
       setDeProceso(null);
       setDatosLote({});
@@ -211,6 +236,7 @@ export default function EventoPage() {
     estado: {
       tipoId,
       paso,
+      visitado,
       sel,
       datosLote,
       comunes,
@@ -232,23 +258,32 @@ export default function EventoPage() {
     else navigate('/pecuaria/historial?ver=eventos');
   }
 
+  // Los datos de cada lote elegido (los que ya estaban se quedan).
+  const prepararDatos = () =>
+    setDatosLote((d) => Object.fromEntries(elegidos.map((l) => [l.loteId, d[l.loteId] ?? datosSugeridos(tipo, l)])));
+
+  async function revisar() {
+    setOcupado(true);
+    try {
+      const { data } = await vistaPreviaEventoRegistro(cuerpo());
+      setPrevia(data);
+      setPaso(3);
+    } catch (error) {
+      setErrors(getErrorMessages(error, 'No se pudo revisar el evento'));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   async function seguir() {
     setErrors([]);
-    if (paso === 1) {
-      // Lo sugerido para los lotes que todavía no tienen datos.
-      setDatosLote((d) => Object.fromEntries(elegidos.map((l) => [l.loteId, d[l.loteId] ?? datosSugeridos(tipo, l)])));
+    if (paso === 0) {
+      setPaso(1);
+    } else if (paso === 1) {
+      prepararDatos();
       setPaso(2);
     } else if (paso === 2) {
-      setOcupado(true);
-      try {
-        const { data } = await vistaPreviaEventoRegistro(cuerpo());
-        setPrevia(data);
-        setPaso(3);
-      } catch (error) {
-        setErrors(getErrorMessages(error, 'No se pudo revisar el evento'));
-      } finally {
-        setOcupado(false);
-      }
+      await revisar();
     } else if (paso === 3) {
       setOcupado(true);
       try {
@@ -286,10 +321,15 @@ export default function EventoPage() {
     else navigate('/pecuaria/historial?ver=eventos', { state: { aviso } });
   }
 
-  const irA = (i) => {
+  // Tocar un paso: para atrás, derecho; para adelante, lo mismo que "Seguir" en
+  // los del medio (la revisión se vuelve a pedir, por si algo cambió).
+  async function irA(i) {
     setErrors([]);
-    setPaso(i);
-  };
+    if (i <= paso) return setPaso(i);
+    if (paso <= 1 && i >= 2) prepararDatos();
+    if (i === 3) await revisar();
+    else setPaso(i);
+  }
 
   if (hecho) {
     return (
@@ -325,6 +365,14 @@ export default function EventoPage() {
           })
           .filter(Boolean)
       : [];
+  // Hasta dónde se puede ir tocando los pasos: lo ya visitado, si lo del medio está completo.
+  const completoHasta = !tipo
+    ? 0
+    : preguntaProceso || cargandoProcesos || esDestete(tipo) || !elegidos.length
+      ? 1
+      : faltanDatos(tipo, elegidos, datosLote) || (ofreceManga && porManga == null)
+        ? 2
+        : 3;
   const seguirDeshabilitado =
     (paso === 1 && !elegidos.length) || !tipo || (paso === 2 && (faltanDatos(tipo, elegidos, datosLote) || (ofreceManga && porManga == null)));
 
@@ -332,8 +380,9 @@ export default function EventoPage() {
     <Camino
       titulo={tipo?.nombre ?? 'Anotar un evento'}
       actual={paso}
+      visitado={Math.min(visitado, completoHasta)}
       onIr={irA}
-      onSeguir={paso === 0 || preguntaProceso || esDestete(tipo) ? null : seguir}
+      onSeguir={(paso === 0 && !tipo) || preguntaProceso || (paso === 1 && esDestete(tipo)) ? null : seguir}
       onCancelar={cancelar}
       textoSeguir={paso === 3 ? 'Confirmar' : paso === 2 ? 'Revisar' : 'Seguir'}
       puedeSeguir={!seguirDeshabilitado}
@@ -348,8 +397,26 @@ export default function EventoPage() {
 
       {paso === 0 && tipos && (
         <section aria-label="Qué">
-          <p className="mb-3 text-sm text-suelo-600">¿Qué les hiciste? Siguen donde estaban.</p>
-          <ListaEventos tipos={tipos} onElegir={elegirTipo} />
+          {cambiarA && (
+            <div role="alert" data-testid="cambiar-evento" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <p>
+                Ya cargaste datos de {tipo?.nombre}. Si cambiás a {cambiarA.nombre}, se borran.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => elegirTipo(cambiarA, { confirmado: true })}
+                  className="min-h-11 rounded-md bg-boton px-4 font-semibold text-white hover:bg-boton-hover"
+                >
+                  Cambiar a {cambiarA.nombre}
+                </button>
+                <button type="button" onClick={() => setCambiarA(null)} className="min-h-11 rounded-md border border-suelo-300 bg-superficie px-4 font-medium text-suelo-800">
+                  Seguir con {tipo?.nombre}
+                </button>
+              </div>
+            </div>
+          )}
+          <ListaEventos tipos={tipos} onElegir={elegirTipo} marcado={tipoId} />
         </section>
       )}
 

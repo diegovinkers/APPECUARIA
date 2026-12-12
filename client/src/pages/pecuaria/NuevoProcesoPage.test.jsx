@@ -114,6 +114,9 @@ describe('nuevo proceso', () => {
       expect.objectContaining({ modalidad: 'TOROS', lineas: [{ loteId: 1, reparto: [{ potreroId: 13, cabezas: 20, toros: 1 }] }] }),
     );
     expect(contenedor.textContent).toContain('20 → P13, lote Lote V · P13');
+    // El último botón dice lo que hace, y "Cancelar" está arriba (12/12).
+    expect(boton('Empezar el entore')).toBeTruthy();
+    expect(boton('Cancelar')).toBeTruthy();
   });
 
   it('IATF: pregunta cuántas se van a inseminar, y el reparto cuenta solo esas (captura de Diego, 24/11)', async () => {
@@ -249,7 +252,7 @@ describe('toros uno por uno y otra tanda (fase 6)', () => {
     await click(boton('Revisar'));
     expect(api.vistaPreviaEtapa).toHaveBeenCalledWith('7', 'TANDA', expect.objectContaining({ lineas: [{ loteId: 1 }] }));
     expect(api.vistaPreviaProceso).not.toHaveBeenCalled();
-    await click(boton('Confirmar'));
+    await click(boton('Sumar la tanda'));
     expect(api.registrarEtapa).toHaveBeenCalledWith('7', 'TANDA', expect.objectContaining({ lineas: [{ loteId: 1 }] }));
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/procesos/7');
   });

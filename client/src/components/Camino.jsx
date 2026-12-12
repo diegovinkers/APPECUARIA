@@ -1,13 +1,34 @@
-// El camino de pasos (eventos, 20/11): qué → a quién → datos → revisar y
-// confirmar. Es genérico: arriba los pasos (los anteriores se pueden tocar para
-// volver sin perder lo cargado), en el medio el paso actual y abajo, fija, la
+// El camino de pasos (eventos, 20/11): evento → animales → datos → confirmar.
+// Es genérico: arriba los pasos, en el medio el paso actual y abajo, fija, la
 // barra con "Atrás" y el botón para seguir. Botones de 44 px como mínimo.
-//   pasos: ['Qué', 'A quién', 'Datos', 'Revisar'] · actual: índice (0, 1...)
-//   onIr(i): volver a un paso anterior · onSeguir: el botón principal
+//   pasos: ['Evento', 'Animales', 'Datos', 'Confirmar'] · actual: índice (0, 1...)
+//   visitado: hasta qué paso se puede ir tocando el círculo (12/12: cualquiera
+//     que ya pasaste, para atrás o para adelante, sin perder lo cargado).
+//     Sin él, solo los anteriores.
+//   onIr(i): ir a ese paso · onSeguir: el botón principal
 //   onCancelar: "Cancelar" arriba, al lado del título (borra el borrador, 11/12)
-export const PASOS_EVENTO = ['Qué', 'A quién', 'Datos', 'Revisar'];
+export const PASOS_EVENTO = ['Evento', 'Animales', 'Datos', 'Confirmar'];
 
-export default function Camino({ titulo, pasos = PASOS_EVENTO, actual, onIr, onSeguir, onCancelar, textoSeguir = 'Seguir', puedeSeguir = true, ocupado = false, ayuda, children }) {
+// Los procesos (nuevo proceso, etapas) siguen usando sus nombres de adentro
+// ('A quién', 'Revisar'...): en pantalla se ven como los de los eventos.
+const NOMBRE_VISIBLE = { Qué: 'Tipo', 'A quién': 'Animales', Revisar: 'Confirmar' };
+export const nombreDePaso = (p) => NOMBRE_VISIBLE[p] ?? p;
+
+export default function Camino({
+  titulo,
+  pasos = PASOS_EVENTO,
+  actual,
+  visitado,
+  onIr,
+  onSeguir,
+  onCancelar,
+  textoSeguir = 'Seguir',
+  puedeSeguir = true,
+  ocupado = false,
+  ayuda,
+  children,
+}) {
+  const hasta = Math.max(visitado ?? actual, actual);
   return (
     <main className="mx-auto flex min-h-full max-w-3xl flex-col px-4 pt-3 sm:pt-6">
       {(titulo || onCancelar) && (
@@ -18,36 +39,46 @@ export default function Camino({ titulo, pasos = PASOS_EVENTO, actual, onIr, onS
               type="button"
               onClick={onCancelar}
               disabled={ocupado}
-              className="ml-auto min-h-9 shrink-0 rounded-md border border-suelo-300 px-3 text-sm font-medium text-suelo-800 disabled:opacity-50"
+              className="ml-auto min-h-11 shrink-0 rounded-md border border-suelo-300 px-4 text-sm font-medium text-suelo-800 disabled:opacity-50"
             >
               Cancelar
             </button>
           )}
         </div>
       )}
-      <ol className="mt-2 flex items-center gap-1 text-xs" aria-label="Pasos">
+      <ol className="mt-2 flex items-start gap-1 text-xs" aria-label="Pasos">
         {pasos.map((p, i) => {
-          const hecho = i < actual;
+          const pasado = i < actual;
+          const sePuede = onIr && i !== actual && i <= hasta && !ocupado;
           const contenido = (
             <>
               <span
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                  i === actual ? 'bg-boton text-white' : hecho ? 'bg-campo-100 text-campo-700' : 'bg-suelo-200 text-suelo-500'
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+                  i === actual
+                    ? 'bg-boton text-white'
+                    : i <= hasta
+                      ? 'border border-campo-300 bg-campo-100 text-campo-800'
+                      : 'bg-suelo-200 text-suelo-700'
                 }`}
               >
                 {i + 1}
               </span>
-              <span className={`truncate ${i === actual ? 'font-semibold text-suelo-900' : 'text-suelo-500'}`}>{p}</span>
+              <span className={`max-w-full truncate ${i === actual ? 'font-semibold text-suelo-900' : 'text-suelo-700'}`}>{nombreDePaso(p)}</span>
             </>
           );
           return (
-            <li key={p} className="flex min-w-0 flex-1 items-center" aria-current={i === actual ? 'step' : undefined}>
-              {hecho && onIr ? (
-                <button type="button" onClick={() => onIr(i)} className="flex min-h-11 min-w-0 items-center gap-1 hover:underline">
+            <li key={p} className="flex min-w-0 flex-1 justify-center" aria-current={i === actual ? 'step' : undefined}>
+              {sePuede ? (
+                <button
+                  type="button"
+                  onClick={() => onIr(i)}
+                  aria-label={`${pasado ? 'Volver a' : 'Ir a'} ${nombreDePaso(p)}`}
+                  className="flex min-w-0 flex-col items-center gap-0.5 hover:underline"
+                >
                   {contenido}
                 </button>
               ) : (
-                <span className="flex min-h-11 min-w-0 items-center gap-1">{contenido}</span>
+                <span className="flex min-w-0 flex-col items-center gap-0.5">{contenido}</span>
               )}
             </li>
           );

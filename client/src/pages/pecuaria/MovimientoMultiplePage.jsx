@@ -11,6 +11,7 @@ import { categoriasDeRaza, motivoRaza } from '../../components/razas';
 import { ElegirEstancia, SinEstancia } from './comun';
 import { EsqueletoFicha } from '../../components/Esqueleto';
 import AvisoRaza from '../../components/AvisoRaza';
+import useBorrador, { useBorradorARestaurar } from '../../hooks/useBorrador';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-xs text-suelo-500';
@@ -53,10 +54,13 @@ export default function MovimientoMultiplePage() {
   const { campoId, campo, todas } = useEstancia();
   const { potreros, errors: erroresCarga } = usePotrerosParaElegir(campoId);
   const [categorias, setCategorias] = useState([]);
-  const siguiente = useRef(2);
-  const [pasos, setPasos] = useState([pasoVacio(1)]);
-  const [fecha, setFecha] = useState(hoy());
-  const [nota, setNota] = useState('');
+  // Lo que se estaba cargando, si se volvió con "Seguir" (borrador, 12/12):
+  // salir de la pantalla ya no borra los pasos.
+  const guardado = useBorradorARestaurar();
+  const siguiente = useRef(guardado?.siguiente ?? 2);
+  const [pasos, setPasos] = useState(() => (guardado?.pasos?.length ? guardado.pasos : [pasoVacio(1)]));
+  const [fecha, setFecha] = useState(guardado?.fecha ?? hoy());
+  const [nota, setNota] = useState(guardado?.nota ?? '');
   const [previa, setPrevia] = useState(null);
   const [errors, setErrors] = useState([]);
   const [ocupado, setOcupado] = useState(false);
@@ -147,6 +151,17 @@ export default function MovimientoMultiplePage() {
 
   useEffect(() => setPrevia(null), [cuerpo]);
 
+  const { borrar } = useBorrador({
+    tipo: 'multiple',
+    titulo: `Movimiento múltiple · ${pasos.length} ${pasos.length === 1 ? 'movimiento' : 'movimientos'}`,
+    estado: { pasos, fecha, nota, siguiente: siguiente.current },
+    listo: Boolean(potreros),
+  });
+  function cancelar() {
+    borrar();
+    navigate('/pecuaria/historial');
+  }
+
   async function verPrevia() {
     setErrors([]);
     try {
@@ -160,6 +175,7 @@ export default function MovimientoMultiplePage() {
     setOcupado(true);
     try {
       const { data } = await registrarMultiple(cuerpo);
+      borrar();
       const total = data.pasos.reduce((s, p) => s + p.cabezas, 0);
       navigate('/pecuaria/historial', {
         state: { aviso: `Listo: movimiento múltiple de ${data.pasos.length} ${data.pasos.length === 1 ? 'paso' : 'pasos'} (${formatNumero(total)} cabezas).` },
@@ -172,10 +188,15 @@ export default function MovimientoMultiplePage() {
 
   const encabezado = (
     <div>
-      <Link to="/pecuaria/historial" className="text-sm text-campo-600 hover:underline">
-        ← Movimientos
-      </Link>
-      <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Movimiento múltiple</h1>
+      <div className="flex items-center justify-between gap-3">
+        <Link to="/pecuaria/historial" className="inline-flex min-h-11 items-center text-sm text-campo-700 hover:underline">
+          ← Historial
+        </Link>
+        <button type="button" onClick={cancelar} disabled={ocupado} className="min-h-11 rounded-md border border-suelo-300 px-4 text-sm font-medium text-suelo-800 disabled:opacity-50">
+          Cancelar
+        </button>
+      </div>
+      <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Movimiento múltiple</h1>
       <AvisoRaza />
       <p className="text-sm text-suelo-600">
         {campo ? `${campo.nombre}. ` : ''}Varios movimientos que se guardan juntos: por ejemplo, terneros del A al B y, para hacerles lugar, lo

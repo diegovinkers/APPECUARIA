@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { crearProceso, getProceso, getProcesos, getToros, registrarEtapa, vistaPreviaEtapa, vistaPreviaProceso } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
@@ -75,6 +75,7 @@ export function textoQuedan({ lote, entran, repartidas, iatf, modalidad = iatf ?
 
 export default function NuevoProcesoPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { id: tandaDe } = useParams();
   // Nuevo entore de las paridas de un proceso (fase 7): ?desde=<id del proceso>.
   const [params] = useSearchParams();
@@ -205,6 +206,18 @@ export default function NuevoProcesoPage() {
     return Number.isInteger(n) && n > 0 ? n : l.cabezas;
   };
 
+  // El último botón dice lo que hace (12/12): "Empezar el entore".
+  const textoConfirmar = tandaDe
+    ? 'Sumar la tanda'
+    : conCurso
+      ? 'Guardar el proceso'
+      : ({ TOROS: 'Empezar el entore', IATF: 'Empezar la IATF', TE: 'Empezar la transferencia' }[modalidad] ?? 'Empezar el proceso');
+  // "Cancelar" arriba, como en los eventos (12/12): vuelve a donde estaba.
+  function cancelar() {
+    if (location.key !== 'default') navigate(-1);
+    else navigate(tandaDe ? `/pecuaria/procesos/${tandaDe}` : '/pecuaria/procesos');
+  }
+
   async function seguir() {
     setErrors([]);
     if (nombrePaso !== 'Revisar' && pasos[paso + 1] !== 'Revisar') return setPaso(paso + 1);
@@ -257,7 +270,8 @@ export default function NuevoProcesoPage() {
         setPaso(i);
       }}
       onSeguir={seguir}
-      textoSeguir={nombrePaso === 'Revisar' ? 'Confirmar' : pasos[paso + 1] === 'Revisar' ? 'Revisar' : 'Seguir'}
+      onCancelar={cancelar}
+      textoSeguir={nombrePaso === 'Revisar' ? textoConfirmar : pasos[paso + 1] === 'Revisar' ? 'Revisar' : 'Seguir'}
       puedeSeguir={nombrePaso === 'Qué' || (lotes.length > 0 && !(nombrePaso === 'A quién' && vaciasAIatf) && !(nombrePaso === 'Dónde' && faltaLugar))}
       ocupado={ocupado}
       ayuda={lotes.length ? textoAyuda(lotes, entran, modalidad, nombrePaso) : null}

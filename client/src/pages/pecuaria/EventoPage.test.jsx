@@ -222,7 +222,7 @@ describe('el camino de 4 pasos', () => {
   it('qué → a quién → datos → revisar → confirmar; se vuelve atrás sin perder lo cargado', async () => {
     await montar('/pecuaria/eventos/nuevo?tipo=24');
     expect(contenedor.querySelector('h1').textContent).toBe('Vacuna aftosa');
-    expect(pasoActual()).toMatch(/2A quién/);
+    expect(pasoActual()).toMatch(/2Animales/);
     // Sin nada elegido no se puede seguir.
     expect(seguir().disabled).toBe(true);
     await click(casilla('10.3 · Terneros'));
@@ -234,7 +234,7 @@ describe('el camino de 4 pasos', () => {
     await escribir(producto, 'Bivalente');
     // Atrás: lo elegido sigue; adelante otra vez: el producto sigue.
     await click(boton('Atrás'));
-    expect(pasoActual()).toMatch(/2A quién/);
+    expect(pasoActual()).toMatch(/2Animales/);
     expect(casilla('10.3 · Terneros').checked).toBe(true);
     await click(seguir());
     expect([...contenedor.querySelectorAll('input')].some((i) => i.value === 'Bivalente')).toBe(true);
@@ -243,7 +243,7 @@ describe('el camino de 4 pasos', () => {
     expect(api.vistaPreviaEventoRegistro).toHaveBeenCalledWith(
       expect.objectContaining({ tipoId: 24, nivel: 'LOTE', lineas: [{ loteId: 101 }], datos: { producto: 'Bivalente' } }),
     );
-    expect(pasoActual()).toMatch(/4Revisar/);
+    expect(pasoActual()).toMatch(/4Confirmar/);
     expect(contenedor.querySelector('[data-testid="oracion"]').textContent).toBe('Vas a anotar Vacuna aftosa en 1 lote, 80 cabezas, el 20/11/2026.');
 
     await click(boton('Confirmar'));
@@ -262,7 +262,7 @@ describe('el camino de 4 pasos', () => {
     await click(boton('Hacer otro igual'));
 
     expect(contenedor.querySelector('h1').textContent).toBe('Vacuna aftosa');
-    expect(pasoActual()).toMatch(/2A quién/);
+    expect(pasoActual()).toMatch(/2Animales/);
     expect(casilla('12 · Novillos').checked).toBe(false);
     expect(seguir().disabled).toBe(true);
     await click(casilla('10.3 · Vacas'));
@@ -280,13 +280,54 @@ describe('el camino de 4 pasos', () => {
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/historial?ver=eventos');
   });
 
-  it('el paso 1 (qué) se puede tocar para cambiar el tipo', async () => {
+  it('el paso 1 (evento) se puede tocar para cambiar el tipo', async () => {
     await montar('/pecuaria/eventos/nuevo?tipo=24');
-    await click(botones().find((b) => b.textContent.includes('Qué')));
-    expect(pasoActual()).toMatch(/1Qué/);
+    await click(contenedor.querySelector('button[aria-label="Volver a Evento"]'));
+    expect(pasoActual()).toMatch(/1Evento/);
     await click(boton('Recuento'));
     expect(contenedor.querySelector('h1').textContent).toBe('Recuento');
-    expect(pasoActual()).toMatch(/2A quién/);
+    expect(pasoActual()).toMatch(/2Animales/);
+  });
+
+  it('volver al paso 1 deja el evento marcado, con "Seguir", sin borrar lo elegido (12/12)', async () => {
+    await montar('/pecuaria/eventos/nuevo?tipo=24');
+    await click(casilla('12 · Novillos'));
+    await click(contenedor.querySelector('button[aria-label="Volver a Evento"]'));
+    expect(contenedor.querySelector('[data-testid="boton-evento"][aria-pressed="true"]')).not.toBeNull();
+    expect(contenedor.textContent).not.toContain('Siguen donde estaban');
+    await click(boton('Seguir'));
+    expect(pasoActual()).toMatch(/2Animales/);
+    expect(casilla('12 · Novillos').checked).toBe(true);
+  });
+
+  it('se puede ir para adelante tocando un paso ya visitado (12/12)', async () => {
+    await montar('/pecuaria/eventos/nuevo?tipo=24');
+    await click(casilla('12 · Novillos'));
+    await click(seguir());
+    expect(pasoActual()).toMatch(/3Datos/);
+    await click(contenedor.querySelector('button[aria-label="Volver a Evento"]'));
+    expect(contenedor.querySelector('button[aria-label="Ir a Datos"]')).not.toBeNull();
+    // Confirmar todavía no se visitó: no se puede tocar.
+    expect(contenedor.querySelector('button[aria-label="Ir a Confirmar"]')).toBeNull();
+    await click(contenedor.querySelector('button[aria-label="Ir a Datos"]'));
+    expect(pasoActual()).toMatch(/3Datos/);
+  });
+
+  it('cambiar de evento con animales elegidos pregunta antes de borrar (12/12)', async () => {
+    await montar('/pecuaria/eventos/nuevo?tipo=24');
+    await click(casilla('12 · Novillos'));
+    await click(contenedor.querySelector('button[aria-label="Volver a Evento"]'));
+    await click(boton('Recuento'));
+    const aviso = contenedor.querySelector('[data-testid="cambiar-evento"]');
+    expect(aviso.textContent).toContain('Si cambiás a Recuento, se borran');
+    // "Seguir con…" no cambia nada.
+    await click(boton('Seguir con'));
+    expect(contenedor.querySelector('[data-testid="cambiar-evento"]')).toBeNull();
+    expect(contenedor.querySelector('h1').textContent).not.toBe('Recuento');
+    await click(boton('Recuento'));
+    await click(boton('Cambiar a Recuento'));
+    expect(contenedor.querySelector('h1').textContent).toBe('Recuento');
+    expect(pasoActual()).toMatch(/2Animales/);
   });
 
   it('si la vista previa da un error, se queda en los datos y lo muestra', async () => {
@@ -467,7 +508,7 @@ describe('procesos: ¿de qué proceso?', () => {
     api.getProcesos.mockResolvedValue({ data: abiertos });
     await montar('/pecuaria/eventos/nuevo?tipo=16');
     await click(boton('Anotarla suelta'));
-    expect(pasoActual()).toMatch(/2A quién/);
+    expect(pasoActual()).toMatch(/2Animales/);
     expect(casilla('10.3 · Vacas')).toBeTruthy();
   });
 
@@ -494,7 +535,7 @@ describe('procesos: ¿de qué proceso?', () => {
     api.getProcesos.mockResolvedValue({ data: [] });
     await montar('/pecuaria/eventos/nuevo?tipo=16');
     expect(contenedor.querySelector('[data-testid="de-proceso"]')).toBeNull();
-    expect(pasoActual()).toMatch(/2A quién/);
+    expect(pasoActual()).toMatch(/2Animales/);
   });
 });
 

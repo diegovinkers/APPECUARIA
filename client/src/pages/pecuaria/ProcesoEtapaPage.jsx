@@ -20,6 +20,7 @@ import {
   quienesSeVan,
   separarIatf,
   textoBotonEtapa,
+  textoGuardarEtapa,
   totalDiagnostico,
 } from '../../components/procesos';
 import { EsqueletoFicha } from '../../components/Esqueleto';
@@ -317,7 +318,7 @@ export default function ProcesoEtapaPage() {
         setPaso(i);
       }}
       onSeguir={ficha ? seguir : null}
-      textoSeguir={nombrePaso === 'Revisar' ? 'Confirmar' : cfg.pasos[paso + 1] === 'Revisar' ? 'Revisar' : 'Seguir'}
+      textoSeguir={nombrePaso === 'Revisar' ? textoGuardarEtapa(etapa) : cfg.pasos[paso + 1] === 'Revisar' ? 'Revisar' : 'Seguir'}
       puedeSeguir={puedeSeguir}
       ocupado={ocupado}
       ayuda={

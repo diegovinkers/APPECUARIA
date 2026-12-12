@@ -273,7 +273,7 @@ export default function HistorialDetallePage() {
 
       {fila.eventos && (
         <section className="mt-4 text-sm">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-suelo-500">{fila.eventos.length === 1 ? 'Dónde' : `En ${fila.eventos.length} lotes`}</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-suelo-500">{fila.eventos.length === 1 ? 'Lote' : `En ${fila.eventos.length} lotes`}</h2>
           <ul className="mt-1 divide-y divide-suelo-200 rounded-lg border border-suelo-200">
             {fila.eventos.map((e) => {
               const corregir = conRevertir && corregibleEvento(e);

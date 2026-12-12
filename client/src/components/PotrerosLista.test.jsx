@@ -112,7 +112,7 @@ describe('la tabla de potreros', () => {
     // Con los lotes que hay y sus cabezas (lotes en grupos, 02/12): acá el lote se llama "2 · Vacas".
     expect(filas[1]).toEqual(['2', 'Campo natural', '10', '50', '50 Vacas · 2 · Vacas · 50 cab', '—', '—', '—', '5']);
     expect(filas[2][4]).toBe('vacío');
-    expect(textoCompu(contenedor.querySelector('tfoot'))).toMatch(/Total.*3 de 3.*19.*60.*cabezas.*3,16/);
+    expect(textoCompu(contenedor.querySelector('tfoot'))).toMatch(/Total.*3 potreros.*19.*60.*cabezas.*3,16/);
   });
 
   it('con área utilizable: "40 de 50" (y "40/50 ha" en el celular); el cab/ha del total la usa', () => {

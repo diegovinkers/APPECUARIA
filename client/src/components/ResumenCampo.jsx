@@ -3,6 +3,7 @@ import { BotonOjo, ConPlata, MarcaPlata, Plata, usePlata } from './Plata';
 import { formatNumero, formatUsd, formatUsdCorto } from './pecuaria';
 import { ESTILO_TONO, GENERAL, TODAS_DE_RAZA, estiloRaza, filtrosRaza, hayDeRaza, nombreFiltro, tonoDeRaza } from './razas';
 import Icono from './Icono';
+import { BotonInfo, TextoInfo, useInfo } from './Info';
 
 export const NOMBRE_GRUPO = { CN: 'CN', VERDEO: 'Verdeos', CORRAL: 'Corral', OTRO: 'Otro', MANGA: 'Manga' };
 // La tinta de cada grupo en los gráficos (index.css, --color-grupo-*).
@@ -53,10 +54,15 @@ const linkCelda = 'block rounded px-1 -mx-1 hover:bg-campo-50 hover:text-campo-7
 // sola vez, al lado del título (05/12). accion: algo más a la derecha del
 // título (por ejemplo, Gráfico | Tabla).
 export function Seccion({ titulo, ayuda, children, testid, plata = false, accion = null }) {
+  // La explicación, en el ⓘ al lado del título (12/12): no en pantalla.
+  const info = useInfo();
   return (
     <section className="mt-8" data-testid={testid}>
       <div className="mb-2.5 flex min-h-7 items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-suelo-500">{titulo}</h2>
+        <h2 className="flex items-center text-xs font-semibold uppercase tracking-wider text-suelo-600">
+          {titulo}
+          {ayuda && <BotonInfo abierto={info.abierto} onClick={info.alternar} controla={info.id} etiqueta={`Cómo se lee: ${titulo}`} />}
+        </h2>
         {(plata || accion) && (
           <span className="flex items-center gap-2">
             {accion}
@@ -64,8 +70,12 @@ export function Seccion({ titulo, ayuda, children, testid, plata = false, accion
           </span>
         )}
       </div>
+      {ayuda && info.abierto && (
+        <div className="mb-2.5">
+          <TextoInfo id={info.id}>{ayuda}</TextoInfo>
+        </div>
+      )}
       {children}
-      {ayuda && <p className="mt-2 text-xs leading-relaxed text-suelo-500">{ayuda}</p>}
     </section>
   );
 }
@@ -331,7 +341,8 @@ export function TablaResumen({ resumen }) {
 export function CargaPorGrupo({ porGrupo, lugares = null, manga = 0, total = null }) {
   // Un servidor viejo no manda `total`: los grupos con animales, como antes.
   const conTotal = (porGrupo ?? []).some((g) => g.total != null);
-  const grupos = (porGrupo ?? []).filter((g) => (conTotal ? g.total > 0 : g.potreros > 0 && g.cabezas > 0));
+  // Los grupos sin ganado no se muestran (12/12): no aportan nada.
+  const grupos = (porGrupo ?? []).filter((g) => g.cabezas > 0 && (conTotal ? g.total > 0 : g.potreros > 0));
   if (!grupos.length) return null;
   const fila = 'flex items-center justify-between gap-3 px-4 py-3';
   return (
@@ -363,7 +374,6 @@ export function CargaPorGrupo({ porGrupo, lugares = null, manga = 0, total = nul
           <span className="flex items-center gap-2 font-semibold">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${COLOR_GRUPO.MANGA}`} aria-hidden="true" />
             Manga
-            <span className="text-sm font-normal text-suelo-600">(no es un potrero)</span>
           </span>
           <span className="text-lg font-bold tabular-nums">{formatNumero(manga)}</span>
         </li>

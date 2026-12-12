@@ -288,7 +288,7 @@ export default function MoverPage() {
       )}
 
       <section className="space-y-4 rounded-lg border border-suelo-200 p-4">
-        <h2 className="font-semibold">{destete ? '1. Cuántos terneros se destetan' : '1. Cuántos salen'}</h2>
+        <h2 className="font-semibold">{destete ? '1. ¿Cuántos terneros se destetan?' : cambioCategoria ? '1. ¿Cuántas cambian?' : '1. ¿Cuántas van?'}</h2>
         <div className="grid grid-cols-2 gap-3">
           <label className={etiqueta}>
             Cabezas <span className="text-suelo-500">(hay {formatNumero(lote.cabezas)})</span>
@@ -337,7 +337,9 @@ export default function MoverPage() {
 
       {!porManga && (
       <section className="mt-4 space-y-4 rounded-lg border border-suelo-200 p-4">
-        <h2 className="font-semibold">2. A dónde van</h2>
+        <h2 className="font-semibold">{cambioCategoria && mismoPotrero ? '2. Categoría nueva' : '2. ¿A dónde van?'}</h2>
+        {/* En un cambio de categoría no se van a ningún lado (12/12): sin el potrero. */}
+        {!(cambioCategoria && mismoPotrero) && (
         <select value={destinoId} onChange={(e) => setDestinoId(e.target.value)} required className={inputClass} aria-label="Potrero de destino">
           <option value="">Elegí el potrero de destino…</option>
           {desdeManga && !destete && <option value={origen.id}>Manga (apartar acá)</option>}
@@ -355,13 +357,16 @@ export default function MoverPage() {
               );
             })}
         </select>
+        )}
 
         {destino && (
           <div className="space-y-3">
+            {!(cambioCategoria && mismoPotrero) && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-suelo-600">
               <UsoBadge uso={destino.usoActual} />
               {destino.stock?.cabHa != null && <span>{formatNumero(destino.stock.cabHa, 2)} cab/ha hoy</span>}
             </div>
+            )}
 
             {n <= lote.cabezas && (
               <p className="rounded-md bg-campo-50 px-3 py-2 text-sm text-suelo-800" data-testid="mismo-lote">
@@ -370,7 +375,7 @@ export default function MoverPage() {
             )}
 
             <label className={etiqueta}>
-              {mismoPotrero ? 'Categoría nueva' : 'Categoría de los que van'}
+              {cambioCategoria && mismoPotrero ? 'Pasan a' : mismoPotrero ? 'Categoría nueva' : 'Categoría de los que van'}
               <select
                 value={categoriaNueva}
                 onChange={(e) => setCategoriaNueva(e.target.value)}
@@ -489,12 +494,47 @@ export default function MoverPage() {
       )}
       {previa && <Impacto previa={previa} />}
 
-      <button type="button" disabled={!previa || ocupado || (reparto && !partidasAMano)} onClick={confirmar} className={`${buttonClass} mt-6`}>
-        {ocupado ? 'Registrando…' : porManga ? 'Llevar a la Manga' : destete ? 'Confirmar destete' : 'Confirmar movimiento'}
+      {/* Antes de confirmar, una sola frase con lo que va a pasar (12/12). */}
+      {previa && (
+        <p className="mt-6 text-base font-medium text-suelo-900" data-testid="frase-confirmar">
+          {fraseMover({
+            n,
+            categoria: lote.categoria,
+            origen: origen?.nombre,
+            destino: destino?.nombre,
+            porManga,
+            destete,
+            mismoPotrero,
+            categoriaNueva: categorias.find((c) => String(c.id) === String(categoriaNueva))?.nombre,
+            desdeManga,
+          })}
+        </p>
+      )}
+      <button type="button" disabled={!previa || ocupado || (reparto && !partidasAMano)} onClick={confirmar} className={`${buttonClass} ${previa ? 'mt-3' : 'mt-6'}`}>
+        {ocupado ? 'Guardando…' : botonMover({ porManga, destete, mismoPotrero, categoriaNueva })}
       </button>
       <BotonCancelar onCancelar={cancelar} disabled={ocupado} />
     </main>
   );
+}
+
+// El botón dice lo que hace (12/12).
+export function botonMover({ porManga, destete, mismoPotrero, categoriaNueva }) {
+  if (porManga) return 'Llevar a la Manga';
+  if (destete) return 'Guardar destete';
+  if (mismoPotrero && categoriaNueva) return 'Guardar cambio de categoría';
+  return 'Guardar movimiento';
+}
+
+// "Vas a mover 45 Vacas invernar de 46 a 46.1." (12/12)
+export function fraseMover({ n, categoria, origen, destino, porManga, destete, mismoPotrero, categoriaNueva, desdeManga }) {
+  const cab = `${formatNumero(n)} ${categoria}`;
+  const de = desdeManga ? 'de la Manga' : origen ? `de ${origen}` : '';
+  if (porManga) return `Vas a llevar ${cab} ${de} a la Manga.`.replace(/\s+/g, ' ');
+  if (mismoPotrero) return categoriaNueva ? `Vas a pasar ${cab} ${desdeManga ? 'en la Manga' : `de ${origen}`} a ${categoriaNueva}.` : `Vas a apartar ${cab} ${desdeManga ? 'en la Manga' : `en ${origen}`}.`;
+  const verbo = destete ? 'destetar' : 'mover';
+  const como = categoriaNueva ? `, como ${categoriaNueva}` : '';
+  return `Vas a ${verbo} ${cab} ${de} a ${destino}${como}.`.replace(/\s+/g, ' ');
 }
 
 export function tituloMover({ porManga, destete, cambioCategoria, desdeManga }) {

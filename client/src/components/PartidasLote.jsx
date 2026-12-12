@@ -15,6 +15,13 @@ export const TAMANOS = [
   ['COLA', 'Cola'],
 ];
 const NOMBRE_FALTA = { origen: 'el origen', zafra: 'la zafra', nacimiento: 'el nacimiento', compra: 'la fecha de compra' };
+
+// "Falta el origen, la zafra y el nacimiento."
+export function textoFalta(falta = []) {
+  const n = falta.map((k) => NOMBRE_FALTA[k] ?? k);
+  if (!n.length) return '';
+  return `Falta ${n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n.at(-1)}` : n[0]}.`;
+}
 const botonChico = 'rounded-md bg-boton px-3 py-1.5 text-sm font-medium text-white hover:bg-boton-hover disabled:opacity-50';
 
 // Lo que se manda al completar: solo lo escrito; el motivo si se corrige.
@@ -116,6 +123,9 @@ function Completar({ loteId, partida, esSuperadmin, onListo, onCancelar }) {
 export function DeDondeSon({ loteId, partidas = [], puedeEditar, esSuperadmin, onListo }) {
   const [abierta, setAbierta] = useState(null);
   if (!partidas.length) return null;
+  // Si a todas les falta lo mismo, se dice una sola vez, abajo (12/12).
+  const faltas = [...new Set(partidas.filter((p) => p.falta?.length).map((p) => textoFalta(p.falta)))];
+  const unaVez = faltas.length === 1 && partidas.filter((p) => p.falta?.length).length > 1 ? faltas[0] : null;
   return (
     <section className="mt-4 rounded-lg border border-suelo-200 bg-superficie px-4 py-3" aria-label="De dónde son">
       <p className="font-semibold">De dónde son</p>
@@ -129,7 +139,7 @@ export function DeDondeSon({ loteId, partidas = [], puedeEditar, esSuperadmin, o
                 {formatNumero(p.cabezas)} cab
               </span>
             </div>
-            {p.falta?.length > 0 && <p className="text-xs text-amber-800">Falta {p.falta.map((k) => NOMBRE_FALTA[k] ?? k).join(', ')}.</p>}
+            {p.falta?.length > 0 && !unaVez && <p className="text-xs text-amber-800">{textoFalta(p.falta)}</p>}
             {puedeEditar && abierta !== p.id && (p.falta?.length > 0 || esSuperadmin) && (
               <button type="button" onClick={() => setAbierta(p.id)} className="text-xs text-campo-600 hover:underline">
                 {p.falta?.length > 0 ? 'Completar' : 'Corregir'}
@@ -150,6 +160,11 @@ export function DeDondeSon({ loteId, partidas = [], puedeEditar, esSuperadmin, o
           </li>
         ))}
       </ul>
+      {unaVez && (
+        <p className="mt-2 text-xs text-amber-800" data-testid="falta-una-vez">
+          {unaVez}
+        </p>
+      )}
       {partidas.some((p) => p.estimado) && <p className="mt-2 text-xs text-suelo-500">≈ = estimado: lo que ya estaba se repartió por proporción al mover.</p>}
     </section>
   );

@@ -95,7 +95,9 @@ describe('entradas y salidas con la Manga', () => {
   it('una compra por la Manga: sin potrero, manda porManga y la estancia, y va a la ficha de la operación', async () => {
     await montar('/pecuaria/registrar?efecto=ENTRA&manga=1&campo=1&tipo=COMPRA');
     expect(api.getManga).toHaveBeenCalledWith(1);
-    expect(contenedor.querySelector('h1').textContent).toBe('Entrada por la Manga');
+    // El tipo vino del "+": el título lo dice y no se vuelve a preguntar (12/12).
+    expect(contenedor.querySelector('h1').textContent).toBe('Compra por la Manga');
+    expect(contenedor.textContent).not.toContain('Qué pasó');
     expect(contenedor.textContent).toContain('A la Manga de Estancia Ejemplo, en lotes nuevos.');
     expect(contenedor.textContent).not.toMatch(/[Oo]peración/);
     // Sin selector de potrero ni de entrada/salida, y sin sumar a un lote que ya está.
@@ -110,14 +112,14 @@ describe('entradas y salidas con la Manga', () => {
     expect(contenedor.textContent).toContain('En la Manga ya hay 30 Terneros de otro trabajo');
 
     api.registrarEntradaSalida.mockResolvedValue({ data: { movimientos: [{ cabezas: 10 }], operacion: { id: 47, tipo: 'MANGA', estado: 'ABIERTA', cabezasEnManga: 10 } } });
-    await act(async () => boton('Confirmar compra').click());
+    await act(async () => boton('Guardar compra').click());
     await act(async () => {});
     expect(contenedor.querySelector('[data-testid="lugar"]').textContent).toBe('/pecuaria/operaciones/47');
   });
 
   it('una venta desde la Manga: el lote de la Manga, y a la ficha de la operación', async () => {
     await montar('/pecuaria/registrar?efecto=SALE&potrero=99&lote=991&tipo=VENTA');
-    expect(contenedor.querySelector('h1').textContent).toBe('Salida desde la Manga');
+    expect(contenedor.querySelector('h1').textContent).toBe('Venta desde la Manga');
     // La Manga aparece en el selector (no está en la lista de potreros).
     const potrero = [...contenedor.querySelectorAll('label')].find((l) => l.textContent.startsWith('Potrero')).querySelector('select');
     expect(potrero.value).toBe('99');
@@ -128,7 +130,8 @@ describe('entradas y salidas con la Manga', () => {
     await escribir(contenedor.querySelector('[aria-label="Cabezas que salen"]'), '30');
     await esperarPrevia();
     expect(api.vistaPreviaEntradaSalida.mock.calls.at(-1)[0]).toMatchObject({ loteId: 991, cabezas: 30 });
-    await act(async () => boton('Confirmar venta').click());
+    expect(contenedor.querySelector('[data-testid="frase-confirmar"]').textContent).toMatch(/^Vas a vender 30 /);
+    await act(async () => boton('Guardar venta').click());
     await act(async () => {});
     expect(contenedor.querySelector('[data-testid="lugar"]').textContent).toBe('/pecuaria/operaciones/45');
   });

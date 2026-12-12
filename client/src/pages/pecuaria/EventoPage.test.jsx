@@ -106,7 +106,9 @@ const escribir = async (el, valor) => {
   });
 };
 const casilla = (lote) => [...contenedor.querySelectorAll('label')].find((l) => l.textContent.includes(lote))?.querySelector('input[type="checkbox"]');
-const seguir = () => boton('Seguir') ?? boton('Revisar') ?? boton('Confirmar');
+// El último botón dice lo que guarda (12/12): "Guardar recuento", "Guardar pesada"…
+const guardar = () => [...contenedor.querySelectorAll('button')].find((b) => /^Guardar /.test(b.textContent.trim()));
+const seguir = () => boton('Seguir') ?? boton('Revisar') ?? guardar();
 
 beforeEach(() => {
   permisos.lista = JEFE;
@@ -179,7 +181,7 @@ describe('por la Manga (operaciones, fase 3)', () => {
     api.registrarEventoRegistro.mockResolvedValue({
       data: { grupoId: 'g1', eventos: [], oracion: 'Anotaste Vacuna aftosa en 1 lote, 80 cabezas', operacion: { id: 45, tipo: 'MANGA', estado: 'ABIERTA', cabezasEnManga: 110 } },
     });
-    await click(boton('Confirmar'));
+    await click(guardar());
     expect(texto()).toContain('Quedan 110 en la Manga.');
     await click(boton('Listo'));
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/operaciones/45');
@@ -246,7 +248,7 @@ describe('el camino de 4 pasos', () => {
     expect(pasoActual()).toMatch(/4Confirmar/);
     expect(contenedor.querySelector('[data-testid="oracion"]').textContent).toBe('Vas a anotar Vacuna aftosa en 1 lote, 80 cabezas, el 20/11/2026.');
 
-    await click(boton('Confirmar'));
+    await click(guardar());
     expect(api.registrarEventoRegistro).toHaveBeenCalledTimes(1);
     expect(contenedor.querySelector('[data-testid="hecho"]').textContent).toMatch(/^Anotaste Vacuna aftosa/);
   });
@@ -258,7 +260,7 @@ describe('el camino de 4 pasos', () => {
     const fecha = contenedor.querySelector('input[type="date"]');
     await escribir(fecha, '2026-11-18');
     await click(boton('Revisar'));
-    await click(boton('Confirmar'));
+    await click(guardar());
     await click(boton('Hacer otro igual'));
 
     expect(contenedor.querySelector('h1').textContent).toBe('Vacuna aftosa');
@@ -275,7 +277,7 @@ describe('el camino de 4 pasos', () => {
     await click(casilla('12 · Novillos'));
     await click(seguir());
     await click(boton('Revisar'));
-    await click(boton('Confirmar'));
+    await click(guardar());
     await click(boton('Listo'));
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/historial?ver=eventos');
   });
@@ -395,7 +397,7 @@ describe('a quién', () => {
     await click(casilla('12 · Novillos'));
     await click(seguir());
     await click(boton('Revisar'));
-    await click(boton('Confirmar'));
+    await click(guardar());
     act(() => root.unmount());
     root = createRoot(contenedor);
     await montar('/pecuaria/eventos/nuevo?tipo=24');

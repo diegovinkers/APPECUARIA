@@ -59,6 +59,25 @@ const BOTON_ETAPA = {
 };
 export const textoBotonEtapa = (clave) => BOTON_ETAPA[clave] ?? 'Registrar';
 
+// El último botón de cada etapa dice lo que guarda (12/12).
+const GUARDAR_ETAPA = {
+  INSEMINACION: 'Guardar inseminación',
+  FIN_INSEMINACION: 'Terminar la inseminación',
+  DECISION: 'Guardar decisión',
+  FIN_SERVICIO: 'Guardar fin del servicio',
+  REPASO: 'Guardar repaso',
+  DIAGNOSTICO: 'Guardar ecografía',
+  REVISION: 'Guardar revisión',
+  ABORTO: 'Guardar abortos',
+  PARICION: 'Guardar parición',
+  FIN_PARICION: 'Terminar la parición',
+  DESTETE: 'Guardar destete',
+  TOROS: 'Guardar toros',
+  TANDA: 'Sumar la tanda',
+  BAJA: 'Guardar baja',
+};
+export const textoGuardarEtapa = (clave) => GUARDAR_ETAPA[clave] ?? 'Guardar';
+
 // Las etapas que ya tienen su pantalla (las demás llegan en los pasos siguientes).
 export const ETAPAS_CON_PANTALLA = new Set(['INSEMINACION', 'FIN_INSEMINACION', 'FIN_SERVICIO', 'REPASO', 'ABORTO', 'DIAGNOSTICO', 'REVISION', 'DECISION', 'PARICION', 'FIN_PARICION', 'DESTETE', 'TOROS', 'BAJA']);
 
@@ -415,15 +434,17 @@ export const ESTILO_SUGERENCIA = {
 export const estiloSugerencia = (estado) => ESTILO_SUGERENCIA[estado] ?? ESTILO_SUGERENCIA.PENDIENTE;
 
 // Lo corto que va en la lista: "faltan 5 días", "hoy", "atrasada 3 días".
-export function diasCorto(item) {
+// corto (12/12, en el tablero): "faltan 265 d", para que no se corte.
+export function diasCorto(item, { corto = false } = {}) {
   if (!item) return '';
+  const dias = (n) => (corto ? `${n} d` : n === 1 ? '1 día' : `${n} días`);
   if (item.estado === 'HOY') return item.hasta ? 'en curso' : 'hoy';
   if (item.estado === 'ATRASADA') {
     const n = item.hasta ? null : -item.dias;
-    return n ? `atrasada ${n === 1 ? '1 día' : `${n} días`}` : 'atrasada';
+    return n ? `atrasada ${dias(n)}` : 'atrasada';
   }
   if (item.dias == null) return '';
-  return item.dias === 1 ? 'falta 1 día' : `faltan ${item.dias} días`;
+  return item.dias === 1 ? `falta ${dias(1)}` : `faltan ${dias(item.dias)}`;
 }
 
 // A dónde lleva "Registrar" de una sugerencia: la pantalla de su etapa (que

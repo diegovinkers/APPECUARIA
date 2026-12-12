@@ -11,6 +11,7 @@ import { EsqueletoLista } from '../../components/Esqueleto';
 import { filtrarBusqueda, textosPotrero } from '../../components/busqueda';
 import { cerrarTecladoConEnter } from '../../hooks/useTeclado';
 import useBorrador, { useBorradorARestaurar } from '../../hooks/useBorrador';
+import Info from '../../components/Info';
 import { fechaDeAtajo, lecturasParaGuardar, numeroMm, resumenCarga, textoMm, valorDe } from '../../components/lluvia';
 
 const hoy = () => new Date().toLocaleDateString('sv-SE');
@@ -209,7 +210,7 @@ function Carga({ campo, inicial, onCambiarEstancia }) {
       </div>
 
       <label className="mt-4 block text-sm font-semibold text-suelo-800">
-        ¿Cuánto llovió? mm para todos
+        Lo que marcó el pluviómetro (mm)
         <input
           aria-label="mm para todos"
           inputMode="decimal"
@@ -221,7 +222,10 @@ function Carga({ campo, inicial, onCambiarEstancia }) {
           className={`${inputClass} mt-1 text-lg ${invalidoParaTodos ? 'border-red-500' : ''}`}
         />
       </label>
-      <p className="mt-1 text-xs text-suelo-600">Anotá lo que marcó y vacialo. Después cambiá los potreros donde llovió distinto; si dejás uno vacío, queda sin dato.</p>
+      <p className="mt-1 text-xs text-suelo-600">
+        Va para todos los potreros; abajo cambiás donde llovió distinto.
+        <Info etiqueta="Cómo se anota">Anotá lo que marcó y vaciá el pluviómetro. Un potrero que dejes vacío queda sin dato (no es 0).</Info>
+      </p>
       {invalidoParaTodos && <p className="mt-1 text-xs text-red-700">Número no válido (de 0 a 500)</p>}
 
       <label className="mt-3 flex items-center gap-2 rounded-md border border-suelo-300 bg-superficie px-3 py-2">
@@ -282,14 +286,16 @@ function Carga({ campo, inicial, onCambiarEstancia }) {
           {/* El botón queda a mano mientras se baja por la lista. */}
           <div className="sticky bottom-0 -mx-4 mt-3 bg-suelo-50/95 px-4 py-3 backdrop-blur">
             <p className="mb-2 text-xs text-suelo-600" data-testid="resumen-lluvia">
-              Se anotan {resumen.anotan} · {plural(resumen.corregidos, 'corregido', 'corregidos')} · {resumen.sinDato} sin dato
+              {[plural(resumen.anotan, 'potrero', 'potreros'), resumen.corregidos > 0 && plural(resumen.corregidos, 'corregido', 'corregidos'), resumen.sinDato > 0 && `${resumen.sinDato} sin dato`]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
             <div className="flex gap-2">
               <button type="button" onClick={cancelar} disabled={ocupado} className="shrink-0 rounded-md border border-suelo-300 bg-superficie px-4 text-sm font-medium text-suelo-800 disabled:opacity-50">
                 Cancelar
               </button>
               <button type="button" disabled={!lecturas.length || hayInvalidos || ocupado} onClick={guardar} className={buttonClass}>
-                {ocupado ? 'Guardando…' : lecturas.length ? `Guardar (${plural(lecturas.length, 'potrero', 'potreros')})` : 'Escribí los mm'}
+                {ocupado ? 'Guardando…' : lecturas.length ? 'Guardar lluvia' : 'Escribí los mm'}
               </button>
             </div>
           </div>

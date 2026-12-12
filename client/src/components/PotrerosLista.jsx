@@ -320,6 +320,12 @@ export default function PotrerosLista({ potreros, todas = false, agregar = null 
       ) : (
         // La caja ocupa el alto libre; la tabla scrollea adentro (títulos y Total fijos).
         <div className="@container flex min-h-0 flex-1 flex-col" data-testid="caja-potreros">
+          {/* Qué quieren decir las letras del pasto (12/12), si hay alguna. */}
+          {visibles.some((p) => p.pasto) && (
+            <p className="mb-1 shrink-0 text-xs text-suelo-600 acostado:hidden" data-testid="leyenda-pasto">
+              Pasto: B = bajo · M = medio · A = alto
+            </p>
+          )}
           <div className="min-h-0 overflow-y-auto overflow-x-hidden rounded-lg border border-suelo-300 bg-superficie" data-testid="tabla-potreros">
             <table className="w-full table-fixed border-separate border-spacing-0 text-left text-[15px]">
               <thead className="text-xs text-suelo-600">
@@ -359,12 +365,12 @@ export default function PotrerosLista({ potreros, todas = false, agregar = null 
                     Total{hayFiltros ? ' filtrado' : ''}
                     <span className="text-xs font-normal text-suelo-600 md:hidden">
                       {' · '}
-                      {hayFiltros ? `${visibles.length} de ${potreros.length}` : visibles.length}
+                      {hayFiltros ? `${visibles.length} de ${potreros.length} potreros` : `${visibles.length} potreros`}
                       {nombreCategoria && ` · ${nombreCategoria}`}
                     </span>
                   </td>
                   <td className={`${pie} ${SOLO_COMPU} z-10 truncate whitespace-nowrap font-normal text-suelo-600`} title={`${visibles.length} de ${potreros.length} potreros`}>
-                    {visibles.length} de {potreros.length}
+                    {hayFiltros ? `${visibles.length} de ${potreros.length}` : `${visibles.length} potreros`}
                   </td>
                   {columnas.length === COLUMNAS.length && <td className={`${pie} ${SOLO_COMPU} z-10 truncate font-normal text-suelo-600`}>{f.raza ? nombreFiltro(f.raza) : ''}</td>}
                   <td className={`${pie} z-10 text-right tabular-nums`}>{formatNumero(resumen.hectareas)}</td>

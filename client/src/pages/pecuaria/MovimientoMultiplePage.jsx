@@ -455,7 +455,7 @@ function Previa({ previa, ocupado, onConfirmar, onVolver }) {
       </div>
       <div className="flex gap-2">
         <button type="button" disabled={ocupado} onClick={onConfirmar} className={`${buttonClass} sm:w-auto`}>
-          {ocupado ? 'Guardando…' : 'Confirmar todo'}
+          {ocupado ? 'Guardando…' : 'Guardar los movimientos'}
         </button>
         <button type="button" onClick={onVolver} className="px-4 text-sm text-suelo-600">
           Cambiar algo

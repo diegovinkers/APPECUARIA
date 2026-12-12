@@ -385,7 +385,7 @@ export default function EventoPage() {
       onIr={irA}
       onSeguir={(paso === 0 && !tipo) || preguntaProceso || (paso === 1 && esDestete(tipo)) ? null : seguir}
       onCancelar={cancelar}
-      textoSeguir={paso === 3 ? 'Confirmar' : paso === 2 ? 'Revisar' : 'Seguir'}
+      textoSeguir={paso === 3 ? `Guardar ${(tipo?.nombre ?? 'evento').toLowerCase()}` : paso === 2 ? 'Revisar' : 'Seguir'}
       puedeSeguir={!seguirDeshabilitado}
       ocupado={ocupado}
       ayuda={paso >= 1 && !esDestete(tipo) ? textoElegidos : null}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { editarLote, getLote } from '../api/pecuaria';
 import { getErrorMessages } from '../api/axios';
 import { ErrorList, Notice, inputClass } from '../components/ui';
@@ -184,6 +184,7 @@ function CambiarNombre({ nombre, automatico, onGuardar, onCancelar }) {
 
 export default function LotePage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const puedo = usePuede();
   const { user } = useAuth();
   const location = useLocation();
@@ -256,9 +257,14 @@ export default function LotePage() {
   return (
     <main className="w-full px-4 lg:px-6 py-6 sm:py-10">
       <div className="flex items-center justify-between gap-2">
-        <Link to="/pecuaria/historial" className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline">
-          ← Historial
-        </Link>
+        {/* Vuelve a la pantalla de antes (12/12); si se entró directo, a Potreros. */}
+        <button
+          type="button"
+          onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/pecuaria/potreros'))}
+          className="inline-flex min-h-11 items-center text-sm text-campo-600 hover:underline"
+        >
+          ← Volver
+        </button>
         {puedo('pecuaria:CREAR') && (
           <div className="relative">
             <button type="button" aria-label="Más opciones" aria-expanded={menu} onClick={() => setMenu(!menu)} className="rounded-md border border-suelo-300 px-3 py-1 text-lg leading-none text-suelo-700 hover:bg-suelo-100">
@@ -349,7 +355,7 @@ export default function LotePage() {
       {/* Lo que se le hizo sin moverlo (pesadas, vacunas...): botón Eventos. */}
       <h2 className="mb-2 mt-8 text-lg font-semibold">Eventos</h2>
       {eventos.length === 0 ? (
-        <p className="text-suelo-600">Todavía no tiene eventos (pesadas, vacunas…). Se anotan con el botón Eventos.</p>
+        <p className="text-suelo-600">Todavía no tiene eventos. Se anotan con el +.</p>
       ) : (
         <ul className="space-y-2" data-testid="eventos-lote">
           {eventos.map((e) => (

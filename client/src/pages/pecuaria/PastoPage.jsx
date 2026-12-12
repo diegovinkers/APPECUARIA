@@ -228,7 +228,7 @@ function Recorrida({ campo, inicial, onCambiarEstancia }) {
                 Cancelar
               </button>
               <button type="button" disabled={!lecturas.length || ocupado} onClick={guardar} className={buttonClass}>
-                {ocupado ? 'Guardando…' : lecturas.length ? `Guardar (${lecturas.length} ${lecturas.length === 1 ? 'potrero' : 'potreros'})` : 'Marcá al menos un potrero'}
+                {ocupado ? 'Guardando…' : lecturas.length ? `Guardar pasto (${lecturas.length} ${lecturas.length === 1 ? 'potrero' : 'potreros'})` : 'Marcá al menos un potrero'}
               </button>
             </div>
           </div>

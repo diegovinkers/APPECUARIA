@@ -67,6 +67,8 @@ async function montar(etapa) {
   await act(async () => {});
 }
 const boton = (t) => [...contenedor.querySelectorAll('button')].find((b) => b.textContent.trim() === t);
+// El último botón dice lo que guarda (12/12): "Guardar ecografía", "Terminar la parición"…
+const guardar = () => [...contenedor.querySelectorAll('button')].find((b) => /^(Guardar|Terminar|Sumar) /.test(b.textContent.trim()));
 // Un botón de opción (título y detalle), por el título.
 const opcion = (t) => [...contenedor.querySelectorAll('button')].find((b) => b.querySelector('span')?.textContent === t);
 const click = async (el) => act(async () => el.click());
@@ -129,7 +131,7 @@ describe('el diagnóstico (reglas del campo)', () => {
         },
       ],
     });
-    await click(boton('Confirmar'));
+    await click(guardar());
     expect(api.registrarEtapa).toHaveBeenCalledTimes(1);
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/procesos/7');
   });
@@ -221,7 +223,7 @@ describe('la ecografía por la Manga (operaciones, fase 5)', () => {
       lineas: [{ loteId: 1, prenadas: { sin: 40 }, vacias: 10 }],
       decision: [{ loteId: 1, grupos: [{ clave: 'sin', destino: {} }, { clave: 'vacias', destino: { invernada: true }, categoriaId: 5 }] }],
     });
-    await click(boton('Confirmar'));
+    await click(guardar());
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/operaciones/45');
   });
 

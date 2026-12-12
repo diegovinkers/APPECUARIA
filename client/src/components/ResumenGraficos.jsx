@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { usePlata } from './Plata';
 import { formatFecha, formatNumero, formatUsdCorto } from './pecuaria';
 import { COLOR_GRUPO, NOMBRE_GRUPO, aPotreros } from './ResumenCampo';
+import Info from './Info';
 
 // Los gráficos del Resumen para el dueño (05/12): "tipo Power BI", pero
 // hechos con barras y líneas simples (sin librerías), que se leen en el
@@ -177,7 +178,7 @@ export function ValorPorCategoria({ resumen }) {
   if (!visible) {
     return (
       <p className="rounded-xl border border-dashed border-suelo-300 px-4 py-3 text-sm text-suelo-500" data-testid="valor-oculto">
-        Valores ocultos: tocá el ojo para verlos.
+        <span aria-label="Oculto">•••</span>
       </p>
     );
   }
@@ -227,26 +228,32 @@ export function Indicadores({ ind }) {
         <Tile etiqueta="kg PV/ha" valor={dato(ind.kgPvHa)} to={aPotreros({ orden: 'kgHa' })} />
         <Tile etiqueta="UG/ha" valor={dato(ind.ugHa, 2)} to={aPotreros({ orden: 'kgHa' })} />
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-suelo-500" data-testid="origen-peso">
+      {/* Una línea; cómo se calcula, en el ⓘ (12/12). */}
+      <p className="mt-2 text-xs leading-relaxed text-suelo-600" data-testid="origen-peso">
         {conPeso === 0 ? (
-          <>
-            <strong className="text-amber-800">Sin dato:</strong> ningún lote tiene peso y las categorías no tienen peso promedio. Falta cargar una pesada
-            (Anotar evento → Pesada) o el peso de cada categoría en{' '}
-            <Link to="/pecuaria/configuracion" className="text-campo-700 hover:underline">
-              Configuración
-            </Link>
-            .
-          </>
+          <span className="text-amber-800">Sin peso: falta una pesada o el peso de cada categoría.</span>
         ) : (
-          <>
-            Peso del lote: {pct(ind.cabezasPesoLote, ind.cabezas)} % de las cabezas
-            {ind.cabezasPesoCategoria > 0 && ` · estimado por su categoría (≈): ${pct(ind.cabezasPesoCategoria, ind.cabezas)} %`}
-            {ind.cabezasSinPeso > 0 && (
-              <span className="text-amber-800"> · {formatNumero(ind.cabezasSinPeso)} cabezas sin ningún peso (no cuentan en los kilos)</span>
-            )}
-            . Por hectárea, solo los potreros con hectáreas confirmadas ({formatNumero(ind.hectareasCarga)} ha). UG = {formatNumero(ind.kgPorUg)} kg.
-          </>
+          [aprox && '≈ = estimado', ind.cabezasSinPeso > 0 && `${formatNumero(ind.cabezasSinPeso)} cabezas sin peso`].filter(Boolean).join(' · ')
         )}
+        <Info etiqueta="Cómo se calcula">
+          {conPeso === 0 ? (
+            <>
+              Ningún lote tiene peso y las categorías no tienen peso promedio. Se carga con una pesada (en el +, Eventos → Pesada) o con el peso de cada categoría
+              en{' '}
+              <Link to="/pecuaria/configuracion" className="text-campo-700 hover:underline">
+                Configuración
+              </Link>
+              .
+            </>
+          ) : (
+            <>
+              Con el peso del lote: {pct(ind.cabezasPesoLote, ind.cabezas)} % de las cabezas.
+              {ind.cabezasPesoCategoria > 0 && ` Estimado con el peso de su categoría (≈): ${pct(ind.cabezasPesoCategoria, ind.cabezas)} %.`}
+              {ind.cabezasSinPeso > 0 && ` ${formatNumero(ind.cabezasSinPeso)} cabezas sin ningún peso no cuentan en los kilos.`} Por hectárea, solo los
+              potreros con hectáreas confirmadas ({formatNumero(ind.hectareasCarga)} ha). UG = {formatNumero(ind.kgPorUg)} kg.
+            </>
+          )}
+        </Info>
       </p>
     </div>
   );
@@ -301,7 +308,9 @@ export function Evolucion({ datos }) {
             color="trigo"
           />
         ) : (
-          <p className="rounded-xl border border-dashed border-suelo-300 px-4 py-3 text-sm text-suelo-500">Valor oculto: tocá el ojo para verlo.</p>
+          <p className="rounded-xl border border-dashed border-suelo-300 px-4 py-3 text-sm text-suelo-600">
+            <span aria-label="Oculto">•••</span>
+          </p>
         ))}
     </div>
   );

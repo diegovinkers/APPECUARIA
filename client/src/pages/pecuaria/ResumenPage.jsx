@@ -77,6 +77,17 @@ export default function ResumenPage({ arriba = null }) {
   );
 }
 
+// Sin el título "Resumen La Gateada" (12/12): la pestaña ya dice Resumen y
+// la estancia está arriba. Queda la fecha del dato, a la derecha.
+function TituloResumen({ children }) {
+  return (
+    <div className="mb-2 flex min-h-6 items-center justify-end">
+      <h1 className="sr-only">Resumen</h1>
+      {children}
+    </div>
+  );
+}
+
 // "al 13/11/2026", a la derecha del título.
 function AlDia({ fecha }) {
   if (!fecha) return null;
@@ -159,8 +170,7 @@ function CuerpoEstancia({ resumen, evolucion }) {
           <Seccion
             titulo="Valor por categoría"
             plata
-            ayuda={resumen.valor.completo ? null : '* Hay lotes sin precio o sin peso: el valor de esa categoría está incompleto.'}
-          >
+              >
             <ValorPorCategoria resumen={resumen} />
           </Seccion>
         )}
@@ -213,9 +223,9 @@ function ResumenUna({ campoId, raza, onRaza }) {
 
   return (
     <>
-      <Encabezado titulo="Resumen">
+      <TituloResumen>
         <AlDia fecha={resumen?.fecha} />
-      </Encabezado>
+      </TituloResumen>
       <ErrorList errors={errors} />
       <SoloRaza raza={raza} onVerTodo={() => onRaza(null)} />
       {!resumen && !errors.length && <Cargando />}
@@ -266,12 +276,12 @@ export function ResumenFeedlot({ campoId, todas, raza = null, onRaza = () => {} 
 
   return (
     <>
-      <Encabezado titulo="Resumen">
+      <TituloResumen>
         <span className="flex items-center gap-1">
           <AlDia fecha={analisis?.fecha} />
           {analisis?.totales.valorUsd > 0 && <BotonOjo />}
         </span>
-      </Encabezado>
+      </TituloResumen>
       <ErrorList errors={errors} />
       <SoloRaza raza={raza} onVerTodo={() => onRaza(null)} />
       {conDivision && (
@@ -316,9 +326,9 @@ function ResumenTodas({ raza, onRaza }) {
 
   return (
     <>
-      <Encabezado titulo="Resumen">
+      <TituloResumen>
         <AlDia fecha={resumen?.fecha} />
-      </Encabezado>
+      </TituloResumen>
       <ErrorList errors={errors} />
       <SoloRaza raza={raza} onVerTodo={() => onRaza(null)} />
       {!resumen && !errors.length && <Cargando />}

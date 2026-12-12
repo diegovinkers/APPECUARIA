@@ -397,7 +397,7 @@ export const ACCIONES = [
       return {
         titulo: `${v.tipo?.nombre ?? 'Evento'}: ${n(v.cabezas)} cab. en ${v.lotes} ${v.lotes === 1 ? 'lote' : 'lotes'}`,
         renglones: [
-          ...(v.oracion ? [v.oracion.replace(/^Vas a anotar\s*/i, '').replace(/^./, (c) => c.toUpperCase())] : []),
+          ...(v.oracion ? [v.oracion.replace(/^Vas a\s*/i, '').replace(/^./, (c) => c.toUpperCase())] : []),
           ...(v.cambiaStock ? ['Cambia el stock (las cabezas o el peso de los lotes)'] : []),
           ...renglonFecha(v.fecha, hoy),
           ...(cuerpo.nota ? [`Nota: ${cuerpo.nota}`] : []),

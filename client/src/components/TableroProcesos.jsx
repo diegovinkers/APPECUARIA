@@ -75,12 +75,12 @@ export default function TableroProcesos({ tablero, errors, todas }) {
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold leading-tight">{s.nombre}</span>
                     {aviso ? (
-                      <span className={`block truncate text-xs font-semibold ${colorDias(aviso.estado)}`} data-testid={`aviso-${s.clave}`}>
+                      <span className={`block text-xs font-semibold ${colorDias(aviso.estado)}`} data-testid={`aviso-${s.clave}`}>
                         {aviso.estado === 'ATRASADA' && '! '}
                         {aviso.texto}
                       </span>
                     ) : (
-                      <span className="block truncate text-xs text-suelo-500">{grupos.length ? s.sub : 'Sin vacas'}</span>
+                      <span className="block text-xs text-suelo-600">{grupos.length || abierta ? s.sub : s.vacio}</span>
                     )}
                   </span>
                   <span className="shrink-0 text-right leading-tight">
@@ -185,7 +185,8 @@ function FilaGrupo({ g, todas, hoy, conAccion }) {
       data-de-iatf={g.deIatf ? 'true' : undefined}
     >
       <td className={`${celda} ${g.deIatf ? 'border-l-4 border-l-trigo-500' : ''}`}>
-        <Link to={`/pecuaria/procesos/${p.id}`} className="block truncate font-semibold text-campo-800 hover:underline">
+        {/* El nombre en dos renglones, sin cortarse (12/12). */}
+        <Link to={`/pecuaria/procesos/${p.id}`} className="line-clamp-2 break-words font-semibold leading-snug text-campo-800 hover:underline">
           {nombreProceso(p, todas)}
         </Link>
         {/* En el celular, el estado y los potreros van debajo del nombre. */}
@@ -207,9 +208,9 @@ function FilaGrupo({ g, todas, hoy, conAccion }) {
       <td className={celda} data-estado={prox?.estado}>
         {prox ? (
           <>
-            <span className="block truncate text-suelo-800">{prox.nombre}</span>
-            <span className={`block truncate text-xs font-semibold ${colorDias(prox.estado)}`}>
-              {diasCorto(prox) || prox.texto}
+            <span className="line-clamp-2 break-words leading-snug text-suelo-800">{prox.nombre}</span>
+            <span className={`block text-xs font-semibold ${colorDias(prox.estado)}`}>
+              {diasCorto(prox, { corto: true }) || prox.texto}
               <span className="font-normal text-suelo-500 md:hidden"> · {fechaDe(prox)}</span>
             </span>
             {parte != null && (

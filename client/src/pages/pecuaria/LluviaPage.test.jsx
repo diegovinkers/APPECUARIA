@@ -90,7 +90,7 @@ describe('anotar lluvia', () => {
     await montar();
     expect(nombres()).toEqual(['1', '2', '3']);
     expect(guardar().disabled).toBe(true);
-    expect(contenedor.textContent).toMatch(/Anotá lo que marcó y vacialo/);
+    expect(contenedor.textContent).toMatch(/Lo que marcó el pluviómetro/);
     expect(contenedor.textContent).not.toMatch(/clima|estimad/i);
   });
 
@@ -103,7 +103,7 @@ describe('anotar lluvia', () => {
     await escribir(paraTodos(), '25');
     expect(campoDe('1').value).toBe('25');
     expect(campoDe('2').value).toBe('12,5');
-    expect(contenedor.querySelector('[data-testid="resumen-lluvia"]').textContent).toMatch(/Se anotan 3 · 1 corregido · 0 sin dato/);
+    expect(contenedor.querySelector('[data-testid="resumen-lluvia"]').textContent).toBe('3 potreros · 1 corregido');
     await act(async () => guardar().click());
     expect(api.registrarLluvia).toHaveBeenCalledTimes(1);
     const cuerpo = api.registrarLluvia.mock.calls[0][0];

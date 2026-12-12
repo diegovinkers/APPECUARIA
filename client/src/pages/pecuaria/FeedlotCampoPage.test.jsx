@@ -166,7 +166,7 @@ describe('Al feedlot y Sacar a campo', () => {
         movimiento: { cabezas: 120, potreroOrigen: '8.1', potreroDestino: 'C 3', potreroDestinoId: 51, enLaManga: false },
       },
     });
-    await act(async () => boton('Confirmar').click());
+    await act(async () => boton('Mandar al feedlot').click());
     expect(api.registrarFeedlot.mock.calls[0][0]).toEqual(cuerpo);
     expect(contenedor.querySelector('[data-testid="ficha"]')).not.toBeNull();
   });
@@ -199,7 +199,7 @@ describe('Al feedlot y Sacar a campo', () => {
     api.registrarFeedlot.mockResolvedValue({
       data: { direccion: 'ENTRADA', operacion: { id: 46 }, causa: { nombre: 'Recría' }, pasos: [{ paso: 1 }], movimiento: { cabezas: 120, potreroOrigen: '8.1', potreroDestino: 'Manga', potreroDestinoId: 9, enLaManga: true } },
     });
-    await act(async () => boton('Confirmar').click());
+    await act(async () => boton('Mandar al feedlot').click());
     expect(contenedor.querySelector('[data-testid="operacion"]')).not.toBeNull();
   });
 

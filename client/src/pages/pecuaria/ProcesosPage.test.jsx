@@ -122,10 +122,10 @@ describe('la página Procesos', () => {
     const titulos = [...contenedor.querySelectorAll('[data-testid="tablero"] h2 button')];
     expect(titulos.map((b) => b.textContent.replace(/\s+/g, ' '))).toEqual([
       'Inseminación! DIAGNOSTICO: atrasada 2 días80cab · 1 grupo',
-      'EmbrionesSin vacas0cab',
+      'EmbrionesEmpezá una transferencia con "+ Nuevo proceso".0cab',
       'EntoreFIN_SERVICIO: faltan 10 días75cab · 2 grupos35 de IATF',
       'PreñadasPARICION: faltan 10 días165cab · 1 grupo',
-      'Con cría al pieSin vacas0cab',
+      'Con cría al pieAparecen después de la parición.0cab',
     ]);
     expect(titulos.every((b) => b.getAttribute('aria-expanded') === 'false')).toBe(true);
     expect(contenedor.querySelector('[data-testid="fila-grupo"]')).toBeNull();
@@ -133,7 +133,7 @@ describe('la página Procesos', () => {
     // Una fila por grupo: la misma IATF está en Preñadas y en Entore (sus vacías).
     expect(seccion('prenadas').textContent).toMatch(/IATF 2026/);
     expect(seccion('entore').textContent).toMatch(/IATF 2026/);
-    expect(seccion('cria').textContent).toMatch(/No hay vacas con cría al pie/);
+    expect(seccion('cria').textContent).toMatch(/Aparecen después de la parición/);
   });
 
   it('cerrada, debajo del nombre lo más urgente (lo atrasado en rojo); abierta, el subtítulo (25/11)', async () => {
@@ -167,7 +167,7 @@ describe('la página Procesos', () => {
     abrir('iatf', 'entore', 'prenadas');
     const servicio = seccion('iatf').querySelector('[data-testid="fila-grupo"]');
     expect(servicio.textContent).toMatch(/En servicio · Inseminación · P2/);
-    expect(servicio.textContent).toMatch(/atrasada 2 días/);
+    expect(servicio.textContent).toMatch(/atrasada 2 d · /);
     expect(servicio.querySelector('[data-testid="barra-tiempo"]')).not.toBeNull();
     expect(servicio.querySelector('a[href="/pecuaria/procesos/9/etapa/DIAGNOSTICO"]').textContent).toBe('Ecografía');
     expect(servicio.querySelector('a[href="/pecuaria/procesos/9"]').textContent).toBe('IATF vaquillonas');

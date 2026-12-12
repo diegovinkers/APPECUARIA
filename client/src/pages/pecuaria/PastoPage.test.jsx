@@ -93,7 +93,7 @@ describe('la recorrida de pasto', () => {
     expect(guardar().textContent).toBe('Marcá al menos un potrero');
     act(() => botonEn(10, 'Bajo').click());
     act(() => botonEn(12, 'Alto').click());
-    expect(guardar().textContent).toBe('Guardar (2 potreros)');
+    expect(guardar().textContent).toBe('Guardar pasto (2 potreros)');
     await act(async () => guardar().click());
     expect(api.registrarRecorridaPasto).toHaveBeenCalledTimes(1);
     const cuerpo = api.registrarRecorridaPasto.mock.calls[0][0];

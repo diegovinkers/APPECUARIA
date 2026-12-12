@@ -138,8 +138,8 @@ describe('a quién: niveles, varios a la vez y sexo', () => {
     const { agent, tipos, campo, A, V, B, N } = await preparar();
     const body = { tipoId: tipos.VACUNA_AFTOSA.id, nivel: 'CAMPO', campoId: campo.id, fecha: hoy(), datos: { producto: 'Bivalente' } };
     const vista = await previa(agent, body);
-    const [a, m, d] = hoy().split('-');
-    expect(vista.oracion).toBe(`Vas a anotar Vacuna aftosa en toda la estancia Estancia Ejemplo (4 lotes), 270 cabezas, el ${d}/${m}/${a}`);
+    // Una frase de campo (12/12); la fecha, solo si no es hoy.
+    expect(vista.oracion).toMatch(/^Vas a vacunar contra aftosa 270 .+ de toda Estancia Ejemplo \(4 lotes\)$/);
     expect(vista).toMatchObject({ lotes: 4, cabezas: 270, cambiaStock: false, avisos: [] });
 
     const res = await anotar(agent, body);
@@ -156,7 +156,7 @@ describe('a quién: niveles, varios a la vez y sexo', () => {
   it('varios lotes elegidos uno por uno, y una parte de un lote', async () => {
     const { agent, tipos, A, B } = await preparar();
     const vista = await previa(agent, { tipoId: tipos.TRATAMIENTO.id, lineas: [{ loteId: A.id }, { loteId: B.id, cabezas: 20 }] });
-    expect(vista.oracion).toMatch(/^Vas a anotar Otros tratamientos sanitarios en 2 lotes, 120 cabezas, el /);
+    expect(vista.oracion).toMatch(/^Vas a anotar otros tratamientos sanitarios a 120 .+\(2 lotes\)$/);
     const res = await anotar(agent, { tipoId: tipos.TRATAMIENTO.id, lineas: [{ loteId: A.id }, { loteId: B.id, cabezas: 20 }] });
     expect(res.eventos.map((e) => [e.lote.nombre, e.nivel, e.cabezas]).sort()).toEqual([
       ['Lote A', 'LOTE', 100],
@@ -168,7 +168,7 @@ describe('a quién: niveles, varios a la vez y sexo', () => {
     const { agent, tipos, campo, cat, P1 } = await preparar();
     const pot = await anotar(agent, { tipoId: tipos.IDENTIFICACION.id, nivel: 'POTRERO', potreroIds: [P1.id] });
     expect(pot.eventos.map((e) => e.lote.nombre).sort()).toEqual(['Lote A', 'Lote V']);
-    expect(pot.oracion).toMatch(/^Anotaste Caravaneo o señalada en el potrero P1 \(2 lotes\), 180 cabezas/);
+    expect(pot.oracion).toMatch(/^Caravaneaste 180 .+ de P1 \(2 lotes\)$/);
 
     const porCat = await anotar(agent, { tipoId: tipos.CASTRACION.id, nivel: 'CATEGORIA', campoId: campo.id, categoriaId: cat.Terneros });
     expect(porCat.eventos.map((e) => [e.lote.nombre, e.nivel])).toEqual([['Lote A', 'CATEGORIA']]);

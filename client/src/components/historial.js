@@ -184,6 +184,15 @@ function filaOperacion(op, items, campoId) {
   };
 }
 
+// La segunda línea de una carga de eventos: el proceso, el dato y las
+// categorías, sin repetir una categoría que ya dice el nombre del proceso
+// ("Servicio 2026-27 · Vacas paridas", no "… · Vacas paridas · Vacas paridas").
+export function subDeEventos(proceso, dato, categorias = []) {
+  const ya = [proceso, dato].filter(Boolean).join(' ').toLowerCase();
+  const cats = categorias.filter((c) => c && !ya.includes(c.toLowerCase()));
+  return [proceso, dato, cats.join(', ')].filter(Boolean).join(' · ');
+}
+
 // Una fila de una carga de eventos suelta (lo que se anotó junto).
 function filaEventos(lista, campoId) {
   const eventos = [...lista].sort((a, b) => a.id - b.id);
@@ -205,7 +214,7 @@ function filaEventos(lista, campoId) {
     tipo: `${e.etapaNombre ?? e.tipo.nombre}${n > 1 ? ` (${n} lotes)` : ''}`,
     proceso: e.proceso?.nombre ?? null,
     dato,
-    sub: [e.proceso?.nombre, dato, unicos(eventos.map((x) => x.categoria)).join(', ')].filter(Boolean).join(' · '),
+    sub: subDeEventos(e.proceso?.nombre, dato, unicos(eventos.map((x) => x.categoria))),
     partes,
     donde: lugares.length ? textoRecorrido(partes) : (e.campo?.nombre ?? '—'),
     estancia: estanciasDe(partes),

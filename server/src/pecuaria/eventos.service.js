@@ -211,18 +211,34 @@ export async function planificar(db, body) {
 
 const plural = (n, uno, varios) => `${n.toLocaleString('es-UY')} ${n === 1 ? uno : varios}`;
 
-// "Vas a anotar Vacuna aftosa en 3 lotes, 412 cabezas, el 20/11/2026".
-export function oracion(plan) {
-  const lotes = plural(plan.registros.length, 'lote', 'lotes');
-  const cabezas = plural(plan.registros.reduce((s, r) => s + r.cabezas, 0), 'cabeza', 'cabezas');
-  let donde = `en ${lotes}`;
-  if (plan.nivel === 'CAMPO') donde = `en toda la estancia ${plan.referencia.campo} (${lotes})`;
-  else if (plan.nivel === 'CATEGORIA') donde = `en todos los lotes de ${plan.referencia.categoria} (${lotes})`;
-  else if (plan.nivel === 'POTRERO') {
-    const p = plan.referencia.potreros;
-    donde = `${p.length === 1 ? `en el potrero ${p[0]}` : `en ${p.length} potreros`} (${lotes})`;
-  }
-  return `Vas a anotar ${plan.tipo.nombre} ${donde}, ${cabezas}, el ${fechaUY(plan.dia)}`;
+// Lo que se va a hacer, en una frase de campo (12/12): "Vas a pesar 100
+// Terneros chicos de 8.1 en la Manga". El verbo sale del tipo; los demás,
+// "Vas a anotar <evento> a …". La fecha, solo si no es hoy.
+const VERBOS = {
+  PESADA: ['pesar', 'Pesaste'],
+  RECUENTO: ['contar', 'Contaste'],
+  CASTRACION: ['castrar', 'Castraste'],
+  IDENTIFICACION: ['caravanear', 'Caravaneaste'],
+  ECOGRAFIA: ['ecografiar', 'Ecografiaste'],
+  VACUNA_AFTOSA: ['vacunar', 'Vacunaste', ' contra aftosa'],
+  VACUNA_CARBUNCLO: ['vacunar', 'Vacunaste', ' contra carbunclo'],
+};
+
+export function oracion(plan, { hecho = false, enManga = false } = {}) {
+  const regs = plan.registros;
+  const total = regs.reduce((s, r) => s + r.cabezas, 0);
+  const categorias = [...new Set(regs.map((r) => r.categoria?.nombre).filter(Boolean))];
+  const quienes = categorias.length === 1 ? `${total.toLocaleString('es-UY')} ${categorias[0]}` : plural(total, 'cabeza', 'cabezas');
+  const potreros = [...new Set(regs.map((r) => (esManga(r.potrero) ? 'la Manga' : r.potrero.nombre)))];
+  let donde = '';
+  if (plan.nivel === 'CAMPO') donde = ` de toda ${plan.referencia.campo}`;
+  else if (potreros.length === 1) donde = potreros[0] === 'la Manga' ? ' en la Manga' : ` de ${potreros[0]}`;
+  else if (potreros.length > 1) donde = ` de ${potreros.length} potreros`;
+  const lotes = regs.length > 1 ? ` (${plural(regs.length, 'lote', 'lotes')})` : '';
+  const manga = enManga && !donde.endsWith('en la Manga') ? ' en la Manga' : '';
+  const fecha = plan.dia && plan.dia !== hoyISO() ? `, el ${fechaUY(plan.dia)}` : '';
+  const [verbo, pasado, cola = ''] = VERBOS[plan.tipo.clave] ?? [`anotar ${plan.tipo.nombre.toLowerCase()} a`, `Anotaste ${plan.tipo.nombre.toLowerCase()} a`];
+  return `${hecho ? pasado : `Vas a ${verbo}`}${cola} ${quienes}${donde}${lotes}${manga}${fecha}`; // el punto lo pone la pantalla
 }
 
 const avisosDe = (plan) =>
@@ -383,11 +399,6 @@ function cuerpoEnLaManga(body, lotes) {
   return { ...resto, nivel: 'LOTE', lineas: lotes.map((l) => ({ ...porLote.get(l.id), loteId: l.id })) };
 }
 
-const textoALaManga = (lotes) => {
-  const cabezas = lotes.reduce((s, l) => s + l.cabezas, 0);
-  return `Primero van a la Manga ${plural(cabezas, 'cabeza', 'cabezas')} (${plural(lotes.length, 'lote', 'lotes')}, enteros).`;
-};
-
 async function vistaPreviaPorManga(body) {
   const plan = await planificar(prisma, sinManga(body));
   const lotes = await lotesALaManga(prisma, plan);
@@ -395,7 +406,7 @@ async function vistaPreviaPorManga(body) {
   const vista = vistaDe(plan);
   return {
     ...vista,
-    oracion: `${textoALaManga(lotes)} ${vista.oracion}`,
+    oracion: oracion(plan, { enManga: true }),
     avisos: [...(aviso ? [aviso] : []), ...vista.avisos],
     manga: { lotes: lotes.length, cabezas: lotes.reduce((s, l) => s + l.cabezas, 0), ...(body.operacionId && { operacionId: body.operacionId }) },
   };
@@ -444,7 +455,7 @@ async function respuesta(plan, grupoId, operaciones, extra = {}) {
       cabezasEnManga: await cabezasDeLaOperacion(operacion),
     },
     operacionesAuditoria: operaciones,
-    oracion: oracion(plan).replace(/^Vas a anotar/, 'Anotaste'),
+    oracion: oracion(plan, { hecho: true }),
     auditoria: {
       grupoId,
       tipo: plan.tipo.nombre,

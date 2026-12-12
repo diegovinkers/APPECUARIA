@@ -119,7 +119,7 @@ describe('mover: el borrador', () => {
     act(() => boton('Todas').click());
     await destino(2);
     await esperarPrevia();
-    await act(async () => boton('Confirmar movimiento').click());
+    await act(async () => boton('Guardar movimiento').click());
     expect(api.registrarMovimiento).toHaveBeenCalledWith(expect.objectContaining({ cabezas: 100, destinoPotreroId: 2 }));
     expect(leerBorrador(7)).toBeNull();
   });

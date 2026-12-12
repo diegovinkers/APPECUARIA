@@ -12,12 +12,13 @@ import { diasCorto, esEmbriones, textoTipo } from './procesos';
 // dos y acá se separan por la modalidad del proceso. Las preñadas y las que
 // pasan al toro van a Preñadas y a Entore, como las de la IATF.
 
+// vacio: qué hacer cuando no hay nadie (12/12), cerrada o abierta.
 export const SECCIONES_TABLERO = [
-  { clave: 'iatf', nombre: 'Inseminación', sub: 'IATF', vacio: 'No hay vacas en inseminación. Se empieza con "+ Nuevo".' },
-  { clave: 'embriones', nombre: 'Embriones', sub: 'Transferencia de embriones', vacio: 'No hay vacas con embriones. Se empieza con "+ Nuevo".' },
-  { clave: 'entore', nombre: 'Entore', sub: 'Con toros', vacio: 'No hay vacas con toros.' },
-  { clave: 'prenadas', nombre: 'Preñadas', sub: 'Hasta el parto', vacio: 'No hay preñadas esperando el parto.' },
-  { clave: 'cria', nombre: 'Con cría al pie', sub: 'Hasta el destete', vacio: 'No hay vacas con cría al pie.' },
+  { clave: 'iatf', nombre: 'Inseminación', sub: 'IATF', vacio: 'Empezá una inseminación con "+ Nuevo proceso".' },
+  { clave: 'embriones', nombre: 'Embriones', sub: 'Transferencia de embriones', vacio: 'Empezá una transferencia con "+ Nuevo proceso".' },
+  { clave: 'entore', nombre: 'Entore', sub: 'Con toros', vacio: 'Empezá un entore con "+ Nuevo proceso".' },
+  { clave: 'prenadas', nombre: 'Preñadas', sub: 'Hasta el parto', vacio: 'Aparecen después de la ecografía.' },
+  { clave: 'cria', nombre: 'Con cría al pie', sub: 'Hasta el destete', vacio: 'Aparecen después de la parición.' },
 ];
 
 // Qué es cada grupo, en la tarjeta.

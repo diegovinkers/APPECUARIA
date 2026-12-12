@@ -391,13 +391,22 @@ export default function MovimientosLista({ campoId, potreros, todas = false, gru
               <strong>Total{hayFiltros ? ' filtrado' : ''}:</strong>{' '}
               {deEventos ? (
                 <>
-                  <strong>{formatNumero(cuantosEventos)}</strong> {cuantosEventos === 1 ? 'evento' : 'eventos'} (uno por lote)
+                  <strong>{formatNumero(cuantosEventos)}</strong> {cuantosEventos === 1 ? 'evento' : 'eventos'}
                 </>
               ) : (
                 <>
                   {filas.length} {filas.length === 1 ? 'movimiento' : 'movimientos'} · <strong>{formatNumero(datos.resumen.cabezas)}</strong> cabezas movidas ·{' '}
-                  <strong className="text-emerald-800">+{formatNumero(datos.resumen.entradas)}</strong> entraron ·{' '}
-                  <strong className="text-red-700">−{formatNumero(datos.resumen.salidas)}</strong> salieron
+                  {/* Con 0, sin signo ni color (12/12). */}
+                  <strong className={datos.resumen.entradas ? 'text-emerald-800' : ''}>
+                    {datos.resumen.entradas ? '+' : ''}
+                    {formatNumero(datos.resumen.entradas)}
+                  </strong>{' '}
+                  entraron ·{' '}
+                  <strong className={datos.resumen.salidas ? 'text-red-700' : ''}>
+                    {datos.resumen.salidas ? '−' : ''}
+                    {formatNumero(datos.resumen.salidas)}
+                  </strong>{' '}
+                  salieron
                   {cuantosEventos > 0 && ` · ${cuantosEventos} ${cuantosEventos === 1 ? 'recuento' : 'recuentos'} con diferencia`}
                 </>
               )}

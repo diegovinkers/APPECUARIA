@@ -58,7 +58,7 @@ describe('un evento por la Manga', () => {
     const cuerpo = { tipoId: vacuna.id, porManga: true, lineas: [{ loteId: A.id }, { loteId: lote['Terneros 9'].id }] };
 
     const { body: vista } = await previa(agent, cuerpo);
-    expect(vista.oracion).toMatch(/^Primero van a la Manga 132 cabezas \(2 lotes, enteros\)\. Vas a anotar/);
+    expect(vista.oracion).toMatch(/^Vas a vacunar contra aftosa 132 .+ \(2 lotes\) en la Manga$/);
     expect(vista.manga).toEqual({ lotes: 2, cabezas: 132 });
     expect(await stock(mangaEJ.id)).toEqual([]); // la vista previa no mueve nada
 

@@ -114,9 +114,9 @@ describe('Resumen para el dueño', () => {
     expect(por('cabezas-resumen').getAttribute('href')).toBe('/pecuaria/potreros?animales=con');
 
     const carga = por('carga-por-grupo');
-    expect(carga.textContent).toContain('Otro');
-    expect(carga.textContent).toContain('10 potreros · 0 con ganado · 575 ha');
-    expect(carga.textContent).toContain('sin ganado');
+    // Los grupos sin ganado no se listan (12/12): el arroz cuenta solo en el Total.
+    expect(carga.textContent).not.toContain('Otro');
+    expect(carga.textContent).not.toContain('sin ganado');
     // Corral no tiene potreros: no se lista.
     expect(carga.textContent).not.toContain('Corral');
     expect(por('carga-total').textContent).toContain('31 potreros · 20 con ganado · 1.876 ha');
@@ -130,7 +130,10 @@ describe('Resumen para el dueño', () => {
     expect(ind.textContent).toContain('≈350.000 kg');
     expect(ind.textContent).toContain('≈187');
     expect(ind.textContent).toContain('≈0,49');
-    expect(ind.textContent).toContain('estimado por su categoría (≈): 40 %');
+    // Una línea; lo demás, en el ⓘ (12/12).
+    expect(por('origen-peso').textContent).toContain('≈ = estimado');
+    await act(async () => ind.querySelector('[data-testid="info"]').click());
+    expect(ind.textContent).toContain('Estimado con el peso de su categoría (≈): 40 %');
     expect(hrefs(ind)).toContain('/pecuaria/potreros?orden=peso');
     expect(hrefs(ind)).toContain('/pecuaria/potreros?orden=kgHa');
   });
@@ -142,9 +145,12 @@ describe('Resumen para el dueño', () => {
     await montar();
     const ind = por('indicadores');
     // Los números no son enlace (no hay dato); solo el de Configuración.
-    expect(hrefs(ind)).toEqual(['/pecuaria/configuracion']);
+    expect(hrefs(ind)).toEqual([]);
     expect(ind.textContent.match(/sin dato/g)).toHaveLength(4);
-    expect(por('origen-peso').textContent).toContain('Falta cargar una pesada');
+    expect(por('origen-peso').textContent).toContain('Sin peso: falta una pesada');
+    // El enlace a Configuración, en el ⓘ.
+    await act(async () => ind.querySelector('[data-testid="info"]').click());
+    expect(hrefs(ind)).toEqual(['/pecuaria/configuracion']);
   });
 
   it('gráficos: CN contra Verdeos, cabezas por categoría (o la tabla) y valor por categoría', async () => {

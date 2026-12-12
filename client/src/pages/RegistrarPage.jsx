@@ -157,6 +157,8 @@ export default function RegistrarPage() {
 
   // Desde el "+" (Nacimiento, Venta...): el tipo ya viene elegido (?tipo=CLAVE).
   const tipoParam = params.get('tipo');
+  // El tipo vino elegido desde el "+" y ya se encontró.
+  const tipoFijo = Boolean(tipoParam && tipo && tipo.clave === tipoParam);
   useEffect(() => {
     if (!tipoParam || tipoId || !categorias.length) return;
     const t = delEfecto.find((x) => x.clave === tipoParam);
@@ -246,7 +248,7 @@ export default function RegistrarPage() {
       const { data } = await registrarEntradaSalida(cuerpo);
       borrar();
       const total = data.movimientos.reduce((s, m) => s + m.cabezas, 0);
-      const hecho = `${tipo.nombre} registrada: ${sale ? 'salen' : 'entran'} ${formatNumero(total)} cabezas ${sale ? 'de' : 'a'} ${potrero.nombre}.`;
+      const hecho = `${tipo.nombre}: ${sale ? 'salieron' : 'entraron'} ${formatNumero(total)} cabezas ${sale ? 'de' : 'a'} ${potrero.nombre}.`;
       const aviso = [hecho, textoSigueAbierta(data.operacion)].filter(Boolean).join(' ');
       // Un paso de una operación por la Manga: a la ficha de la operación.
       navigate(rutaDespues(data.operacion, `/pecuaria/potreros/${potrero.id}`), { state: { aviso } });
@@ -289,10 +291,19 @@ export default function RegistrarPage() {
         </div>
       )}
       <h1 className="mb-4 mt-2 text-3xl font-bold">
-        {porManga ? 'Entrada por la Manga' : esManga(potrero) ? 'Salida desde la Manga' : sale ? 'Salida de animales' : 'Entrada de animales'}
+        {tipoFijo
+          ? `${tipo.nombre}${porManga ? ' por la Manga' : esManga(potrero) ? ' desde la Manga' : ''}`
+          : porManga
+            ? 'Entrada por la Manga'
+            : esManga(potrero)
+              ? 'Salida desde la Manga'
+              : sale
+                ? 'Salida de animales'
+                : 'Entrada de animales'}
       </h1>
       <AvisoRaza />
-      {!porManga && !esManga(potrero) && (
+      {/* Con el tipo elegido en el "+" (12/12), no se vuelve a preguntar. */}
+      {!tipoFijo && !porManga && !esManga(potrero) && (
       <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label="Entrada o salida">
         {[
           ['ENTRA', 'Entran animales'],
@@ -312,6 +323,7 @@ export default function RegistrarPage() {
       )}
       <ErrorList errors={errors} />
 
+      {!tipoFijo && (
       <section className="space-y-3 rounded-lg border border-suelo-200 p-4">
         <h2 className="font-semibold">1. Qué pasó</h2>
         <div className="flex flex-wrap gap-2">
@@ -328,10 +340,11 @@ export default function RegistrarPage() {
           ))}
         </div>
       </section>
+      )}
 
       {tipo && (
-        <section className={seccion}>
-          <h2 className="font-semibold">{sale ? '2. De qué lote salen' : '2. A dónde entran'}</h2>
+        <section className={tipoFijo ? 'space-y-3 rounded-lg border border-suelo-200 p-4' : seccion}>
+          <h2 className="font-semibold">{`${tipoFijo ? 1 : 2}. ${sale ? '¿De qué lote salen?' : '¿A dónde entran?'}`}</h2>
           {porManga ? (
             <p className="rounded-md bg-trigo-100 px-3 py-2 text-sm text-suelo-800">
               A la Manga de {campos.find((c) => c.id === potrero.campoId)?.nombre ?? 'la estancia'}, en lotes nuevos.{' '}
@@ -454,7 +467,7 @@ export default function RegistrarPage() {
 
       {tipo && (
         <section className={`${seccion} sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0`}>
-          <h2 className="font-semibold sm:col-span-2">3. Datos</h2>
+          <h2 className="font-semibold sm:col-span-2">{tipoFijo ? 2 : 3}. Datos</h2>
           {tipo.pideCausa && (
             <label className={etiqueta}>
               Causa
@@ -510,9 +523,15 @@ export default function RegistrarPage() {
       ))}
       {previa && <ComoQueda previa={previa} />}
 
+      {/* Antes de confirmar, una sola frase (12/12). */}
+      {previa && cuerpo && (
+        <p className="mt-6 text-base font-medium text-suelo-900" data-testid="frase-confirmar">
+          {fraseRegistrar({ tipo, sale, cabezas: sale ? cuerpo.cabezas : cuerpo.lineas.reduce((s, l) => s + l.cabezas, 0), lugar: porManga ? 'la Manga' : potrero?.nombre, categoria: sale ? lote?.categoria : null })}
+        </p>
+      )}
       {tipo && (
-        <button type="button" disabled={!previa || ocupado} onClick={confirmar} className={`${buttonClass} mt-6`}>
-          {ocupado ? 'Registrando…' : `Confirmar ${tipo.nombre.toLowerCase()}`}
+        <button type="button" disabled={!previa || ocupado} onClick={confirmar} className={`${buttonClass} ${previa ? 'mt-3' : 'mt-6'}`}>
+          {ocupado ? 'Guardando…' : `Guardar ${tipo.nombre.toLowerCase()}`}
         </button>
       )}
       <BotonCancelar onCancelar={cancelar} disabled={ocupado} className={tipo ? 'mt-2' : 'mt-6'} />
@@ -616,6 +635,20 @@ function LineaEntrada({ linea: l, categorias, lotes, potrero, comoLote, onCambia
 }
 
 // Cómo queda el potrero: antes → después.
+// "Vas a anotar la venta de 10 Vacas de 8.1." (12/12)
+const VERBO_REGISTRAR = {
+  VENTA: 'Vas a vender',
+  COMPRA: 'Vas a anotar la compra de',
+  NACIMIENTO: 'Vas a anotar el nacimiento de',
+  MUERTE: 'Vas a anotar la muerte de',
+};
+export function fraseRegistrar({ tipo, sale, cabezas, lugar, categoria }) {
+  const cab = categoria ? `${formatNumero(cabezas)} ${categoria}` : `${formatNumero(cabezas)} ${cabezas === 1 ? 'cabeza' : 'cabezas'}`;
+  const donde = lugar ? (sale ? ` de ${lugar}` : ` en ${lugar}`) : '';
+  const verbo = VERBO_REGISTRAR[tipo.clave] ?? `Vas a anotar ${sale ? 'la salida' : 'la entrada'} (${tipo.nombre.toLowerCase()}) de`;
+  return `${verbo} ${cab}${donde}.`;
+}
+
 function ComoQueda({ previa: p }) {
   const cambio = (a, d, decimales = 0) => (a === d ? formatNumero(d, decimales) : `${formatNumero(a, decimales)} → ${formatNumero(d, decimales)}`);
   return (

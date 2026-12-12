@@ -348,7 +348,7 @@ export default function MoverEntreCamposPage() {
           </p>
           <div className="flex gap-2">
             <button type="button" disabled={ocupado} onClick={confirmar} className={`${buttonClass} sm:w-auto`}>
-              {ocupado ? 'Guardando…' : 'Confirmar'}
+              {ocupado ? 'Guardando…' : 'Mover a la otra estancia'}
             </button>
             <button type="button" onClick={() => setPrevia(null)} className="px-4 text-sm text-suelo-600">
               Cambiar algo

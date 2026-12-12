@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  subDeEventos,
   armarFilas,
   conSiglas,
   corregibleEvento,
@@ -252,5 +253,12 @@ describe('qué se corrige sin revertir (regla d)', () => {
     expect(corregibleMovimiento({ ...m, revertido: true }, null)).toBe(false);
     expect(corregibleMovimiento(m, { id: 3 })).toBe(false);
     expect(corregibleMovimiento({ ...m, operacion: { tipo: 'PROCESO' } }, null)).toBe(false);
+  });
+});
+
+describe('la segunda línea de una carga de eventos (12/12)', () => {
+  it('no repite la categoría que ya dice el proceso', () => {
+    expect(subDeEventos('Servicio 2026-27 · Vacas paridas', '', ['Vacas paridas'])).toBe('Servicio 2026-27 · Vacas paridas');
+    expect(subDeEventos(null, '83 preñadas', ['Vacas', 'Vaquillonas'])).toBe('83 preñadas · Vacas, Vaquillonas');
   });
 });

@@ -252,7 +252,7 @@ describe('la tabla', () => {
   it('una fila por operación, con los totales de lo filtrado abajo (cuenta las filas)', async () => {
     await montar();
     expect(filasDelCuerpo()).toHaveLength(3);
-    expect(contenedor.querySelector('[data-testid="total-historial"]').textContent).toMatch(/3 movimientos · 230 cabezas movidas · \+0 entraron · −3 salieron/);
+    expect(contenedor.querySelector('[data-testid="total-historial"]').textContent).toMatch(/3 movimientos · 230 cabezas movidas · 0 entraron · −3 salieron/);
   });
 
   it('las fechas: "12/11" las de este año; "20/12/25" las de otro', async () => {
@@ -602,7 +602,7 @@ describe('eventos en la lista', () => {
       const filas = [...contenedor.querySelectorAll('tbody tr')].map(textoCompu);
       expect(filas).toHaveLength(2);
       expect(filas[0]).toMatch(/Vacuna aftosa \(2 lotes\).*Producto: Bivalente/);
-      expect(contenedor.querySelector('[data-testid="total-historial"]').textContent).toMatch(/3 eventos \(uno por lote\)/);
+      expect(contenedor.querySelector('[data-testid="total-historial"]').textContent).toMatch(/3 eventos$/);
       expect(contenedor.querySelector('tbody button[aria-label="Anular"]')).toBeNull();
     });
   });

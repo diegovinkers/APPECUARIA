@@ -360,7 +360,7 @@ function PantallaFeedlot({ loteId }) {
               Ver cómo queda
             </button>
           ) : (
-            <VistaPrevia previa={previa} ocupado={ocupado} onConfirmar={confirmar} onCambiar={() => setPrevia(null)} />
+            <VistaPrevia previa={previa} ocupado={ocupado} onConfirmar={confirmar} onCambiar={() => setPrevia(null)} textoBoton={direccion === SALIDA ? 'Sacar a campo' : 'Mandar al feedlot'} />
           )}
         </>
       )}
@@ -370,7 +370,7 @@ function PantallaFeedlot({ loteId }) {
 
 // "Así queda": el origen antes → después, el destino, la salida probable (al
 // entrar) o el resultado del encierre (al salir), los pasos y los avisos.
-export function VistaPrevia({ previa, ocupado, onConfirmar, onCambiar }) {
+export function VistaPrevia({ previa, ocupado, onConfirmar, onCambiar, textoBoton = 'Guardar' }) {
   const { origen, destino } = previa;
   return (
     <section className="space-y-3 rounded-lg border-2 border-campo-300 bg-campo-50 p-4 text-sm" data-testid="previa-feedlot">
@@ -424,7 +424,7 @@ export function VistaPrevia({ previa, ocupado, onConfirmar, onCambiar }) {
       )}
       <div className="flex gap-2">
         <button type="button" disabled={ocupado} onClick={onConfirmar} className={`${buttonClass} sm:w-auto`}>
-          {ocupado ? 'Guardando…' : 'Confirmar'}
+          {ocupado ? 'Guardando…' : textoBoton}
         </button>
         <button type="button" onClick={onCambiar} className="px-4 text-sm text-suelo-600">
           Cambiar algo

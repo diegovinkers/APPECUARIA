@@ -65,7 +65,7 @@ describe('las partidas y el aparte en la ficha del lote', () => {
     const filas = contenedor.querySelectorAll('[data-testid="partida"]');
     expect(filas).toHaveLength(2);
     expect(filas[0].textContent).toContain('≈30 cab');
-    expect(filas[0].textContent).toContain('Falta el origen, la zafra, el nacimiento.');
+    expect(filas[0].textContent).toContain('Falta el origen, la zafra y el nacimiento.');
     expect(filas[1].textContent).not.toContain('Completar');
     act(() => boton('Completar').click());
     act(() => cambiar(contenedor.querySelector('[aria-label="Origen"]'), 'NACIDO'));

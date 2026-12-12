@@ -64,7 +64,7 @@ function fechaValida(fecha, potrero, foto) {
 async function datosDelTipo(db, tipo, body, campoId) {
   let causa = null;
   if (tipo.pideCausa) {
-    if (!body.causaId) throw badRequest(`Elegí la causa: ${tipo.nombre} la pide`);
+    if (!body.causaId) throw badRequest('Falta la causa');
     causa = await db.causaMovimiento.findUnique({ where: { id: body.causaId }, include: { tipos: { where: { tipoId: tipo.id } } } });
     if (!causa) throw badRequest('La causa elegida no existe');
     if (!causa.tipos.length) throw badRequest(`La causa ${causa.nombre} no corresponde a ${tipo.nombre}`);
@@ -74,7 +74,7 @@ async function datosDelTipo(db, tipo, body, campoId) {
   }
 
   const guia = body.guia ?? null;
-  if (tipo.pideGuia && !guia) throw badRequest(`Escribí el número de guía: ${tipo.nombre} lo pide`);
+  if (tipo.pideGuia && !guia) throw badRequest('Falta el número de guía');
 
   let campoOtro = null;
   if (body.campoOtroId) {

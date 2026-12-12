@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../api/pecuaria', () => api);
 
-const { default: MoverPage, repartoListo, modoDe, juntosEnDestino } = await import('./MoverPage.jsx');
+const { default: MoverPage, repartoListo, modoDe, juntosEnDestino, fraseMover, botonMover } = await import('./MoverPage.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -374,5 +374,20 @@ describe('mover: los que van siguen siendo del mismo lote', () => {
     expect(juntosEnDestino([preñadas, otroLote], linea, '')).toEqual({ igual: null, otros: [otroLote] });
     expect(juntosEnDestino([deA], linea, '').igual).toBe(deA);
     expect(juntosEnDestino([deA], linea, '4').igual).toBeNull();
+  });
+});
+
+describe('mover: la frase y el botón (12/12)', () => {
+  it('una sola frase con lo que va a pasar', () => {
+    expect(fraseMover({ n: 45, categoria: 'Vacas invernar', origen: '46', destino: '46.1' })).toBe('Vas a mover 45 Vacas invernar de 46 a 46.1.');
+    expect(fraseMover({ n: 10, categoria: 'Vacas', origen: '8.1', porManga: true })).toBe('Vas a llevar 10 Vacas de 8.1 a la Manga.');
+    expect(fraseMover({ n: 40, categoria: 'Terneras', origen: '3', mismoPotrero: true, categoriaNueva: 'Vaquillonas' })).toBe('Vas a pasar 40 Terneras de 3 a Vaquillonas.');
+    expect(fraseMover({ n: 30, categoria: 'Terneros', origen: '2', destino: '5', destete: true })).toBe('Vas a destetar 30 Terneros de 2 a 5.');
+  });
+  it('el botón dice lo que hace', () => {
+    expect(botonMover({ porManga: true })).toBe('Llevar a la Manga');
+    expect(botonMover({ destete: true })).toBe('Guardar destete');
+    expect(botonMover({ mismoPotrero: true, categoriaNueva: '7' })).toBe('Guardar cambio de categoría');
+    expect(botonMover({})).toBe('Guardar movimiento');
   });
 });

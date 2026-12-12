@@ -59,7 +59,7 @@ beforeEach(() => {
   api.getManga.mockResolvedValue({ data: { mangaId: 99, campo: { id: 1 }, operaciones: [] } });
   api.getPotrero.mockImplementation((id) => Promise.resolve({ data: Number(id) === 99 ? MANGA : P1 }));
   api.getPotreros.mockResolvedValue({ data: [P1] });
-  api.vistaPreviaEntradaSalida.mockResolvedValue({ data: { potrero: 'Manga', antes: { cabezas: 0 }, despues: { cabezas: 10 }, lineas: [], avisos: ['En la Manga hay 30 Terneros (Operación #45)'] } });
+  api.vistaPreviaEntradaSalida.mockResolvedValue({ data: { potrero: 'Manga', antes: { cabezas: 0 }, despues: { cabezas: 10 }, lineas: [], avisos: ['En la Manga ya hay 30 Terneros de otro trabajo'] } });
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -96,7 +96,8 @@ describe('entradas y salidas con la Manga', () => {
     await montar('/pecuaria/registrar?efecto=ENTRA&manga=1&campo=1&tipo=COMPRA');
     expect(api.getManga).toHaveBeenCalledWith(1);
     expect(contenedor.querySelector('h1').textContent).toBe('Entrada por la Manga');
-    expect(contenedor.textContent).toContain('A la Manga de Estancia Ejemplo, en lotes nuevos. Empieza una operación nueva.');
+    expect(contenedor.textContent).toContain('A la Manga de Estancia Ejemplo, en lotes nuevos.');
+    expect(contenedor.textContent).not.toMatch(/[Oo]peración/);
     // Sin selector de potrero ni de entrada/salida, y sin sumar a un lote que ya está.
     expect([...contenedor.querySelectorAll('label')].some((l) => l.textContent.startsWith('Potrero'))).toBe(false);
     expect(contenedor.querySelector('[aria-label="Entrada o salida"]')).toBeNull();
@@ -106,7 +107,7 @@ describe('entradas y salidas con la Manga', () => {
     const cuerpo = api.vistaPreviaEntradaSalida.mock.calls.at(-1)[0];
     expect(cuerpo).toMatchObject({ tipoId: 5, porManga: true, campoId: 1, lineas: [{ cabezas: 10, nuevoLote: { categoriaId: 3 } }] });
     expect(cuerpo).not.toHaveProperty('potreroId');
-    expect(contenedor.textContent).toContain('En la Manga hay 30 Terneros (Operación #45)');
+    expect(contenedor.textContent).toContain('En la Manga ya hay 30 Terneros de otro trabajo');
 
     api.registrarEntradaSalida.mockResolvedValue({ data: { movimientos: [{ cabezas: 10 }], operacion: { id: 47, tipo: 'MANGA', estado: 'ABIERTA', cabezasEnManga: 10 } } });
     await act(async () => boton('Confirmar compra').click());

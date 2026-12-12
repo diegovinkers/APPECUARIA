@@ -94,7 +94,7 @@ describe('Tareas (las sueltas y el clima)', () => {
     expect(texto()).toContain('Pendientes(1)');
     expect(texto()).toContain('Hechas(1)');
     // No crea ni edita, y no hay pestañas.
-    expect(boton('+ Nueva')).toBeUndefined();
+    expect(boton('+ Agregar')).toBeUndefined();
     expect(boton('Editar: Recorrer el 8.1')).toBeUndefined();
     expect(contenedor.querySelector('[data-testid="pestanas-inicio"]')).toBeNull();
   });
@@ -179,7 +179,7 @@ describe('Tareas (las sueltas y el clima)', () => {
     // El jefe no ve la pregunta del clima (noche del 12/12).
     expect(contenedor.querySelector('[data-testid="pregunta-clima"]')).toBeNull();
 
-    await click(boton('+ Nueva'));
+    await click(boton('+ Agregar'));
     const form = contenedor.querySelector('form[aria-label="Nueva tarea"]');
     expect(form.querySelector('[aria-label="Tipo"]')).toBeNull();
     const titulo = form.querySelector('input:not([type="date"])');
@@ -231,7 +231,7 @@ describe('Inicio: Objetivos y Resumen (11/12)', () => {
       ['Resumen', null],
       ['Objetivos', 'page'],
     ]);
-    await click(boton('+ Nuevo'));
+    await click(boton('+ Agregar'));
     const form = contenedor.querySelector('form[aria-label="Nuevo objetivo"]');
     const titulo = form.querySelector('input:not([type="date"])');
     await act(async () => {
@@ -278,7 +278,7 @@ describe('Inicio: Objetivos y Resumen (11/12)', () => {
     root = createRoot(contenedor);
     sesion.user = ENCARGADO;
     await inicio('/pecuaria/inicio?ver=objetivos');
-    await click(boton('+ Nuevo'));
+    await click(boton('+ Agregar'));
     await click(boton('Pasto por semana (se cuenta solo)'));
     const form = contenedor.querySelector('form[aria-label="Nuevo objetivo"]');
     expect(form.querySelector('input[type="date"]')).toBeNull();

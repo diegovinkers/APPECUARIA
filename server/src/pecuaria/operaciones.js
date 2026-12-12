@@ -42,7 +42,7 @@ export function textoAvisoManga(grupos) {
       const porCategoria = new Map();
       for (const l of g.lotes) if (l.cabezas > 0) porCategoria.set(l.categoria, (porCategoria.get(l.categoria) ?? 0) + l.cabezas);
       const partes = [...porCategoria].map(([categoria, cabezas]) => `${cabezas} ${categoria}`);
-      return `En la Manga hay ${lista(partes)} (Operación #${g.operacionId})`;
+      return `En la Manga ya hay ${lista(partes)} de otro trabajo`;
     });
   return frases.length ? frases.join('. ') : null;
 }

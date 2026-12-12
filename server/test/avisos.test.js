@@ -132,6 +132,6 @@ describe('qué fue (texto del aviso)', () => {
     expect(textoAviso('LLUVIA_ANULADA', 'lectura_lluvia', { potreros: [{ potrero: '8.1', fecha: '2026-12-10', mm: 20 }, { potrero: '8.2', fecha: '2026-12-10', mm: 20 }] })).toBe(
       'Se anuló la lluvia del 10/12/2026 en 2 potreros',
     );
-    expect(textoAviso('OPERACION_REVERTIDA', 'evento_movimiento', { operacionId: 45, titulo: 'Vacunación' })).toBe('Se revirtió la operación #45 · Vacunación');
+    expect(textoAviso('OPERACION_REVERTIDA', 'evento_movimiento', { operacionId: 45, titulo: 'Vacunación' })).toBe('Se revirtió: Vacunación');
   });
 });

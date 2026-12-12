@@ -167,7 +167,7 @@ describe('diagnóstico a medias', () => {
   it('IATF: mientras quede un lote servido sin ecografiar, sigue esperando el diagnóstico', () => {
     const a = [ancla('INICIO', 1, '2026-11-01', 103, { modalidad: 'IATF' }), ancla('DIAGNOSTICO', 1, '2026-12-15', 80, { prenadas: { sin: 60 }, vacias: 20 })];
     expect(etapaActual(a, lotes)).toBe('ESPERA_DIAGNOSTICO');
-    expect(diagnosticoAMedias(a, lotes)).toEqual({ lotes: 1, cabezas: 23, texto: 'Diagnóstico a medias: faltan 23' });
+    expect(diagnosticoAMedias(a, lotes)).toEqual({ lotes: 1, cabezas: 23, texto: 'Ecografía a medias: faltan 23' });
     // Se ecografiaron las que faltaban.
     const despues = lotes.map((l) => (l.loteId === 1 ? { ...l, activo: false } : l));
     expect(etapaActual(a, despues)).toBe('PRENEZ');
@@ -189,7 +189,7 @@ describe('diagnóstico a medias', () => {
     a.push(ancla('FIN_SERVICIO', 5, '2027-03-05', 20));
     expect(etapaActual(a, conTanda)).toBe('ESPERA_DIAGNOSTICO');
     // Sin cabezas, cuenta lotes.
-    expect(diagnosticoAMedias(a, conTanda).texto).toBe('Diagnóstico a medias: faltan 1 lote');
+    expect(diagnosticoAMedias(a, conTanda).texto).toBe('Ecografía a medias: faltan 1 lote');
   });
 
   it('sin diagnóstico no hay "a medias"; los anulados no cuentan', () => {

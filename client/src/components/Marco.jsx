@@ -163,9 +163,9 @@ export function BotonRaza({ compu = false, className = '' }) {
         aria-label={`Raza: ${actual.texto}. Cambiar`}
         title={`Mostrando: ${actual.texto}`}
         data-tono={actual.tono}
-        className={`flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-semibold lg:px-2.5 lg:text-sm ${ESTILO_TONO[actual.tono]}`}
+        className={`flex h-11 items-center gap-1 rounded-md border px-2 text-xs font-semibold lg:px-2.5 lg:text-sm ${ESTILO_TONO[actual.tono]}`}
       >
-        {actual.texto}
+        {actual.valor == null ? `Raza: ${actual.texto}` : actual.texto}
         <span aria-hidden="true" className="text-[10px] opacity-75">▾</span>
       </button>
       {abierto && (

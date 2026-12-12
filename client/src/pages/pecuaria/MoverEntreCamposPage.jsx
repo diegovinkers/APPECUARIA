@@ -164,7 +164,7 @@ export default function MoverEntreCamposPage() {
   if (!veTodas(user)) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-6">
-        <Notice>Mover animales a otra estancia lo hace un encargado de todas las estancias.</Notice>
+        <Notice>Mover animales a otra estancia lo hace el jefe pecuario.</Notice>
       </main>
     );
   }

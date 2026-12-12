@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { formatFecha, formatNumero, textoVenta } from './pecuaria';
 import { COLOR as COLOR_FEEDLOT, esMovimientoFeedlot, textoEncierre } from './feedlotCampo';
+import { nombreOperacion } from './manga';
 
 const TIPO = {
   SUMAR: ['Entre lotes', 'bg-campo-100 text-campo-700'],
@@ -38,11 +39,11 @@ function Extras({ m }) {
   const feedlot = esMovimientoFeedlot(m);
   const deOtroCampo = !feedlot && m.campoOtro && m.potreroOrigen && m.potreroDestino;
   const partes = [
-    // Operaciones (fase 4): "Parte de la Operación #45 · Vacunación".
-    m.operacion && m.operacion.tipo !== 'SIMPLE'
-      ? `Parte de la operación #${m.operacion.id}${m.operacion.titulo ? ` · ${m.operacion.titulo}` : ''}`
-      : m.evento && `Parte de un ${NOMBRE_EVENTO[m.evento.tipo] ?? 'evento'} (#${m.evento.id}): se revierte entero, desde Movimientos`,
-    m.causa && (feedlot ? `Motivo: ${m.causa.nombre}` : `Causa: ${m.causa.codigo} · ${m.causa.nombre}`),
+    // Sin la palabra "operación" ni números (12/12): "Parte de Pesada en la Manga del 11/12".
+    m.operacion && m.operacion.tipo !== 'SIMPLE' && m.operacion.tipo !== 'REVERSION'
+      ? `Parte de ${nombreOperacion(m.operacion)}`
+      : m.evento && m.evento.tipo !== 'REVERSION' && `Parte de un ${NOMBRE_EVENTO[m.evento.tipo] ?? 'evento'}: se revierte entero, desde Historial`,
+    m.causa && (feedlot ? `Motivo: ${m.causa.nombre}` : `Causa: ${m.causa.nombre}`),
     feedlot && textoEncierre(m.encierre),
     m.guia && `Guía ${m.guia}`,
     textoVenta(m) && `Venta: ${textoVenta(m)}`,
@@ -159,14 +160,12 @@ export function EventoItem({ e, conPotrero = false }) {
         {/* Hecho en la Manga a animales de este potrero (Diego, 01/12): se anula desde la operación. */}
         {e.enLaManga && (
           <span className="rounded bg-trigo-100 px-2 py-0.5 text-xs font-medium text-trigo-600" data-testid="evento-en-la-manga">
-            en la Manga
-            {e.operacionId && (
-              <>
-                {' · '}
-                <Link to={`/pecuaria/operaciones/${e.operacionId}`} className="underline">
-                  Operación #{e.operacionId}
-                </Link>
-              </>
+            {e.operacionId ? (
+              <Link to={`/pecuaria/operaciones/${e.operacionId}`} className="underline">
+                en la Manga
+              </Link>
+            ) : (
+              'en la Manga'
             )}
           </span>
         )}

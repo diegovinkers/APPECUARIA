@@ -36,7 +36,6 @@ export const PANEL = [
     grupo: 'Campo',
     items: [
       { clave: 'pecuaria', texto: 'Pecuaria', ruta: '/pecuaria/inicio', activoEn: '/pecuaria', icono: 'pecuaria', requiere: 'pecuaria:VER' },
-      { clave: 'parcelas', texto: 'Parcelas', icono: 'parcelas', pronto: true },
     ],
   },
   {

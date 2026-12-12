@@ -43,9 +43,9 @@ export function textoAviso(accion, entidad, d = {}) {
     case 'EVENTO_REVERTIDO':
       return `Se revirtió ${det.tipoOriginal ? `un movimiento (${String(det.tipoOriginal).toLowerCase().replaceAll('_', ' ')})` : 'un movimiento'}${del}`;
     case 'OPERACION_REVERTIDA':
-      return `Se revirtió la operación #${det.operacionId ?? det.id ?? ''}${det.titulo ? ` · ${det.titulo}` : ''}`.trim();
+      return `Se revirtió${det.titulo ? `: ${det.titulo}` : ' un trabajo en la Manga'}`;
     case 'OPERACION_PASO_ANULADO':
-      return `Se anuló el paso ${det.paso ?? ''} de la operación #${det.operacionId ?? det.id ?? ''}`.replace(/\s+/g, ' ').trim();
+      return `Se anuló el paso ${det.paso ?? ''}${det.titulo ? ` de ${det.titulo}` : ' de un trabajo en la Manga'}`.replace(/\s+/g, ' ').trim();
     case 'EVENTO_ANULADO':
       if (entidad === 'proceso') {
         return `Se anuló una carga del proceso ${det.proceso ?? ''}${det.etapa ? ` (${String(det.etapa).toLowerCase().replaceAll('_', ' ')})` : ''}${del}`.replace(/\s+/g, ' ');

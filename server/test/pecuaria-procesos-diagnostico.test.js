@@ -214,6 +214,6 @@ describe('revisión del diagnóstico', () => {
     const lote = r.ficha.lotes.find((l) => l.loteId === prenadas.id);
     expect(lote.cabezas).toBe(42);
     const segunda = await cargar(agent, proceso.id, 'REVISION', { fecha: '2026-11-19', lineas: [{ loteId: vacias.id, aPrenadas: 1, aLoteId: prenadas.id }] }, 409);
-    expect(segunda.errors[0]).toMatch(/ya tiene su revisión del diagnóstico/);
+    expect(segunda.errors[0]).toMatch(/ya tiene su revisión de la ecografía/);
   });
 });

@@ -125,8 +125,8 @@ export async function alcanceOperacion(req, res, next) {
 // y actúa en ella (también en su Manga, con lo que le llega de otra), pero no
 // manda animales a otra estancia ni deshace una operación entre estancias.
 
-const SOLO_TODAS_VIAJE = 'Mover animales a otra estancia lo hace un encargado de todas las estancias';
-const SOLO_TODAS_DESHACER = 'Deshacer una operación entre estancias lo hace un encargado de todas las estancias';
+const SOLO_TODAS_VIAJE = 'Mover animales a otra estancia lo hace el jefe pecuario';
+const SOLO_TODAS_DESHACER = 'Deshacer un traslado entre estancias lo hace el jefe pecuario';
 
 // Mover entre campos (destinos, vista previa y registrar): solo quien ve todas.
 export function soloTodasEntreCampos(req, res, next) {

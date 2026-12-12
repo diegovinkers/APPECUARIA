@@ -131,9 +131,9 @@ export default function PotreroPage() {
       </h1>
       {esLaManga && (
         <p className="mt-1 text-sm text-suelo-600" data-testid="ficha-manga">
-          Por donde pasan los animales. Cada lote es de una operación: se sacan desde la operación abierta, en Inicio o en{' '}
+          Los lotes se sacan desde Inicio o desde{' '}
           <Link to="/pecuaria/historial?ver=operaciones" className="text-campo-600 hover:underline">
-            Historial → Operaciones
+            Historial → Manga
           </Link>
           .
         </p>

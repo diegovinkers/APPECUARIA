@@ -49,9 +49,10 @@ export function filtrosRaza(lista = conocidas) {
   const deRaza = razasDeRaza(lista);
   const una = deRaza.length === 1 ? deRaza[0] : null;
   const opciones = [
-    { valor: null, texto: 'Todos', ayuda: 'General y de raza, juntos' },
+    // "Todas" (12/12: el botón dice "Raza: Todas") y la raza por su nombre ("Wagyu").
+    { valor: null, texto: 'Todas', ayuda: una ? `General y ${una.nombre}, juntos` : 'General y de raza, juntos' },
     { valor: GENERAL, texto: 'General', ayuda: 'Sin los animales de raza' },
-    { valor: una ? una.clave : TODAS_DE_RAZA, texto: 'Raza', ayuda: una ? `Solo los animales de raza (${una.nombre})` : 'Todos los animales de raza' },
+    { valor: una ? una.clave : TODAS_DE_RAZA, texto: una ? una.nombre : 'Raza', ayuda: una ? `Solo ${una.nombre}` : 'Todos los animales de raza' },
   ];
   if (deRaza.length > 1) for (const r of deRaza) opciones.push({ valor: r.clave, texto: r.nombre, ayuda: `Solo ${r.nombre}`, sub: true });
   return opciones.map((o) => ({ ...o, tono: tonoDeRaza(o.valor) }));

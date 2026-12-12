@@ -15,7 +15,7 @@ import { ListaOperaciones } from './OperacionesPage';
 export const PESTANIAS = [
   ['movimientos', 'Movimientos'],
   ['eventos', 'Eventos'],
-  ['operaciones', 'Operac.', 'Operaciones'],
+  ['operaciones', 'Manga'],
 ];
 export const pestaniaDe = (params) => {
   const ver = params.get('ver');

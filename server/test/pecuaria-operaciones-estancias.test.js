@@ -43,7 +43,7 @@ describe('el capataz no manda animales a otra estancia', () => {
     const { agent, capEJ, A, campo, otro } = await preparar();
     const cuerpo = { loteOrigenId: A.id, cabezas: 120, modo: 'ENTERO', campoDestinoId: otro.id };
     const { body: e1 } = await capEJ.get(`${API}/movimientos/entre-campos/destinos?origen=${campo.id}`).expect(403);
-    expect(e1.errors[0]).toBe('Mover animales a otra estancia lo hace un encargado de todas las estancias');
+    expect(e1.errors[0]).toBe('Mover animales a otra estancia lo hace el jefe pecuario');
     await capEJ.post(`${API}/movimientos/entre-campos/vista-previa`).send(cuerpo).expect(403);
     await capEJ.post(`${API}/movimientos/entre-campos`).send(cuerpo).expect(403);
     await agent.post(`${API}/movimientos/entre-campos`).send(cuerpo).expect(201);
@@ -62,7 +62,7 @@ describe('cada uno actúa en su estancia', () => {
     await capEJ.post(`${API}/operaciones/${id}/sacar`).send({ partes: [{ loteId: A.id, cabezas: 120, destinoPotreroId: P12.id }] }).expect(404);
     await capEJ.post(`${API}/operaciones/${id}/salidas-rapidas`).send({ loteId: A.id, como: 'NO_ESTA', cabezas: 1, motivo: 'prueba' }).expect(404);
     const { body: e } = await capEJ.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba' }).expect(403);
-    expect(e.errors[0]).toBe('Deshacer una operación entre estancias lo hace un encargado de todas las estancias');
+    expect(e.errors[0]).toBe('Deshacer un traslado entre estancias lo hace el jefe pecuario');
     await capEJ.post(`${API}/operaciones/${id}/revertir`).send({ motivo: 'Prueba' }).expect(403);
     await capEJ.post(`${API}/eventos/${id}/revertir`).send({ motivo: 'Prueba' }).expect(403);
 

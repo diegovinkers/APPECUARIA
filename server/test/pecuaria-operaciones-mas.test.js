@@ -106,7 +106,7 @@ describe('un evento por la Manga', () => {
     const { body: ida } = await mover(agent, { loteOrigenId: A.id, cabezas: 120, porManga: true });
     const vacuna = await tipoPorClave('VACUNA_AFTOSA');
     const { body: vista } = await previa(agent, { tipoId: vacuna.id, porManga: true, operacionId: ida.operacion.id, lineas: [{ loteId: lote['Terneros 9'].id }] });
-    expect(vista.avisos.join(' ')).not.toMatch(/Operación #/); // la Manga tiene solo animales de esta operación
+    expect(vista.avisos.join(' ')).not.toMatch(/otro trabajo/); // la Manga tiene solo animales de esta operación
     const { body } = await evento(agent, { tipoId: vacuna.id, porManga: true, operacionId: ida.operacion.id, lineas: [{ loteId: lote['Terneros 9'].id }] });
     expect(body.operacion.id).toBe(ida.operacion.id);
     const pasos = (await prisma.movimiento.findMany({ where: { eventoId: ida.operacion.id }, orderBy: { id: 'asc' } })).map((m) => m.paso);
@@ -121,7 +121,7 @@ describe('un evento por la Manga', () => {
     const { body: otra } = await mover(agent, { loteOrigenId: A.id, cabezas: 120, porManga: true });
     const vacuna = await tipoPorClave('VACUNA_AFTOSA');
     const { body } = await previa(agent, { tipoId: vacuna.id, porManga: true, lineas: [{ loteId: lote['Terneros 9'].id }] });
-    expect(body.avisos[0]).toBe(`En la Manga hay 120 Terneros (Operación #${otra.operacion.id})`);
+    expect(body.avisos[0]).toBe('En la Manga ya hay 120 Terneros de otro trabajo');
   });
 
   it('errores: ya en la Manga, un feedlot', async () => {

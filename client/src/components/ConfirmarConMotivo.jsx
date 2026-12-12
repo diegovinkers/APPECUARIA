@@ -1,7 +1,7 @@
+import { nombreOperacion } from './manga';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getErrorMessages } from '../api/axios';
-import { formatFecha } from './pecuaria';
 import { ErrorList } from './ui';
 
 // Revertir, anular o corregir (fase 4 de las mejoras de diseño, 02/12/2026):
@@ -92,7 +92,7 @@ export default function ConfirmarConMotivo({ titulo, lineas = [], aviso, boton, 
               </Link>
             ) : (
               <Link to={`/pecuaria/historial/operacion/${primero.id}`} className="font-semibold text-campo-700 hover:underline">
-                Ir a la que va primero: {primero.titulo ?? `operación #${primero.id}`} · {formatFecha(primero.fecha)}
+                Ir a lo que va primero: {nombreOperacion(primero)}
               </Link>
             )}
           </p>

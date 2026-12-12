@@ -25,8 +25,8 @@ export const PLANTILLAS = {
       { clave: 'REPASO', nombre: 'Repaso', tipos: ['ENTORE'], unica: true, linea: false, toma: ['VIENTRES'] },
       { clave: 'FIN_SERVICIO', nombre: 'Fin del servicio', tipos: ['FIN_SERVICIO'], unica: true, linea: true, toma: ['VIENTRES'] },
       // La ecografía va por partes, en varios días (fase 6, docs/PECUARIA.md §9).
-      { clave: 'DIAGNOSTICO', nombre: 'Diagnóstico', tipos: ['ECOGRAFIA'], unica: false, linea: true, toma: ['VIENTRES'], mueve: true },
-      { clave: 'REVISION', nombre: 'Revisión del diagnóstico', tipos: ['ECOGRAFIA'], unica: true, linea: false, toma: ['VACIAS', 'PRENADAS'], mueve: true },
+      { clave: 'DIAGNOSTICO', nombre: 'Ecografía', tipos: ['ECOGRAFIA'], unica: false, linea: true, toma: ['VIENTRES'], mueve: true },
+      { clave: 'REVISION', nombre: 'Revisión de la ecografía', tipos: ['ECOGRAFIA'], unica: true, linea: false, toma: ['VACIAS', 'PRENADAS'], mueve: true },
       // Lo que se decidió después con las vacías (venta, invernada, reentore).
       { clave: 'DECISION', nombre: 'Decisión', tipos: ['ECOGRAFIA'], unica: false, linea: false, toma: ['VACIAS'], mueve: true },
       { clave: 'ABORTO', nombre: 'Aborto', tipos: ['ABORTO'], unica: false, linea: false, toma: ['PRENADAS', 'VIENTRES'], mueve: true },

@@ -121,9 +121,9 @@ async function resolverLotes(db, tipo, body) {
       vistos.add(linea.loteId);
       const lote = await db.lote.findUnique({ where: { id: linea.loteId }, include: { potrero: { select: potreroSelect } } });
       if (!lote) throw badRequest('Hay lotes elegidos que no existen');
-      if (!lote.activo) throw badRequest(`El lote ${lote.nombre} está cerrado: no tiene animales`);
+      if (!lote.activo) throw badRequest('Ese lote está cerrado: no tiene animales');
       const l = (await foto(lote.potreroId)).lineas.find((x) => x.loteId === lote.id);
-      if (!l || !(l.cabezas > 0)) throw badRequest(`El lote ${lote.nombre} no tiene animales cargados`);
+      if (!l || !(l.cabezas > 0)) throw badRequest('Ese lote no tiene animales cargados');
       candidatos.push({ potrero: lote.potrero, linea: l });
     }
     campoId = candidatos[0].potrero.campoId;
@@ -144,7 +144,7 @@ async function resolverLotes(db, tipo, body) {
     if (sexoCorresponde(tipo, sexos.get(c.linea.categoriaId))) {
       elegidos.push(c);
     } else if (nivel === 'LOTE') {
-      throw badRequest(`${tipo.nombre} es solo para ${NOMBRE_SEXO[tipo.sexo]}: el lote ${c.linea.lote} es de ${c.linea.categoria}`);
+      throw badRequest(`${tipo.nombre} es solo para ${NOMBRE_SEXO[tipo.sexo]}: no para ${c.linea.categoria}`);
     } else {
       omitidos += 1;
     }
@@ -176,7 +176,7 @@ export async function planificar(db, body) {
     const r = lineaDelLote(tipo.clave, porLote.get(linea.loteId), { nombre: linea.lote, cabezas: linea.cabezas, pesoPromedioKg: linea.pesoPromedioKg });
     if (r.error) throw badRequest(r.error);
     if (r.parte && !tipo.niveles.includes('PARTE_LOTE')) {
-      throw badRequest(`${tipo.nombre} se anota al lote entero: ${linea.lote} tiene ${linea.cabezas} cabezas`);
+      throw badRequest(`${tipo.nombre} se anota al lote entero: son ${linea.cabezas} ${linea.categoria}`);
     }
     if (!r.parte && nivel === 'LOTE' && !tipo.niveles.includes('LOTE')) throw badRequest(`${tipo.nombre} no se anota por lote`);
     let despues = null;
@@ -689,7 +689,7 @@ async function anularDonde(where, usuarioId, siVacio, motivo = null) {
       if (deProceso) throw badRequest(`Es parte del proceso "${deProceso.proceso.nombre}": anulalo desde el proceso`);
       // Un paso de una operación de varios pasos se anula desde la operación.
       const deOperacion = registros.find((r) => r.evento && r.evento.tipo !== 'SIMPLE');
-      if (deOperacion) throw badRequest(`Es parte de la operación #${deOperacion.evento.id}: anulá el último paso desde la operación`);
+      if (deOperacion) throw badRequest('Se hizo en la Manga: se anula desde la Manga, con "Anular el último paso"');
       const vigentes = registros.filter((r) => !r.anulado);
       if (!vigentes.length) throw conflict(registros.length === 1 ? 'Este evento ya está anulado' : 'Estos eventos ya están anulados');
       return anularVarios(tx, vigentes, usuarioId, { motivo });

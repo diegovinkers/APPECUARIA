@@ -488,7 +488,7 @@ export const movimientoSchema = movimientoBase
     destinoPotreroId: idPositivo('Elegí el potrero de destino').optional(),
     modo: movimientoBase.shape.modo.optional(),
     porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
-    operacionId: idPositivo('La operación no es válida').optional(),
+    operacionId: idPositivo('El trabajo en la Manga no es válido').optional(),
   })
   .superRefine((b, ctx) => {
     if (b.porManga) return;
@@ -618,7 +618,7 @@ export const entradaSalidaSchema = z.object({
   // Por la Manga (diseño 2026-11-30-operaciones §6.2): entran a la Manga de esta estancia.
   porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
   campoId: idPositivo('La estancia no es válida').optional(),
-  operacionId: idPositivo('La operación no es válida').optional(),
+  operacionId: idPositivo('El trabajo en la Manga no es válido').optional(),
   loteMadresId: idPositivo('El lote de las madres no es válido').optional(),
   // Salidas: de qué partidas salen (opcional).
   partidas: repartoPartidas,
@@ -673,7 +673,7 @@ export const eventoSchema = z.object({
   // Por la Manga (operaciones, fase 3): los lotes van enteros a la Manga y el
   // evento se anota ahí; operacionId suma esos pasos a una operación abierta.
   porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
-  operacionId: idPositivo('La operación no es válida').optional(),
+  operacionId: idPositivo('El trabajo en la Manga no es válido').optional(),
   // G3: el registro viejo que esta carga corrige (sin pantalla todavía).
   corrigeAId: corrigeA,
   // Procesos: un entore o una inseminación que empieza un servicio.
@@ -833,7 +833,7 @@ export const etapaProcesoSchema = z.looseObject({
   // Por la Manga (operaciones, fase 5): los lotes van primero a la Manga y la
   // carga se hace ahí; operacionId: la operación abierta a la que se suma.
   porManga: z.boolean({ error: 'porManga tiene que ser true o false' }).optional(),
-  operacionId: idPositivo('La operación no es válida').optional(),
+  operacionId: idPositivo('El trabajo en la Manga no es válido').optional(),
   nota: textoOpcional(255, 'La nota no puede superar los 255 caracteres').optional(),
   lineas: z
     .array(z.looseObject({ loteId: idPositivo('El lote no es válido') }), { error: 'Las líneas tienen que ser una lista' })

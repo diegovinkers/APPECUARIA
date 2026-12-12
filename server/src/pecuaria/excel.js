@@ -29,7 +29,7 @@ function filaEvento(e) {
     `${e.cabezas} ${e.categoria ?? 'cab'}`,
     e.lote?.nombre ? `lote ${e.lote.nombre}` : null,
     e.texto || null,
-    e.enLaManga ? `en la Manga${e.operacionId ? ` (Op. #${e.operacionId})` : ''}` : null,
+    e.enLaManga ? 'en la Manga' : null,
   ]
     .filter(Boolean)
     .join(' · ');

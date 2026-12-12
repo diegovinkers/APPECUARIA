@@ -86,8 +86,8 @@ const sumaPrenadas = (datos) => {
 
 export const TEXTO_ETAPA = {
   SERVICIO: 'En servicio',
-  ESPERA_DIAGNOSTICO: 'Esperando el diagnóstico',
-  PRENEZ: 'Diagnosticado',
+  ESPERA_DIAGNOSTICO: 'Esperando la ecografía',
+  PRENEZ: 'Ecografiado',
   PARICION: 'Pariendo',
   CRIA: 'Con cría al pie',
   TERMINADO: 'Terminado',
@@ -117,7 +117,7 @@ export function diagnosticoAMedias(anclas, lotes = []) {
   const conCabezas = faltan.every((l) => l.cabezas != null);
   const cabezas = conCabezas ? faltan.reduce((s, l) => s + num(l.cabezas), 0) : null;
   const cuantas = conCabezas ? cabezas.toLocaleString('es-UY') : `${faltan.length} ${faltan.length === 1 ? 'lote' : 'lotes'}`;
-  return { lotes: faltan.length, cabezas, texto: `Diagnóstico a medias: faltan ${cuantas}` };
+  return { lotes: faltan.length, cabezas, texto: `Ecografía a medias: faltan ${cuantas}` };
 }
 
 // La etapa en que está el proceso, según sus anclas vigentes y sus lotes

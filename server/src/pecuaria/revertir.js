@@ -39,11 +39,10 @@ export async function errorPosterior(db, operacionId, donde, { verbo = 'revertir
     return new HttpError(409, `Después hubo otros cambios en ${donde}: no se puede ${verbo}. Corregilo con un movimiento nuevo.`, 'HAY_CAMBIOS_DESPUES');
   }
   const fecha = fechaISO(op.fecha);
-  const que = op.titulo ? ` (${op.titulo})` : '';
   const texto =
     op.tipo === 'PROCESO'
       ? `Después, la carga del proceso "${op.proceso?.nombre ?? ''}" del ${fechaUY(fecha)} cambió estos animales: anulala primero, desde el proceso.`
-      : `Primero hay que revertir la operación #${op.id} del ${fechaUY(fecha)}${que}, que cambió estos animales después.`;
+      : `Primero hay que revertir ${op.titulo ? `"${op.titulo}"` : 'lo que se hizo'}${op.tipo === 'MANGA' && op.titulo !== 'En la Manga' ? ' en la Manga' : ''} del ${fechaUY(fecha)}, que cambió estos animales después.`;
   return new HttpError(409, texto, 'HAY_UNA_POSTERIOR', {
     primero: { id: op.id, tipo: op.tipo, titulo: op.titulo, fecha, proceso: op.proceso ?? null },
   });

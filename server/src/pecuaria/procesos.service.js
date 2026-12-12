@@ -257,7 +257,7 @@ const potreroDeLasVacas = (linea) => linea?.destino?.id ?? linea?.reparto?.[0]?.
 
 const oracionCrear = (plan) => {
   if (plan.enCurso) {
-    return `Vas a cargar "${plan.nombre}", que ya está ${plan.enCurso.etapa === 'PARIENDO' ? 'pariendo' : 'diagnosticado'}: ${plural(plan.enCurso.servidas, 'servida', 'servidas')}, ${plural(plan.enCurso.prenadas, 'preñada', 'preñadas')}`;
+    return `Vas a cargar "${plan.nombre}", que ya está ${plan.enCurso.etapa === 'PARIENDO' ? 'pariendo' : 'ecografiado'}: ${plural(plan.enCurso.servidas, 'servida', 'servidas')}, ${plural(plan.enCurso.prenadas, 'preñada', 'preñadas')}`;
   }
   const cabezas = plan.lineas.reduce((s, l) => s + l.cabezas, 0);
   const embriones = plan.embriones ? ` con ${plural(plan.embriones.usados, 'embrión', 'embriones')}` : '';
@@ -1502,7 +1502,7 @@ async function cargaBaja(ctx, body) {
     if (!causaId) throw badRequest(`Elegí la causa de la muerte (lote ${lote.nombre})`);
     const causa = await ctx.tx.causaMovimiento.findUnique({ where: { id: Number(causaId) } });
     const quien = pl.rol === 'CRIAS' ? 'CRIA' : 'MADRE';
-    const registro = await crearAncla(ctx, tipo, lote, cabezas, { quien, ...(causa && { causa: `${causa.codigo} ${causa.nombre}` }) });
+    const registro = await crearAncla(ctx, tipo, lote, cabezas, { quien, ...(causa && { causa: causa.nombre }) });
     await aplicarEntradaSalida(
       ctx.tx,
       { tipoId: tipo.id, loteId: lote.id, cabezas, fecha: ctx.dia, causaId: Number(causaId), nota: ctx.nota },
@@ -1682,7 +1682,7 @@ export async function anularCarga(id, grupoId, usuarioId, { motivo = null } = {}
       const todos = await pasosVigentes(tx, manga.operacionId);
       const ultimo = Math.max(...manga.pasos);
       if (todos.some((p) => p.paso > ultimo)) {
-        throw conflict(`Después de esta carga hubo otros pasos en la operación #${manga.operacionId}: anulalos primero desde la operación (empezando por el último)`);
+        throw conflict('Después de esta carga hubo otros pasos en la Manga: anulalos primero (empezando por el último)');
       }
       const deLaCarga = todos.filter((p) => manga.pasos.includes(p.paso));
       if (deLaCarga.length) {
@@ -1691,7 +1691,7 @@ export async function anularCarga(id, grupoId, usuarioId, { motivo = null } = {}
         let reversionId = null;
         if (deLaCarga.some((p) => p.movs.length)) {
           const op = await tx.eventoMovimiento.findUnique({ where: { id: manga.operacionId }, select: { campoId: true, campoDestinoId: true, camposDestino: true } });
-          const nota = `Anulación de una carga del proceso ${proceso.nombre} (operación #${manga.operacionId})`;
+          const nota = `Anulación de una carga del proceso ${proceso.nombre} (en la Manga)`;
           reversionId = (await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Anulación de una carga', nota, campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino })).id;
         }
         movimientos = (await deshacerPasos(tx, deLaCarga, usuarioId, reversionId)).length;
@@ -1820,13 +1820,13 @@ async function prepararManga(ctx, body) {
   }
   if (body.porManga && !ETAPAS_POR_MANGA.has(ctx.etapa)) throw badRequest(`${ctx.etapaDef.nombre} todavía no pasa por la Manga: cargala derecho`);
   const ops = [...new Set(enManga.map((l) => l.operacionId))];
-  if (ops.length > 1 || ops.includes(null)) throw badRequest('Los lotes que están en la Manga son de operaciones distintas: cargalos por separado');
-  if (body.operacionId && ops.length && ops[0] !== body.operacionId) throw badRequest(`Esos lotes están en la operación #${ops[0]}`);
+  if (ops.length > 1 || ops.includes(null)) throw badRequest('Los lotes de la Manga están por trabajos distintos: cargalos por separado');
+  if (body.operacionId && ops.length && ops[0] !== body.operacionId) throw badRequest('Esos lotes están en la Manga por otro trabajo');
   const opId = ops[0] ?? body.operacionId ?? null;
   let op;
   if (opId) {
     op = await bloquearOperacion(ctx.tx, opId);
-    if (!estanciasDe(op).includes(ctx.proceso.campoId)) throw badRequest(`La operación #${op.id} es de otra estancia`);
+    if (!estanciasDe(op).includes(ctx.proceso.campoId)) throw badRequest('Ese trabajo en la Manga es de otra estancia');
   } else {
     op = await ctx.tx.eventoMovimiento.create({
       data: {

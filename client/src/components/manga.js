@@ -50,10 +50,35 @@ export function rutaDespues(operacion, porDefecto) {
   return porDefecto;
 }
 
-// "La operación #45 sigue abierta: quedan 100 en la Manga." ('' si se cerró o es derecha).
+// "Quedan 100 en la Manga." ('' si se cerró o fue derecho).
 export function textoSigueAbierta(operacion) {
   if (!operacion || operacion.estado !== 'ABIERTA' || !operacion.cabezasEnManga) return '';
-  return `La operación #${operacion.id} sigue abierta: quedan ${operacion.cabezasEnManga.toLocaleString('es-UY')} en la Manga.`;
+  return `Quedan ${operacion.cabezasEnManga.toLocaleString('es-UY')} en la Manga.`;
+}
+
+// El día de una operación, "11/12": de la fecha ('AAAA-MM-DD') o, si no hay,
+// del momento en que se abrió (con la hora de Montevideo).
+function diaCorto(op) {
+  const f = op?.fecha ?? op?.creadoEn ?? op?.abierta ?? null;
+  if (!f) return '';
+  const texto = String(f);
+  const dia = texto.includes('T') ? new Date(texto).toLocaleDateString('sv-SE', { timeZone: 'America/Montevideo' }) : texto.slice(0, 10);
+  const [, m, d] = dia.split('-');
+  return d && m ? `${d}/${m}` : '';
+}
+
+// La palabra "operación" no se ve en pantalla (noche del 12/12): cada una se
+// nombra por lo que se hizo. "Pesada en la Manga del 11/12", "Manga del
+// 11/12" (todavía no se hizo nada), "Traslado EG → ER del 11/12",
+// "Movimiento múltiple del 11/12", "Reversión del 11/12".
+export function nombreOperacion(op) {
+  if (!op) return 'Manga';
+  const dia = diaCorto(op);
+  const del = dia ? ` del ${dia}` : '';
+  const titulo = op.titulo && op.titulo !== 'En la Manga' ? op.titulo.replace(/^Entre campos · /, 'Traslado ') : null;
+  const porManga = op.porManga === true || op.tipo === 'MANGA';
+  if (porManga && !(titulo && /Manga/.test(titulo))) return titulo ? `${titulo} en la Manga${del}` : `Manga${del}`;
+  return `${titulo ?? 'Movimiento'}${del}`;
 }
 
 // "hoy", "ayer", "hace 3 d" (desde: 'AAAA-MM-DD'; hoy: lo mismo).

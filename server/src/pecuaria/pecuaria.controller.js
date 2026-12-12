@@ -620,7 +620,7 @@ export async function postAnularEvento(req, res) {
 
 export async function getHistorialOperacion(req, res) {
   const id = parseId(req.params.id);
-  if (!id) throw notFound('Operación no encontrada');
+  if (!id) throw notFound('No se encontró ese trabajo en la Manga');
   res.json(await movimientos.detalleHistorial({ operacionId: id }));
 }
 

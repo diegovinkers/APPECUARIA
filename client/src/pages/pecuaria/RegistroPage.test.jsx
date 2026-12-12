@@ -128,10 +128,10 @@ describe('Historial (antes Registro): pestañas Movimientos y Eventos (20/11)', 
     expect(donde()).toBe('/pecuaria/historial?ver=eventos');
   });
 
-  it('Operaciones es la tercera pestaña (11/12): la lista de operaciones, sin el botón de filtros; el período no pasa a las otras', () => {
+  it('Manga es la tercera pestaña (antes "Operaciones", 12/12): la lista, sin el botón de filtros; el período no pasa a las otras', () => {
     montar('/pecuaria/historial?ver=operaciones&periodo=7&pagina=2');
-    expect(pestania('Operaciones').getAttribute('aria-current')).toBe('page');
-    expect(pestania('Operaciones').textContent).toBe('Operac.Operaciones');
+    expect(pestania('Manga').getAttribute('aria-current')).toBe('page');
+    expect(pestania('Manga').textContent).toBe('Manga');
     expect(lista()).toBe('operaciones');
     act(() => pestania('Eventos').dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 })));
     expect(donde()).toBe('/pecuaria/historial?ver=eventos');
@@ -139,7 +139,7 @@ describe('Historial (antes Registro): pestañas Movimientos y Eventos (20/11)', 
 
   it('las pestañas son tres y la barra no cambia al pasar a Eventos: anotar va en el "+" (24/11)', () => {
     montar('/pecuaria/historial');
-    expect(pestanias().map(nombre)).toEqual(['Movimientos', 'Eventos', 'Operaciones']);
+    expect(pestanias().map(nombre)).toEqual(['Movimientos', 'Eventos', 'Manga']);
     const barra = () => contenedor.querySelector('[data-testid="barra-registro"]');
     const hijos = () => [...barra().querySelectorAll('button, a')].map((c) => c.textContent);
     const antes = hijos();

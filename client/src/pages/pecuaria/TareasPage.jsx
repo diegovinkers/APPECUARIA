@@ -25,16 +25,16 @@ export default function TareasPage() {
 
 const TEXTOS = {
   TAREA: {
-    vacio: 'No hay tareas pendientes. Con "+ Nueva" dejás una.',
+    vacio: 'No hay tareas pendientes. Con "+ Agregar" dejás una.',
     vacioSinCrear: 'No hay tareas pendientes. Cuando el encargado deje una, aparece acá.',
     hechas: 'No hay tareas hechas en el último mes.',
-    nueva: '+ Nueva',
+    nueva: '+ Agregar',
   },
   OBJETIVO: {
-    vacio: 'No hay objetivos pendientes. Con "+ Nuevo" dejás uno.',
+    vacio: 'No hay objetivos pendientes. Con "+ Agregar" dejás uno.',
     vacioSinCrear: 'No hay objetivos pendientes. Cuando el encargado deje uno, aparece acá.',
     hechas: 'No hay objetivos cumplidos en el último mes.',
-    nueva: '+ Nuevo',
+    nueva: '+ Agregar',
   },
 };
 
@@ -143,7 +143,7 @@ export function VistaTareas({ tipo, titulo, arriba = null, conClima = false }) {
       <nav aria-label="Pendientes o hechas" className="mb-3 mt-4 flex gap-1 border-b border-suelo-200">
         {[
           ['PENDIENTE', 'Pendientes'],
-          ['HECHA', tipo === 'OBJETIVO' ? 'Cumplidos' : 'Hechas'],
+          ['HECHA', 'Hechas'],
         ].map(([estado, texto]) => (
           <button
             key={estado}

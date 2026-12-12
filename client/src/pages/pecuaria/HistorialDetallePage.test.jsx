@@ -186,8 +186,8 @@ describe('la página de detalle', () => {
   it('regla a: se revierte la operación entera; la ventana dice qué se deshace y pide el motivo (no el cartel del navegador)', async () => {
     const confirmar = vi.spyOn(window, 'confirm');
     await montar();
-    await click(boton('Revertir toda la operación'));
-    expect(ventana().getAttribute('aria-label')).toBe('¿Revertir toda la operación?');
+    await click(boton('Revertir todo'));
+    expect(ventana().getAttribute('aria-label')).toBe('¿Revertir todo lo que se hizo?');
     const lineas = [...ventana().querySelectorAll('[data-testid="que-se-hace"] li')].map((li) => li.textContent.replace('•', ''));
     expect(lineas).toEqual(['Vuelven de 8.1 a la Manga: 120 Terneros', 'Se anula Vacuna aftosa del lote 26-05', 'Vuelven de la Manga a 8.1: 120 Terneros']);
     expect(enVentana('Revertir').disabled).toBe(true);
@@ -207,7 +207,7 @@ describe('la página de detalle', () => {
       response: { data: { errors: ['Primero hay que revertir la operación #50 del 29/11/2026 (Pesada), que cambió estos animales después.'], code: 'HAY_UNA_POSTERIOR', primero: { id: 50, tipo: 'MANGA', titulo: 'Pesada', fecha: '2026-11-29' } } },
     });
     await montar();
-    await click(boton('Revertir toda la operación'));
+    await click(boton('Revertir todo'));
     await motivo('Prueba');
     await click(enVentana('Revertir'));
     expect(ventana().textContent).toContain('Primero hay que revertir la operación #50');

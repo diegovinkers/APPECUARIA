@@ -219,7 +219,7 @@ describe('General | Raza (04/12)', () => {
   it('el cartel "Solo Raza · Ver todo"', () => {
     let vuelta = 0;
     act(() => root.render(<SoloRaza raza="WAGYU" onVerTodo={() => vuelta++} />));
-    expect(contenedor.textContent).toBe('Solo RazaVer todos');
+    expect(contenedor.textContent).toBe('Solo WagyuVer todos');
     act(() => contenedor.querySelector('button').click());
     expect(vuelta).toBe(1);
     act(() => root.render(<SoloRaza raza={null} onVerTodo={() => {}} />));

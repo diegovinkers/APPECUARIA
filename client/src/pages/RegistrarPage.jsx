@@ -334,7 +334,7 @@ export default function RegistrarPage() {
           {porManga ? (
             <p className="rounded-md bg-trigo-100 px-3 py-2 text-sm text-suelo-800">
               A la Manga de {campos.find((c) => c.id === potrero.campoId)?.nombre ?? 'la estancia'}, en lotes nuevos.{' '}
-              {operacionId ? `Se suman a la operación #${operacionId}.` : 'Empieza una operación nueva.'}
+              {operacionId ? 'Se suman a lo que se está haciendo en la Manga.' : ''}
             </p>
           ) : (
           <label className={etiqueta}>
@@ -461,7 +461,7 @@ export default function RegistrarPage() {
                 <option value="">Elegí la causa…</option>
                 {causasDelTipo.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.codigo} · {c.nombre}
+                    {c.nombre}
                   </option>
                 ))}
               </select>

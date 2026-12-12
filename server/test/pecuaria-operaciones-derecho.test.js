@@ -81,7 +81,7 @@ describe('derecho', () => {
       .expect(201);
     const m = await prisma.movimiento.findFirst({ where: { eventoId: body.evento.id } });
     const { body: err } = await agent.post(`${API}/movimientos/${m.id}/revertir`).send({ motivo: 'Prueba' }).expect(400);
-    expect(err.errors[0]).toBe(`Este movimiento es parte de la operación #${body.evento.id}: revertí la operación entera`);
+    expect(err.errors[0]).toBe('Este movimiento va junto con otros: se revierten todos juntos');
   });
 
   it('los anclas de procesos no quedan en una operación', async () => {

@@ -199,7 +199,7 @@ describe('Resumen para el dueño', () => {
     await montar();
     expect(api.getResumen).toHaveBeenCalledWith(1, { raza: 'WAGYU' });
     expect(api.getEvolucion).toHaveBeenCalledWith(1, { raza: 'WAGYU' });
-    expect(por('detalle-lugares').textContent).toContain('3 con Raza');
+    expect(por('detalle-lugares').textContent).toContain('3 con Wagyu');
     expect(por('solo-raza')).not.toBeNull();
   });
 

@@ -52,8 +52,8 @@ const otra = () => contenedor.querySelector('[data-testid="otra"]').textContent;
 describe('el botón de raza (Todos / General / Raza)', () => {
   it('por defecto dice Todos, en verde', () => {
     montar();
-    expect(boton().textContent).toBe('Todos▾');
-    expect(boton().getAttribute('aria-label')).toBe('Raza: Todos. Cambiar');
+    expect(boton().textContent).toBe('Raza: Todas▾');
+    expect(boton().getAttribute('aria-label')).toBe('Raza: Todas. Cambiar');
     expect(boton().dataset.tono).toBe('todos');
     expect(boton().className).toContain('bg-todos');
     expect(otra()).toBe('todo');
@@ -65,9 +65,9 @@ describe('el botón de raza (Todos / General / Raza)', () => {
     click(boton());
     expect(boton().getAttribute('aria-expanded')).toBe('true');
     expect(opciones().map((o) => o.textContent)).toEqual([
-      'Todos✓General y de raza, juntos',
+      'Todas✓General y Wagyu, juntos',
       'GeneralSin los animales de raza',
-      'RazaSolo los animales de raza (Wagyu)',
+      'WagyuSolo Wagyu',
     ]);
     expect(opciones().map((o) => o.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
   });
@@ -77,7 +77,7 @@ describe('el botón de raza (Todos / General / Raza)', () => {
     click(boton());
     click(opciones()[2]);
     expect(opciones()).toHaveLength(0);
-    expect(boton().textContent).toBe('Raza▾');
+    expect(boton().textContent).toBe('Wagyu▾');
     expect(boton().dataset.tono).toBe('raza');
     expect(boton().className).toContain('bg-raza');
     expect(otra()).toBe('WAGYU');
@@ -86,7 +86,7 @@ describe('el botón de raza (Todos / General / Raza)', () => {
     act(() => root.unmount());
     root = createRoot(contenedor);
     montar();
-    expect(boton().textContent).toBe('Raza▾');
+    expect(boton().textContent).toBe('Wagyu▾');
   });
 
   it('General en ocre; volver a Todos borra lo guardado', () => {
@@ -98,14 +98,14 @@ describe('el botón de raza (Todos / General / Raza)', () => {
     expect(otra()).toBe('GENERAL');
     click(boton());
     click(opciones()[0]);
-    expect(boton().textContent).toBe('Todos▾');
+    expect(boton().textContent).toBe('Raza: Todas▾');
     expect(localStorage.getItem('sapsa.raza')).toBeNull();
   });
 
   it('algo guardado que no es una raza arranca en Todos', () => {
     localStorage.setItem('sapsa.raza', 'cualquier cosa');
     montar();
-    expect(boton().textContent).toBe('Todos▾');
+    expect(boton().textContent).toBe('Raza: Todas▾');
   });
 
   it('con una segunda raza (ficticia): Raza junta las dos y cada una se puede elegir suelta', () => {
@@ -116,7 +116,7 @@ describe('el botón de raza (Todos / General / Raza)', () => {
     ]);
     montar();
     click(boton());
-    expect(opciones().map((o) => o.textContent.split(/Sin|Solo|Todos los|General y/)[0])).toEqual(['Todos✓', 'General', 'Raza', 'Wagyu', 'Raza Prueba']);
+    expect(opciones().map((o) => o.textContent.split(/Sin|Solo|Todos los|General y/)[0])).toEqual(['Todas✓', 'General', 'Raza', 'Wagyu', 'Raza Prueba']);
     click(opciones()[2]);
     expect(otra()).toBe('RAZA');
     expect(boton().textContent).toBe('Raza▾');
@@ -135,6 +135,6 @@ describe('el botón de raza (Todos / General / Raza)', () => {
     click(boton());
     act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     expect(opciones()).toHaveLength(0);
-    expect(boton().textContent).toBe('Todos▾');
+    expect(boton().textContent).toBe('Raza: Todas▾');
   });
 });

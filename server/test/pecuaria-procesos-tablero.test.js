@@ -46,10 +46,10 @@ describe('gruposDelProceso (puro)', () => {
       modalidad: 'IATF',
       fechaInicio: '2025-08-01',
       items,
-      aMedias: 'Diagnóstico a medias: faltan 23',
+      aMedias: 'Ecografía a medias: faltan 23',
       lotes: [l(1, 'VIENTRES', 23, 'P9'), l(2, 'PRENADAS', 60, 'P8')],
     });
-    expect(grupos.find((g) => g.tipo === 'VIENTRES').aMedias).toBe('Diagnóstico a medias: faltan 23');
+    expect(grupos.find((g) => g.tipo === 'VIENTRES').aMedias).toBe('Ecografía a medias: faltan 23');
     expect(grupos.find((g) => g.tipo === 'PRENADAS').aMedias).toBeUndefined();
   });
 

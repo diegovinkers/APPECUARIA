@@ -33,7 +33,7 @@ export const TEXTO_GRUPO = {
 // Qué es el grupo, en su fila: "En servicio · Inseminación"; si el
 // diagnóstico quedó a medias (reglas del campo), "Sin ecografiar · faltan 23".
 export function textoEstadoGrupo(g, modalidad) {
-  if (g.tipo === 'VIENTRES' && g.aMedias) return `Sin ecografiar · ${g.aMedias.replace(/^Diagnóstico a medias: /, '')}`;
+  if (g.tipo === 'VIENTRES' && g.aMedias) return `Sin ecografiar · ${g.aMedias.replace(/^(Diagnóstico|Ecografía) a medias: /, '')}`;
   // En una transferencia, las que van al toro son las no aptas y las vacías.
   if (g.tipo === 'VACIAS_REENTORE' && esEmbriones(modalidad)) return 'Al toro: no aptas o vacías';
   return `${TEXTO_GRUPO[g.tipo]}${g.tipo === 'VIENTRES' ? ` · ${textoTipo(modalidad)}` : ''}`;

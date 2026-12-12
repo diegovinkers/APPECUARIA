@@ -162,7 +162,7 @@ describe('la ficha del potrero', () => {
     try {
       await montar();
       expect(contenedor.querySelector('[data-testid="lotes-ocultos"]').textContent).toBe(
-        'Mostrando solo Raza: hay 1 lote más que no se cuenta (se cambia con el botón de arriba).',
+        'Mostrando solo Wagyu: hay 1 lote más que no se cuenta (se cambia con el botón de arriba).',
       );
       const numeros = contenedor.querySelector('[data-testid="numeros-hoy"]').textContent;
       expect(numeros).toBe('30cabezas400kg promedio0,3cab/ha');
@@ -292,9 +292,9 @@ describe('la ficha del potrero', () => {
     const filas = () => [...contenedor.querySelectorAll('[data-testid="fila-historial"]')];
     await act(async () => filas()[2].click());
     expect(contenedor.querySelector('[data-testid="en-la-manga-historial"]').textContent).toBe('En la Manga: Vacuna aftosa, Pesada');
-    expect(contenedor.querySelector('[data-testid="evento-en-la-manga"]').textContent).toBe('en la Manga · Operación #45');
+    expect(contenedor.querySelector('[data-testid="evento-en-la-manga"]').textContent).toBe('en la Manga');
     await act(async () => filas()[1].click());
-    expect([...contenedor.querySelectorAll('a')].find((a) => a.textContent === 'Operación #45').getAttribute('href')).toBe('/pecuaria/operaciones/45');
+    expect([...contenedor.querySelectorAll('a')].find((a) => a.textContent === 'Ver lo que se hizo en la Manga').getAttribute('href')).toBe('/pecuaria/operaciones/45');
   });
 
   it('las correcciones están en el menú "⋯" y abren su formulario', async () => {

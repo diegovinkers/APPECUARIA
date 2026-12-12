@@ -18,6 +18,7 @@ import Icono from '../../components/Icono';
 import ConfirmarConMotivo from '../../components/ConfirmarConMotivo';
 import { Recorrido } from '../../components/MovimientosLista';
 import { formatFecha, formatNumero, textoVenta } from '../../components/pecuaria';
+import { nombreOperacion } from '../../components/manga';
 import { armarFilas, conSiglas, corregibleEvento, corregibleMovimiento, lugarDe, operacionDeFila, queSeDeshace } from '../../components/historial';
 
 const fechaHora = (iso) => (iso ? new Date(iso).toLocaleString('es-UY', { dateStyle: 'short', timeStyle: 'short' }) : '');
@@ -189,7 +190,7 @@ export default function HistorialDetallePage() {
   const anulados = fila.eventos?.filter((e) => e.anulado) ?? [];
   // Revertir se ofrece aunque haya algo después: el servidor dice cuál va primero.
   const ofreceRevertir = conRevertir && !fila.revertido && !deProceso && (datos.operacionId != null || fila.eventos);
-  const titulo = fila.eventos ? `¿Anular ${fila.tipo}?` : fila.op ? '¿Revertir toda la operación?' : '¿Revertir este movimiento?';
+  const titulo = fila.eventos ? `¿Anular ${fila.tipo}?` : fila.op ? '¿Revertir todo lo que se hizo?' : '¿Revertir este movimiento?';
 
   return (
     <main className="mx-auto w-full max-w-3xl px-4 pb-8 pt-5 lg:px-6">
@@ -253,11 +254,10 @@ export default function HistorialDetallePage() {
         {fila.eventos && <Dato titulo="Dato">{fila.dato}</Dato>}
         <Dato titulo="Guía">{fila.guia}</Dato>
         <Dato titulo="Nota">{fila.nota}</Dato>
-        <Dato titulo="Operación">
+        <Dato titulo="Parte de">
           {operacion ? (
-            <Link to={`/pecuaria/operaciones/${operacion.id}`} className="text-campo-700 hover:underline" data-testid="link-operacion">
-              Operación #{operacion.id}
-              {operacion.titulo ? ` · ${operacion.titulo}` : ''}
+            <Link to={`/pecuaria/operaciones/${operacion.id}`} className="inline-flex min-h-11 items-center text-campo-700 hover:underline" data-testid="link-operacion">
+              {nombreOperacion({ ...operacion, fecha: operacion.fecha ?? fila.fecha })}
             </Link>
           ) : null}
         </Dato>
@@ -360,7 +360,7 @@ export default function HistorialDetallePage() {
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-red-600 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-500/10"
             >
               <Icono nombre={fila.eventos ? 'anular' : 'deshacer'} className="h-4 w-4" />
-              {fila.eventos ? `Anular${fila.eventos.length > 1 ? ` (los ${fila.eventos.length} lotes)` : ''}` : fila.op ? 'Revertir toda la operación' : 'Revertir'}
+              {fila.eventos ? `Anular${fila.eventos.length > 1 ? ` (los ${fila.eventos.length} lotes)` : ''}` : fila.op ? 'Revertir todo' : 'Revertir'}
             </button>
           )}
         </div>

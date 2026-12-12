@@ -185,7 +185,7 @@ describe('a quién: niveles, varios a la vez y sexo', () => {
 
   it('respeta el sexo: un tipo de hembras no va con lotes de machos', async () => {
     const { agent, tipos, campo, cat, A, V } = await preparar();
-    expect((await anotar(agent, { tipoId: tipos.ECOGRAFIA.id, lineas: [{ loteId: A.id, prenadas: 1 }] }, 400)).errors[0]).toMatch(/solo para hembras: el lote Lote A es de Terneros/);
+    expect((await anotar(agent, { tipoId: tipos.ECOGRAFIA.id, lineas: [{ loteId: A.id, prenadas: 1 }] }, 400)).errors[0]).toMatch(/solo para hembras: no para Terneros/);
     expect((await anotar(agent, { tipoId: tipos.CASTRACION.id, lineas: [{ loteId: V.id }] }, 400)).errors[0]).toMatch(/solo para machos/);
     expect((await anotar(agent, { tipoId: tipos.INSEMINACION.id, nivel: 'CATEGORIA', campoId: campo.id, categoriaId: cat.Terneros }, 400)).errors[0]).toMatch(
       /solo para hembras: Terneros no corresponde/,
@@ -316,7 +316,7 @@ describe('anular', () => {
     // Dice cuál va primero: el movimiento de después (regla b de la fase 4 del diseño).
     const { body } = await agent.post(`${API}/eventos-registro/${eventos[0].id}/anular`).send({ motivo: 'Prueba' }).expect(409);
     expect(body.code).toBe('HAY_UNA_POSTERIOR');
-    expect(body.errors[0]).toMatch(/Primero hay que revertir la operación #\d+ del/);
+    expect(body.errors[0]).toMatch(/Primero hay que revertir .+ del/);
   });
 
   it('una carga entera (una campaña) se anula junta', async () => {

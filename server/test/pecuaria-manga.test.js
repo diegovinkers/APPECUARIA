@@ -20,7 +20,7 @@ const ENV = {
   SEED_PASSWORD_EJEMPLO: 'clave-de-ejemplo',
 };
 const quiet = () => {};
-const SIN_OPERACION = 'A la Manga se llega con una operación: elegí "Por la Manga"';
+const SIN_OPERACION = 'A la Manga se llega eligiendo "Pasan por la Manga"';
 
 const mangaDel = (campoId) => prisma.potrero.findFirst({ where: { campoId, tipo: 'MANGA' } });
 

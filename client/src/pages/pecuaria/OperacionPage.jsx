@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { anularUltimoPaso, getCausas, getOperacion, getTiposMovimiento, revertirOperacion, salidaRapida } from '../../api/pecuaria';
+import { anularUltimoPaso, getOperacion, revertirOperacion, salidaRapida } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import usePuede from '../../hooks/usePuede';
 import { useAuth } from '../../context/AuthContext';
@@ -8,14 +8,21 @@ import { veTodas } from '../../navegacion/menu';
 import { ErrorList, Notice, inputClass } from '../../components/ui';
 import { formatFecha, formatNumero } from '../../components/pecuaria';
 import { EsqueletoFicha } from '../../components/Esqueleto';
-import { textoDesde } from '../../components/manga';
+import { nombreOperacion } from '../../components/manga';
 import { useEstancia } from '../../context/EstanciaContext';
 import { esFamiliaVisible, rutaAlFeedlot, tienePareja } from '../../components/feedlotCampo';
 import ConfirmarConMotivo from '../../components/ConfirmarConMotivo';
 
-const hoy = () => new Date().toLocaleDateString('sv-SE');
 const etiqueta = 'block text-sm text-suelo-600';
-const NOMBRE_TIPO = { SIMPLE: 'Derecho', MANGA: 'Por la Manga', MULTIPLE: 'Movimiento múltiple', ENTRE_CAMPOS: 'Entre campos', REVERSION: 'Reversión', PROCESO: 'Proceso', FEEDLOT: 'Estancia ↔ feedlot' };
+
+// Un renglón de un paso: "En la Manga: 10 Vacas · 26-25", "Manga → 10.3: 10 Vacas · 26-25"
+// (sin "Manga → —", revisión del 11/12).
+const lugar = (nombre) => (nombre === 'Manga' ? 'la Manga' : nombre);
+export function textoRenglon(r) {
+  const tramo = r.desde && r.hasta ? `${r.desde} → ${r.hasta}` : r.desde ? `En ${lugar(r.desde)}` : r.hasta ? `A ${lugar(r.hasta)}` : '';
+  const que = [`${formatNumero(r.cabezas)}${r.categoria ? ` ${r.categoria}` : ''}`, r.lote].filter(Boolean).join(' · ');
+  return tramo ? `${tramo}: ${que}` : que;
+}
 
 // Las acciones de un lote que está en la Manga: cada una lleva a la pantalla
 // de siempre, con el lote ya elegido (el paso va solo a esta operación, por
@@ -58,7 +65,7 @@ export default function OperacionPage() {
     () =>
       getOperacion(id)
         .then(({ data }) => setOp(data))
-        .catch((error) => setErrors(getErrorMessages(error, 'No se pudo cargar la operación'))),
+        .catch((error) => setErrors(getErrorMessages(error, 'No se pudo cargar'))),
     [id],
   );
   useEffect(() => {
@@ -97,28 +104,23 @@ export default function OperacionPage() {
   const variasEstancias = new Set(idsOp.filter((id) => id != null)).size > 1;
   const anula = puedo('pecuaria:ANULAR') && (todas || !variasEstancias || esFamiliaVisible(campos, idsOp));
   const volverA = new Map((op.acciones?.salidas ?? []).map((s) => [s.loteId, s.volverA]));
-  const estado = op.revertida ? 'revertida' : abierta ? 'abierta' : 'cerrada';
-  const colorEstado = op.revertida ? 'bg-red-500/15 text-red-800' : abierta ? 'bg-trigo-100 text-trigo-600' : 'bg-suelo-200 text-suelo-700';
+  // Cerrada no lleva marca (el título ya lo dice todo); en curso o revertida, sí.
+  const estado = op.revertida ? 'revertida' : abierta ? 'en curso' : null;
+  const colorEstado = op.revertida ? 'bg-red-500/15 text-red-800' : 'bg-trigo-100 text-trigo-600';
+  const estancias = [op.campo?.nombre, op.camposDestino?.length ? op.camposDestino.map((c) => c.nombre).join(', ') : op.campoDestino?.nombre].filter(Boolean);
 
   return (
     <main className="w-full px-4 lg:px-6 py-5 sm:py-8">
-      <Link to="/pecuaria/historial?ver=operaciones" className="text-sm text-campo-600 hover:underline">
-        ← Operaciones
-      </Link>
-      <div className="mt-2 flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs text-suelo-500">
-            Operación #{op.id} · {NOMBRE_TIPO[op.tipo] ?? op.tipo}
-          </p>
-          <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{op.titulo ?? 'Operación'}</h1>
-          <p className="text-sm text-suelo-600">
-            {[op.campo?.nombre, op.camposDestino?.length ? op.camposDestino.map((c) => c.nombre).join(', ') : op.campoDestino?.nombre].filter(Boolean).join(' → ')} · desde el{' '}
-            {formatFecha(op.fecha)}
-          </p>
+          <h1 className="text-2xl font-bold leading-tight sm:text-3xl">{nombreOperacion(op)}</h1>
+          {estancias.length > 0 && <p className="text-sm text-suelo-600">{estancias.join(' → ')}</p>}
         </div>
-        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${colorEstado}`} data-testid="estado-operacion">
-          {estado}
-        </span>
+        {estado && (
+          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${colorEstado}`} data-testid="estado-operacion">
+            {estado}
+          </span>
+        )}
       </div>
       <div className="mt-3">
         <Notice tone="ok">{aviso}</Notice>
@@ -138,7 +140,6 @@ export default function OperacionPage() {
             <div key={g.mangaId} className="rounded-lg border border-trigo-400 bg-trigo-100 p-3">
               <h2 className="font-semibold">
                 En la Manga{op.campoDestino ? ` de ${g.campo?.nombre}` : ''}: {formatNumero(g.cabezas)} cab
-                {g.desde && <span className="font-normal text-suelo-600"> · {textoDesde(g.desde, hoy())}</span>}
               </h2>
               <ul className="mt-2 space-y-2">
                 {g.lotes.map((l) => (
@@ -161,8 +162,8 @@ export default function OperacionPage() {
       )}
       {abierta && op.enManga.length === 0 && <p className="mb-4 text-sm text-suelo-600">No queda nada en la Manga.</p>}
 
-      <section aria-label="Pasos">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-suelo-500">{op.pasos.length === 1 ? 'El paso' : `Los ${op.pasos.length} pasos`}</h2>
+      <section aria-label="Lo que se hizo">
+        <h2 className="text-sm font-semibold text-suelo-700">Lo que se hizo</h2>
         <ol className="mt-1 divide-y divide-suelo-200 rounded-lg border border-suelo-200 bg-superficie">
           {op.pasos.map((p) => (
             <li key={p.clave ?? p.paso} className={`flex items-start gap-2 px-3 py-2 text-sm ${p.anulado ? 'text-suelo-400' : ''}`} data-testid="paso-operacion">
@@ -175,9 +176,7 @@ export default function OperacionPage() {
                 {p.anulado && <span className="block text-xs text-suelo-500">Anulado</span>}
                 {p.renglones.map((r, i) => (
                   <span key={i} className={`block text-xs ${r.anulado ? 'line-through' : 'text-suelo-600'}`}>
-                    {[r.desde, r.hasta].some(Boolean) ? `${r.desde ?? '—'} → ${r.hasta ?? '—'}` : ''}
-                    {r.lote ? `${[r.desde, r.hasta].some(Boolean) ? ' · ' : ''}${r.lote}` : ''}
-                    {r.categoria ? ` · ${r.categoria}` : ''} · {formatNumero(r.cabezas)}
+                    {textoRenglon(r)}
                   </span>
                 ))}
               </span>
@@ -187,40 +186,46 @@ export default function OperacionPage() {
         </ol>
       </section>
 
+      {/* Deshacer (jefe): botones de 44 px, separados; revertir todo, dentro de "Más opciones" (12/12). */}
       {anula && (op.acciones?.puedeAnularUltimo || op.acciones?.puedeRevertir) && (
-        <section aria-label="Deshacer" className="mt-6 flex flex-wrap gap-x-4 gap-y-2 border-t border-suelo-200 pt-4 text-sm">
+        <section aria-label="Deshacer" className="mt-6 space-y-4 border-t border-suelo-200 pt-4 text-sm">
           {op.acciones.puedeAnularUltimo && (
             <button
               type="button"
               disabled={ocupado}
               onClick={() => setDeshacer('ultimo')}
-              className="font-medium text-tierra-600 hover:underline"
+              className="min-h-11 rounded-md border border-tierra-500 px-4 font-medium text-tierra-600 hover:bg-tierra-50 disabled:opacity-50"
             >
               Anular el último paso
             </button>
           )}
           {op.acciones.puedeRevertir && (
-            <button
-              type="button"
-              disabled={ocupado}
-              onClick={() => setDeshacer('todo')}
-              className="font-medium text-red-700 hover:underline"
-            >
-              Revertir toda la operación
-            </button>
+            <details className="group">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 font-medium text-suelo-700">
+                <span className="transition-transform group-open:rotate-90">›</span> Más opciones
+              </summary>
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => setDeshacer('todo')}
+                className="mt-2 min-h-11 rounded-md border border-red-400 px-4 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                Revertir todo
+              </button>
+            </details>
           )}
         </section>
       )}
       {/* Deshacer pide el motivo (fase 4 del diseño, 02/12): queda guardado. */}
       {deshacer && (
         <ConfirmarConMotivo
-          titulo={deshacer === 'todo' ? '¿Revertir toda la operación?' : '¿Anular el último paso?'}
+          titulo={deshacer === 'todo' ? '¿Revertir todo lo que se hizo?' : '¿Anular el último paso?'}
           lineas={
             deshacer === 'todo'
               ? ['Todos sus pasos vuelven a como estaban.']
               : [`Se deshace el paso ${ultimoPaso(op)?.paso}: ${ultimoPaso(op)?.texto ?? ''}`, 'Lo que hizo vuelve a como estaba.']
           }
-          aviso={deshacer === 'todo' ? 'Nada se borra: quedan la operación y la reversión, con quién, cuándo y por qué.' : 'Nada se borra: queda tachado, con quién, cuándo y por qué.'}
+          aviso={deshacer === 'todo' ? 'Nada se borra: queda lo que se hizo y la reversión, con quién, cuándo y por qué.' : 'Nada se borra: queda tachado, con quién, cuándo y por qué.'}
           boton={deshacer === 'todo' ? 'Revertir' : 'Anular el paso'}
           onCerrar={() => setDeshacer(null)}
           onConfirmar={async (motivo) => {
@@ -228,7 +233,7 @@ export default function OperacionPage() {
             else await anularUltimoPaso(op.id, ultimoPaso(op)?.paso, motivo);
             setDeshacer(null);
             setErrors([]);
-            setAviso(deshacer === 'todo' ? 'Se revirtió la operación.' : 'Se anuló el último paso.');
+            setAviso(deshacer === 'todo' ? 'Se revirtió todo.' : 'Se anuló el último paso.');
             await cargar();
           }}
         />
@@ -248,29 +253,18 @@ export default function OperacionPage() {
 
 // Un lote en la Manga: sus acciones y las tres salidas rápidas.
 function LoteEnManga({ lote: l, manga, volverA, registra, viaje, feedlot, ocupado, onSalida }) {
-  const [abierto, setAbierto] = useState(null); // null | 'NO_ESTA' | 'MURIO'
+  // "Venta o muerte" es un solo botón (12/12): la muerte, con su causa, se anota
+  // en la pantalla de la salida. Acá queda "No está".
+  const [abierto, setAbierto] = useState(null); // null | 'NO_ESTA'
   const [cabezas, setCabezas] = useState('');
   const [motivo, setMotivo] = useState('');
-  const [causaId, setCausaId] = useState('');
-  const [causas, setCausas] = useState(null);
   const n = Number.parseInt(cabezas, 10) || 0;
-
-  // Las causas de muerte, la primera vez que se abre "Murió".
-  useEffect(() => {
-    if (abierto !== 'MURIO' || causas) return;
-    Promise.all([getTiposMovimiento(), getCausas()])
-      .then(([t, c]) => {
-        const muerte = t.data.find((x) => x.clave === 'MUERTE');
-        setCausas(c.data.filter((x) => x.activo && x.tipos.some((y) => y.id === muerte?.id)));
-      })
-      .catch(() => setCausas([]));
-  }, [abierto, causas]);
 
   const abrir = (como) => {
     setAbierto(abierto === como ? null : como);
     setCabezas('');
   };
-  const chico = 'rounded-md border border-suelo-300 bg-superficie px-2.5 py-1.5 text-sm hover:border-campo-500 hover:bg-campo-50';
+  const chico = 'inline-flex min-h-11 items-center rounded-md border border-suelo-300 bg-superficie px-3 text-sm hover:border-campo-500 hover:bg-campo-50';
 
   return (
     <li className="rounded-md bg-superficie p-2.5" data-testid="lote-manga">
@@ -313,9 +307,6 @@ function LoteEnManga({ lote: l, manga, volverA, registra, viaje, feedlot, ocupad
             <button type="button" aria-pressed={abierto === 'NO_ESTA'} onClick={() => abrir('NO_ESTA')} className={chico}>
               No está
             </button>
-            <button type="button" aria-pressed={abierto === 'MURIO'} onClick={() => abrir('MURIO')} className={chico}>
-              Murió
-            </button>
           </div>
           {abierto && (
             <div className="mt-2 grid gap-2 sm:grid-cols-[8rem_1fr_auto] sm:items-end" data-testid={`salida-${abierto}`}>
@@ -326,33 +317,18 @@ function LoteEnManga({ lote: l, manga, volverA, registra, viaje, feedlot, ocupad
                   value={cabezas}
                   onChange={(e) => setCabezas(e.target.value.replace(/\D/g, ''))}
                   className={`${inputClass} mt-1`}
-                  aria-label={abierto === 'NO_ESTA' ? 'Cabezas que no están' : 'Cabezas que murieron'}
+                  aria-label="Cabezas que no están"
                 />
               </label>
-              {abierto === 'NO_ESTA' ? (
-                <label className={etiqueta}>
-                  Por qué no están
-                  <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={120} className={`${inputClass} mt-1`} aria-label="Motivo" />
-                </label>
-              ) : (
-                <label className={etiqueta}>
-                  Causa
-                  <select value={causaId} onChange={(e) => setCausaId(e.target.value)} className={`${inputClass} mt-1`} aria-label="Causa">
-                    <option value="">{causas ? 'Elegí la causa…' : 'Cargando…'}</option>
-                    {(causas ?? []).map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.codigo} · {c.nombre}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+              <label className={etiqueta}>
+                Por qué no están
+                <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={120} className={`${inputClass} mt-1`} aria-label="Motivo" />
+              </label>
               <button
                 type="button"
-                disabled={ocupado || n < 1 || n > l.cabezas || (abierto === 'NO_ESTA' ? !motivo.trim() : !causaId)}
+                disabled={ocupado || n < 1 || n > l.cabezas || !motivo.trim()}
                 onClick={() => {
-                  const datos = abierto === 'NO_ESTA' ? { como: 'NO_ESTA', cabezas: n, motivo: motivo.trim() } : { como: 'MURIO', cabezas: n, causaId: Number(causaId) };
-                  onSalida(datos, abierto === 'NO_ESTA' ? `Anotado: ${formatNumero(n)} no están.` : `Anotado: murieron ${formatNumero(n)}.`);
+                  onSalida({ como: 'NO_ESTA', cabezas: n, motivo: motivo.trim() }, `Anotado: ${formatNumero(n)} no están.`);
                   setAbierto(null);
                 }}
                 className="min-h-10 rounded-md bg-boton px-3 py-2 text-sm font-semibold text-white hover:bg-boton-hover disabled:opacity-50"

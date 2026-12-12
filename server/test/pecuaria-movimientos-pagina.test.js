@@ -166,7 +166,7 @@ describe('revertir un movimiento', () => {
     const m2 = (await mover(agent, { loteOrigenId: A.id, cabezas: 10, destinoPotreroId: P3.id, modo: 'NUEVO', nuevoLote: { categoriaId: cat.Terneros } })).movimiento;
 
     const despues = await revertir(agent, m1.id, 409);
-    expect(despues.body.errors[0]).toMatch(/Primero hay que revertir la operación #[0-9]+ del/);
+    expect(despues.body.errors[0]).toMatch(/Primero hay que revertir .+ del/);
 
     const { body } = await revertir(agent, m2.id);
     expect((await revertir(agent, m2.id, 409)).body.errors[0]).toMatch(/ya fue revertido/);

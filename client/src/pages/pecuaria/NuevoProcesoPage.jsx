@@ -298,7 +298,7 @@ export default function NuevoProcesoPage() {
             <input type="checkbox" checked={conCurso} onChange={(e) => setConCurso(e.target.checked)} className="mt-0.5 h-5 w-5 accent-campo-600" />
             <span>
               <span className="block font-semibold">Ya está en curso</span>
-              <span className="block text-xs text-suelo-600">Un servicio que empezó antes de la app (ya diagnosticado o pariendo): cargás solo sus números.</span>
+              <span className="block text-xs text-suelo-600">Un servicio que empezó antes de la app (ya ecografiado o pariendo): cargás solo sus números.</span>
             </span>
           </label>
         </section>
@@ -416,7 +416,7 @@ export default function NuevoProcesoPage() {
         <section aria-label="Datos" className="space-y-4">
           <div className="grid grid-cols-2 gap-2" role="group" aria-label="En qué etapa está">
             {[
-              ['DIAGNOSTICADO', 'Diagnosticado'],
+              ['DIAGNOSTICADO', 'Ecografiado'],
               ['PARIENDO', 'Pariendo'],
             ].map(([valor, texto]) => (
               <button key={valor} type="button" onClick={() => setCurso((c) => ({ ...c, etapa: valor }))} aria-pressed={curso.etapa === valor} className={opcion(curso.etapa === valor)}>

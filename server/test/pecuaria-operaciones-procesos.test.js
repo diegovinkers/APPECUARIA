@@ -176,7 +176,7 @@ describe('anular la carga', () => {
     await sacar(agent, id, [{ loteId: Vacas.id, cabezas: 80, destinoPotreroId: P8.id }]);
     const carga = await cargaDe(agent, p.id);
     const { body: r2 } = await agent.post(`${API}/procesos/${p.id}/cargas/${carga.grupoId}/anular`).send({ motivo: 'Prueba' }).expect(409);
-    expect(r2.errors[0]).toMatch(/Después de esta carga hubo otros pasos en la operación/);
+    expect(r2.errors[0]).toMatch(/Después de esta carga hubo otros pasos en la Manga/);
     await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba' }).expect(201);
 
     // Ahora sí: todo vuelve a P1, como antes de la ecografía.

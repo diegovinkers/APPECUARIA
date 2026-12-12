@@ -122,10 +122,12 @@ describe('la lista de operaciones (pestaña de Historial, 11/12)', () => {
     expect(contenedor.querySelector('[data-testid="manga-arriba"]')).toBeNull();
     const filas = [...contenedor.querySelectorAll('[data-testid="fila-operacion"]')];
     expect(filas.map((f) => f.getAttribute('href'))).toEqual(['/pecuaria/operaciones/45', '/pecuaria/operaciones/44']);
-    expect(filas[0].textContent).toContain('#45 Vacunación');
+    expect(filas[0].textContent).toContain('Vacunación en la Manga');
+    expect(filas[0].textContent).not.toMatch(/#45|[Oo]peración/);
     expect(filas[0].textContent).toContain('120 en la Manga');
     expect(filas[1].textContent).toContain('EJ → OT · 3 pasos');
-    expect(filas[1].textContent).toContain('cerrada');
+    // "cerrada" va solo como título de la sección (12/12).
+    expect(filas[1].textContent).not.toContain('cerrada');
   });
 
   it('el período filtra', async () => {
@@ -176,12 +178,18 @@ describe('la ficha de una operación', () => {
 
   it('los pasos, lo que hay en la Manga y sus acciones (cada una a su pantalla, con el lote elegido)', async () => {
     await montar('/pecuaria/operaciones/45');
-    expect(contenedor.querySelector('h1').textContent).toBe('Vacunación');
-    expect(contenedor.querySelector('[data-testid="estado-operacion"]').textContent).toBe('abierta');
+    // Sin la palabra "operación" ni el número (12/12).
+    expect(contenedor.querySelector('h1').textContent).toMatch(/^Vacunación en la Manga del \d{2}\/\d{2}$/);
+    expect(contenedor.textContent).not.toMatch(/#45|[Oo]peración|← /);
+    expect(contenedor.textContent).toContain('Lo que se hizo');
+    expect(contenedor.querySelector('[data-testid="estado-operacion"]').textContent).toBe('en curso');
     const pasos = [...contenedor.querySelectorAll('[data-testid="paso-operacion"]')].map((p) => p.textContent);
     expect(pasos[0]).toContain('Lote entero');
-    expect(pasos[0]).toContain('8.1 → Manga · Terneros 8.1 · Terneros · 120');
+    expect(pasos[0]).toContain('8.1 → Manga: 120 Terneros · Terneros 8.1');
     expect(pasos[1]).toContain('Vacuna aftosa');
+    expect(pasos[1]).toContain('En la Manga: 120 Terneros · Terneros 8.1');
+    // "Venta o muerte" es un solo botón: no hay "Murió" aparte.
+    expect(boton('Murió')).toBeUndefined();
     const lote = contenedor.querySelector('[data-testid="lote-manga"]');
     const enlaces = [...lote.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(enlaces).toEqual([
@@ -252,7 +260,7 @@ describe('la ficha de una operación', () => {
     expect(ventana()).toBeNull();
     expect(contenedor.textContent).toContain('Se anuló el último paso.');
 
-    await click(boton('Revertir toda la operación'));
+    await click(boton('Revertir todo'));
     expect(ventana().textContent).toContain('Todos sus pasos vuelven a como estaban.');
     await motivo('Era otro lote');
     await click(enVentana('Revertir'));
@@ -266,7 +274,7 @@ describe('la ficha de una operación', () => {
       response: { data: { errors: ['Primero hay que revertir la operación #50 del 29/11/2026 (Pesada), que cambió estos animales después.'], code: 'HAY_UNA_POSTERIOR', primero: { id: 50, tipo: 'MANGA', titulo: 'Pesada', fecha: '2026-11-29' } } },
     });
     await montar('/pecuaria/operaciones/45');
-    await click(boton('Revertir toda la operación'));
+    await click(boton('Revertir todo'));
     const ventana = contenedor.querySelector('[data-testid="confirmar-con-motivo"]');
     await act(async () => {
       const t = ventana.querySelector('textarea');
@@ -277,7 +285,7 @@ describe('la ficha de una operación', () => {
     expect(ventana.textContent).toContain('Primero hay que revertir la operación #50');
     const enlace = ventana.querySelector('[data-testid="va-primero"] a');
     expect(enlace.getAttribute('href')).toBe('/pecuaria/historial/operacion/50');
-    expect(enlace.textContent).toBe('Ir a la que va primero: Pesada · 29/11/2026');
+    expect(enlace.textContent).toBe('Ir a lo que va primero: Pesada en la Manga del 29/11');
   });
 
   it('la ecografía de un proceso por la Manga: sin deshacer acá, se anula desde el proceso (fase 5)', async () => {
@@ -292,7 +300,7 @@ describe('la ficha de una operación', () => {
     });
     await montar('/pecuaria/operaciones/45');
     expect(boton('Anular el último paso')).toBeUndefined();
-    expect(boton('Revertir toda la operación')).toBeUndefined();
+    expect(boton('Revertir todo')).toBeUndefined();
     const nota = contenedor.querySelector('[data-testid="carga-del-proceso"]');
     expect(nota.textContent).toContain('Ecografía es una carga del proceso: se anula desde el proceso');
     expect(nota.querySelector('a').getAttribute('href')).toBe('/pecuaria/procesos/9');
@@ -322,7 +330,7 @@ describe('la ficha de una operación', () => {
     expect(contenedor.querySelector('[data-testid="lote-manga"]')).not.toBeNull();
     expect(boton('Sacar a un potrero')).toBeUndefined();
     expect(boton('Anular el último paso')).toBeUndefined();
-    expect(boton('Revertir toda la operación')).toBeUndefined();
+    expect(boton('Revertir todo')).toBeUndefined();
   });
 
   it('una estancia y su feedlot (07/12): quien tiene los dos deshace sin ver todas', async () => {
@@ -332,7 +340,7 @@ describe('la ficha de una operación', () => {
     api.getOperacion.mockResolvedValue({ data: { ...FICHA, tipo: 'FEEDLOT', campoDestino: { id: 3, sigla: 'FE', nombre: 'Feedlot Ejemplo' } } });
     await montar('/pecuaria/operaciones/45');
     expect(boton('Anular el último paso')).toBeDefined();
-    expect(boton('Revertir toda la operación')).toBeDefined();
+    expect(boton('Revertir todo')).toBeDefined();
     estancia.masCampos = [];
   });
 
@@ -341,6 +349,6 @@ describe('la ficha de una operación', () => {
     await montar('/pecuaria/operaciones/45');
     expect(contenedor.querySelector('[data-testid="lote-manga"]').querySelectorAll('a')).toHaveLength(1);
     expect(boton('Volver a 8.1')).toBeUndefined();
-    expect(boton('Revertir toda la operación')).toBeUndefined();
+    expect(boton('Revertir todo')).toBeUndefined();
   });
 });

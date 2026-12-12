@@ -95,7 +95,7 @@ describe('salidas', () => {
   it('valida cabezas, lote, tipo y fecha', async () => {
     const { agent, tipos, causas, A } = await preparar();
     const muerte = { tipoId: tipos.MUERTE.id, causaId: causas['CA-001'].id };
-    expect((await registrar(agent, { ...muerte, loteId: A.id, cabezas: 301 }, 400)).errors[0]).toMatch(/solo tiene 300/);
+    expect((await registrar(agent, { ...muerte, loteId: A.id, cabezas: 301 }, 400)).errors[0]).toMatch(/El lote tiene 300 cabezas, pusiste 301/);
     expect((await registrar(agent, { ...muerte, cabezas: 1 }, 400)).errors[0]).toMatch(/lote/i);
     expect((await registrar(agent, { ...muerte, loteId: A.id, cabezas: 1, fecha: '2026-11-01' }, 400)).errors[0]).toMatch(/anterior al último dato/);
     // Una pesada no es una entrada ni una salida.

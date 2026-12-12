@@ -205,7 +205,7 @@ describe('mover: la Manga', () => {
     expect(contenedor.querySelector('[aria-label="Potrero de destino"]')).toBeNull();
     const caja = contenedor.querySelector('[aria-label="A la Manga"]').textContent;
     expect(caja).toContain('Van a la Manga de Estancia Ejemplo');
-    expect(caja).toContain('Se suman a la operación #45.');
+    expect(caja).toContain('Se suman a lo que se está haciendo en la Manga.');
     expect(caja).toContain('Después: la salida.');
     // El pasto del potrero que dejan, sí.
     expect(contenedor.querySelector('[role="group"][aria-label="Pasto en 1 al salir"]')).not.toBeNull();
@@ -223,7 +223,7 @@ describe('mover: la Manga', () => {
     await act(async () => {});
     // Siguió a la venta, desde la Manga.
     expect(lugar().textContent).toBe('/pecuaria/registrar?efecto=SALE&potrero=99&lote=7&tipo=VENTA');
-    expect(lugar().dataset.aviso).toBe('En la Manga: 100 Terneros (Operación #45). Ahora, la salida.');
+    expect(lugar().dataset.aviso).toBe('En la Manga: 100 Terneros. Ahora, la salida.');
   });
 
   it('por la Manga sin nada que seguir: a la ficha de la operación', async () => {

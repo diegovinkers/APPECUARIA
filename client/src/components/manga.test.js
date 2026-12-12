@@ -11,6 +11,7 @@ import {
   textoDesde,
   textoEnLaManga,
   textoSigueAbierta,
+  nombreOperacion,
 } from './manga';
 
 afterEach(() => window.localStorage.clear());
@@ -44,7 +45,7 @@ describe('manga', () => {
     expect(textoDesde('2026-12-01', '2026-12-01')).toBe('desde hoy');
     expect(textoDesde(null, '2026-12-01')).toBe('');
     expect(textoEnLaManga([{ categoria: 'Terneros', cabezas: 100 }, { categoria: 'Vacas', cabezas: 12 }, { categoria: 'Terneros', cabezas: 20 }])).toBe('120 Terneros · 12 Vacas');
-    expect(textoSigueAbierta({ id: 45, estado: 'ABIERTA', cabezasEnManga: 100 })).toBe('La operación #45 sigue abierta: quedan 100 en la Manga.');
+    expect(textoSigueAbierta({ id: 45, estado: 'ABIERTA', cabezasEnManga: 100 })).toBe('Quedan 100 en la Manga.');
     expect(textoSigueAbierta({ id: 45, estado: 'CERRADA', cabezasEnManga: 0 })).toBe('');
   });
 
@@ -62,5 +63,14 @@ describe('manga', () => {
     ]);
     expect(operacionesAbiertas([una, { campo: { id: 2 }, operaciones: [] }])).toHaveLength(1);
     expect(operacionesAbiertas(null)).toEqual([]);
+  });
+
+  it('nombra la operación por lo que se hizo, sin la palabra ni el número (12/12)', () => {
+    expect(nombreOperacion({ id: 89, tipo: 'MANGA', titulo: 'Pesada', fecha: '2026-12-11' })).toBe('Pesada en la Manga del 11/12');
+    expect(nombreOperacion({ id: 89, tipo: 'MANGA', titulo: 'En la Manga', fecha: '2026-12-11' })).toBe('Manga del 11/12');
+    expect(nombreOperacion({ id: 7, tipo: 'ENTRE_CAMPOS', titulo: 'Entre campos · EG → ER', fecha: '2026-12-02' })).toBe('Traslado EG → ER del 02/12');
+    expect(nombreOperacion({ id: 3, tipo: 'MULTIPLE', titulo: 'Movimiento múltiple', fecha: '2026-12-02' })).toBe('Movimiento múltiple del 02/12');
+    expect(nombreOperacion({ id: 3, titulo: 'Vacunación', abierta: '2026-12-12T02:30:00Z' })).toBe('Vacunación del 11/12');
+    expect(nombreOperacion({ id: 3, titulo: 'Vacunación', porManga: true })).toBe('Vacunación en la Manga');
   });
 });

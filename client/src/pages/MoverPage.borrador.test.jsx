@@ -89,7 +89,7 @@ describe('mover: el borrador', () => {
     act(() => boton('Todas').click());
     await destino(2);
     expect(leerBorrador(7)).toMatchObject({ ruta: RUTA, tipo: 'mover', estado: { cabezas: '100', destinoId: '2' } });
-    expect(leerBorrador(7).titulo).toBe('Mover animales · Lote 26-07 · 100 cab');
+    expect(leerBorrador(7).titulo).toBe('Mover de potrero · Lote 26-07 · 100 cab');
   });
 
   it('"Seguir" vuelve a poner lo cargado (también el destino) y pide la vista previa', async () => {

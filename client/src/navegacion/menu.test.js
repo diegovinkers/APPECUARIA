@@ -22,7 +22,7 @@ describe('menuPara', () => {
     expect(claves(m.principal)).toEqual(['inicio', 'potreros', 'procesos', 'registro']);
     expect(claves(m.abajo)).toEqual(claves(m.principal));
     expect(panel(superadmin)).toEqual({
-      Campo: ['pecuaria', 'parcelas', 'tareas'],
+      Campo: ['pecuaria', 'tareas'],
       Pecuaria: ['importar', 'configuracion'],
       Administración: ['usuarios', 'roles', 'avisos'],
     });
@@ -30,14 +30,14 @@ describe('menuPara', () => {
   });
 
   it('el encargado: todo Pecuaria, nada de Administración', () => {
-    expect(panel(encargado)).toEqual({ Campo: ['pecuaria', 'parcelas', 'tareas'], Pecuaria: ['importar', 'configuracion'] });
+    expect(panel(encargado)).toEqual({ Campo: ['pecuaria', 'tareas'], Pecuaria: ['importar', 'configuracion'] });
     // Todo el "+" menos la Corrección de stock (solo el superadmin, 02/12).
     expect(claves(menuPara(encargado).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'correccion'));
     expect(claves(menuPara(superadmin).registrar)).toContain('correccion');
   });
 
   it('el capataz: ve y registra, pero no importa ni configura', () => {
-    expect(panel(capataz)).toEqual({ Campo: ['pecuaria', 'parcelas'] });
+    expect(panel(capataz)).toEqual({ Campo: ['pecuaria'] });
     // Inicio (sus objetivos) y Tareas (11/12).
     // Sin Procesos (no tiene pecuaria-procesos:VER).
     expect(claves(menuPara(capataz).principal)).toEqual(['inicio', 'tareas', 'potreros', 'registro']);
@@ -86,10 +86,8 @@ describe('menuPara', () => {
     }
   });
 
-  it('"Parcelas · pronto" se muestra pero sin dirección', () => {
-    const parcelas = PANEL.flatMap((g) => g.items).find((i) => i.clave === 'parcelas');
-    expect(parcelas.pronto).toBe(true);
-    expect(parcelas.ruta).toBeUndefined();
+  it('"Parcelas · pronto" ya no está en el menú (12/12)', () => {
+    expect(PANEL.flatMap((g) => g.items).find((i) => i.clave === 'parcelas')).toBeUndefined();
   });
 });
 

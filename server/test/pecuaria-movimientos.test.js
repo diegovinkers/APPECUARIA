@@ -147,7 +147,8 @@ describe('validaciones', () => {
   it('no deja mover más de lo que hay, ni un lote entero con una parte', async () => {
     const { agent, P2, P3, A, B } = await preparar();
     const mas = await mover(agent, { loteOrigenId: A.id, cabezas: 351, destinoPotreroId: P2.id, modo: 'SUMAR', loteDestinoId: B.id }, 400);
-    expect(mas.body.errors[0]).toMatch(/solo tiene 350/);
+    // Una sola línea, sin el número de lote (12/12).
+    expect(mas.body.errors).toEqual(['El lote tiene 350 cabezas, pusiste 351']);
     const parte = await mover(agent, { loteOrigenId: A.id, cabezas: 100, destinoPotreroId: P3.id, modo: 'ENTERO' }, 400);
     expect(parte.body.errors[0]).toMatch(/entero/);
   });

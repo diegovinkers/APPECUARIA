@@ -114,7 +114,7 @@ export function sugerencias({ proceso = {}, anclas = [], lotes = [], plazos = PL
   const items = [];
   const agregar = (item) => items.push({ avisoDias: p[item.etapa]?.avisoDias ?? 7, nombre: p[item.etapa]?.nombre ?? item.etapa, ...item });
 
-  if (inicio) items.push({ clave: 'INICIO', etapa: 'INICIO', nombre: embriones ? 'Transferencia de embriones' : iatf ? 'Inicio de la inseminación' : 'Inicio del entore', fecha: inicio, real: inicio, avisoDias: 0 });
+  if (inicio) items.push({ clave: 'INICIO', etapa: 'INICIO', nombre: 'Inicio del servicio', fecha: inicio, real: inicio, avisoDias: 0 });
 
   // Servicio y ecografía.
   let finServicio = null;

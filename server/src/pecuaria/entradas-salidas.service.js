@@ -67,8 +67,8 @@ async function datosDelTipo(db, tipo, body, campoId) {
     if (!body.causaId) throw badRequest(`Elegí la causa: ${tipo.nombre} la pide`);
     causa = await db.causaMovimiento.findUnique({ where: { id: body.causaId }, include: { tipos: { where: { tipoId: tipo.id } } } });
     if (!causa) throw badRequest('La causa elegida no existe');
-    if (!causa.tipos.length) throw badRequest(`La causa ${causa.codigo} (${causa.nombre}) no corresponde a ${tipo.nombre}`);
-    if (!causa.activo) throw badRequest(`La causa ${causa.codigo} (${causa.nombre}) está desactivada`);
+    if (!causa.tipos.length) throw badRequest(`La causa ${causa.nombre} no corresponde a ${tipo.nombre}`);
+    if (!causa.activo) throw badRequest(`La causa ${causa.nombre} está desactivada`);
   } else if (body.causaId) {
     throw badRequest(`${tipo.nombre} no lleva causa`);
   }
@@ -102,16 +102,16 @@ async function planSalida(db, tipo, body) {
   if (!body.cabezas) throw badRequest('Escribí cuántas cabezas salen');
   const lote = await db.lote.findUnique({ where: { id: body.loteId }, include: { categoria: true, potrero: { select: potreroSelect } } });
   if (!lote) throw badRequest('El lote elegido no existe');
-  if (!lote.activo) throw badRequest(`El lote ${lote.nombre} está cerrado: no tiene animales`);
+  if (!lote.activo) throw badRequest('Ese lote está cerrado: no tiene animales');
   controlarSexo(tipo, lote.categoria);
 
   const potrero = lote.potrero;
   const foto = await fotoActual(db, potrero.id);
   const linea = foto.lineas.find((l) => l.loteId === lote.id);
-  if (!linea) throw badRequest(`El lote ${lote.nombre} no tiene animales cargados`);
+  if (!linea) throw badRequest('Ese lote no tiene animales cargados');
   const n = linea.cabezas;
   const m = body.cabezas;
-  if (m > n) throw badRequest(`El lote ${lote.nombre} solo tiene ${n} cabezas`);
+  if (m > n) throw badRequest(`El lote tiene ${n} cabezas, pusiste ${m}`);
   const dia = fechaValida(body.fecha, potrero, foto);
   const extra = await datosDelTipo(db, tipo, body, lote.campoId);
   const precio = precioDeVenta(tipo, body);
@@ -196,7 +196,7 @@ async function planEntrada(db, tipo, body, manga) {
   for (const l of body.lineas) {
     if (!l.loteId || !esManga(potrero)) continue;
     const ld = await db.lote.findUnique({ where: { id: l.loteId }, select: { operacionId: true } });
-    if (ld && ld.operacionId !== (manga?.operacionId ?? null)) throw badRequest(`Ese lote de la Manga es de otra operación (#${ld.operacionId})`);
+    if (ld && ld.operacionId !== (manga?.operacionId ?? null)) throw badRequest('Ese lote está en la Manga por otro trabajo: no se juntan');
   }
   const foto = await fotoActual(db, potrero.id);
   const dia = fechaValida(body.fecha, potrero, foto);

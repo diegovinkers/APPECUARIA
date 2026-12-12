@@ -11,7 +11,7 @@ export const FILTROS = [
   ['', 'Todo', 'Todo'],
   ['movimientos', 'Movimientos', 'Movim.'],
   ['eventos', 'Eventos', 'Eventos'],
-  ['campo', 'Lluvia y pasto', 'Campo'],
+  ['campo', 'Lluvia y pasto', 'Lluvia y pasto'],
 ];
 const CLASES_DE = {
   movimientos: new Set(['VERSION']),

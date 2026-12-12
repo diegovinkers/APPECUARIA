@@ -16,10 +16,10 @@ describe('razas (04/12)', () => {
   });
 
   it('el filtro de toda la app: Todos (verde), General (ocre) y Raza (azul)', () => {
-    expect([null, 'GENERAL', 'WAGYU'].map((r) => filtroDeRaza(r).texto)).toEqual(['Todos', 'General', 'Raza']);
+    expect([null, 'GENERAL', 'WAGYU'].map((r) => filtroDeRaza(r).texto)).toEqual(['Todas', 'General', 'Wagyu']);
     expect([null, 'GENERAL', 'WAGYU'].map((r) => filtroDeRaza(r).tono)).toEqual(['todos', 'general', 'raza']);
-    expect(filtroDeRaza('').texto).toBe('Todos');
-    expect(nombreFiltro('WAGYU')).toBe('Raza');
+    expect(filtroDeRaza('').texto).toBe('Todas');
+    expect(nombreFiltro('WAGYU')).toBe('Wagyu');
     expect(nombreFiltro('GENERAL')).toBe('General');
   });
 
@@ -30,7 +30,7 @@ describe('razas (04/12)', () => {
       { clave: 'RAZA_PRUEBA', nombre: 'Raza Prueba' },
     ];
     expect(filtrosRaza(lista).map((f) => [f.valor, f.texto, f.tono])).toEqual([
-      [null, 'Todos', 'todos'],
+      [null, 'Todas', 'todos'],
       ['GENERAL', 'General', 'general'],
       ['RAZA', 'Raza', 'raza'],
       ['WAGYU', 'Wagyu', 'raza'],

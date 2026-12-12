@@ -58,7 +58,7 @@ describe('revertir la operación entera', () => {
     const [a] = await auditoria('OPERACION_REVERTIDA');
     expect(a.detalle).toMatchObject({ operacionId: id, pasos: 3 });
     const { body } = await revertir(ctx.agent, id, 409);
-    expect(body.errors[0]).toBe('Esta operación ya fue revertida');
+    expect(body.errors[0]).toBe('Ya se revirtió');
   });
 
   it('revertir la #A no toca lo que la #B tiene en la Manga', async () => {
@@ -78,7 +78,7 @@ describe('revertir la operación entera', () => {
     const parte = await prisma.lote.findFirst({ where: { potreroId: ctx.P12.id, activo: true } });
     await ctx.agent.post(`${API}/movimientos`).send({ loteOrigenId: parte.id, cabezas: 10, destinoPotreroId: ctx.P55.id, modo: 'NUEVO', mismoLote: true }).expect(201);
     const { body } = await revertir(ctx.agent, id, 409);
-    expect(body.errors[0]).toMatch(/Primero hay que revertir la operación #[0-9]+ del/);
+    expect(body.errors[0]).toMatch(/Primero hay que revertir .+ del/);
     expect(await stock(ctx.P12.id)).toEqual([['Terneros 8.1', 'Terneros', 105]]);
   });
 
@@ -156,7 +156,7 @@ describe('anular el último paso', () => {
       .send({ loteOrigenId: ctx.A.id, cabezas: 20, destinoPotreroId: ctx.P12.id, modo: 'NUEVO', mismoLote: true })
       .expect(201);
     const { body } = await anularUltimo(ctx.agent, m.operacion.id, 400);
-    expect(body.errors[0]).toBe('Esta operación es de un solo paso: revertila entera');
+    expect(body.errors[0]).toBe('Es de un solo paso: se revierte entero');
   });
 });
 
@@ -179,7 +179,7 @@ describe('cambios de afuera entre los pasos (revisión de la fase 6)', () => {
 
     // Revertir entera borraría los 30 de 9 (el paso 1 volvería a la foto de 8.1 de antes): no se deja.
     const { body: r } = await revertir(agent, id, 409);
-    expect(r.errors[0]).toMatch(/Primero hay que revertir la operación #\d+ del/);
+    expect(r.errors[0]).toMatch(/Primero hay que revertir .+ del/);
     const ficha = (await agent.get(`${API}/operaciones/${id}`).expect(200)).body;
     expect(ficha.acciones.puedeRevertir).toBe(false);
     expect(await stock(P81.id)).toEqual([['Terneros 8.1', 'Terneros', 120], ['Terneros 9', 'Terneros', 30]]);

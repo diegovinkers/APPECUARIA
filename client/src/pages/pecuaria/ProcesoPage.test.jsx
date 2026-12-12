@@ -261,7 +261,7 @@ describe('el menú "Más opciones"', () => {
     abrirMenu();
     await act(async () => boton('Sumar eventos sueltos').click());
     const caja = contenedor.querySelector('[aria-label="Eventos sueltos"]');
-    expect(caja.textContent).toContain('como diagnóstico');
+    expect(caja.textContent).toContain('como ecografía');
     act(() => caja.querySelector('input[type="checkbox"]').click());
     await act(async () => boton('Sumar al proceso', caja).click());
     expect(api.asociarSueltos).toHaveBeenCalledWith(7, [31]);
@@ -337,10 +337,10 @@ describe('las reglas del campo en la ficha (25/11)', () => {
       ...FICHA,
       etapa: 'ESPERA_DIAGNOSTICO',
       textoEtapa: 'Esperando el diagnóstico',
-      aMedias: { lotes: 1, cabezas: 23, texto: 'Diagnóstico a medias: faltan 23' },
+      aMedias: { lotes: 1, cabezas: 23, texto: 'Ecografía a medias: faltan 23' },
       avisos: ['10 vacías quedaron para volver a servir, pero son de un entore: van a engorde, no se vuelven a servir'],
     });
-    expect(contenedor.querySelector('[data-testid="etapa"]').textContent).toBe('diagnóstico a medias: faltan 23');
+    expect(contenedor.querySelector('[data-testid="etapa"]').textContent).toBe('ecografía a medias: faltan 23');
     expect(contenedor.textContent).toContain('pero son de un entore: van a engorde');
   });
 

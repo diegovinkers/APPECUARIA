@@ -43,8 +43,8 @@ export async function abrirOperacion(
 export async function bloquearOperacion(tx, id) {
   await tx.$queryRaw`SELECT id FROM evento_movimiento WHERE id = ${id} FOR UPDATE`;
   const op = await tx.eventoMovimiento.findUnique({ where: { id } });
-  if (!op) throw notFound('Operación no encontrada');
-  if (op.estado !== 'ABIERTA') throw conflict(`La operación #${id} ya está cerrada`);
+  if (!op) throw notFound('No se encontró ese trabajo en la Manga');
+  if (op.estado !== 'ABIERTA') throw conflict('Ese trabajo en la Manga ya terminó');
   return op;
 }
 
@@ -100,7 +100,7 @@ export async function enOperacion(
   fn,
 ) {
   if (operacionId && loteEnManga?.operacionId && loteEnManga.operacionId !== operacionId) {
-    throw badRequest(`Ese lote es de la operación #${loteEnManga.operacionId}`);
+    throw badRequest('Ese lote está en la Manga por otro trabajo');
   }
   let operacion;
   let abrio = false;
@@ -108,7 +108,7 @@ export async function enOperacion(
   if (operacionId || deLote) {
     operacion = await bloquearOperacion(tx, operacionId ?? deLote);
     if (!estanciasDe(operacion).includes(campoId)) {
-      throw badRequest(`La operación #${operacion.id} es de otra estancia`);
+      throw badRequest('Ese trabajo en la Manga es de otra estancia');
     }
   } else if (porManga) {
     operacion = await abrirOperacion(tx, { tipo: 'MANGA', campoId, fecha, usuarioId, porManga: true, estado: 'ABIERTA', titulo: EN_LA_MANGA, nota, campoDestinoId });
@@ -144,7 +144,7 @@ export async function enOperacion(
 // El lote tiene que estar hoy en la Manga, en esta operación.
 async function loteDeLaManga(tx, loteId, operacionId) {
   const lote = await tx.lote.findUnique({ where: { id: loteId }, select: { activo: true, operacionId: true, potreroId: true, potrero: { select: { tipo: true } } } });
-  if (!lote || !lote.activo || !esManga(lote.potrero) || lote.operacionId !== operacionId) throw badRequest('Ese lote no está en la Manga de esta operación');
+  if (!lote || !lote.activo || !esManga(lote.potrero) || lote.operacionId !== operacionId) throw badRequest('Ese lote ya no está en la Manga');
   const linea = (await fotoActual(tx, lote.potreroId)).lineas.find((l) => l.loteId === loteId);
   return { ...lote, cabezas: linea?.cabezas ?? 0 };
 }
@@ -154,11 +154,11 @@ async function loteDeLaManga(tx, loteId, operacionId) {
 // cabezas del lote, el lote entero; con una parte, "sigue siendo el mismo lote".
 export async function sacarDeLaManga(id, body, usuarioId) {
   const operacionId = parseId(id);
-  if (!operacionId) throw notFound('Operación no encontrada');
+  if (!operacionId) throw notFound('No se encontró ese trabajo en la Manga');
   const r = await prisma.$transaction(
     async (tx) => {
       const op = await tx.eventoMovimiento.findUnique({ where: { id: operacionId }, select: { campoId: true } });
-      if (!op) throw notFound('Operación no encontrada');
+      if (!op) throw notFound('No se encontró ese trabajo en la Manga');
       const fecha = aFecha(body.fecha ?? hoyISO());
       return enOperacion(tx, { campoId: op.campoId, fecha, usuarioId, operacionId }, async ({ operacion, paso }) => {
         const planes = [];
@@ -234,12 +234,12 @@ async function cuerpoVolver(tx, operacionId, lote, body) {
 // cambian el título.
 export async function salidaRapida(id, body, usuarioId) {
   const operacionId = parseId(id);
-  if (!operacionId) throw notFound('Operación no encontrada');
+  if (!operacionId) throw notFound('No se encontró ese trabajo en la Manga');
   if (body.como === 'NO_ESTA' && !body.motivo?.trim()) throw badRequest('Escribí por qué no están');
   const r = await prisma.$transaction(
     async (tx) => {
       const op = await tx.eventoMovimiento.findUnique({ where: { id: operacionId }, select: { campoId: true } });
-      if (!op) throw notFound('Operación no encontrada');
+      if (!op) throw notFound('No se encontró ese trabajo en la Manga');
       const fecha = aFecha(body.fecha ?? hoyISO());
       return enOperacion(tx, { campoId: op.campoId, fecha, usuarioId, operacionId }, async ({ operacion, paso }) => {
         const lote = await loteDeLaManga(tx, body.loteId, operacion.id);
@@ -403,17 +403,17 @@ function exigirSinProceso(op, pasos, entera) {
   const nombre = op.proceso?.nombre ?? '';
   throw conflict(
     entera
-      ? `Esta operación tiene la carga del proceso "${nombre}" (paso ${p.paso}): anulá primero los pasos de después y la carga, desde el proceso`
+      ? `Acá está la carga del proceso "${nombre}" (paso ${p.paso}): anulá primero los pasos de después y la carga, desde el proceso`
       : `El paso ${p.paso} es la carga del proceso "${nombre}": anulala desde el proceso`,
   );
 }
 
 async function operacionParaDeshacer(tx, id) {
   const op = id && (await tx.eventoMovimiento.findUnique({ where: { id }, include: { revertidoPor: { select: { id: true } }, proceso: { select: { nombre: true } } } }));
-  if (!op) throw notFound('Operación no encontrada');
+  if (!op) throw notFound('No se encontró ese trabajo en la Manga');
   if (op.tipo === 'PROCESO') throw PROCESO(op);
   if (op.tipo === 'REVERSION') throw badRequest('No se puede revertir una reversión: hacé un movimiento nuevo');
-  if (op.revertidoPor) throw conflict('Esta operación ya fue revertida');
+  if (op.revertidoPor) throw conflict('Ya se revirtió');
   await tx.$queryRaw`SELECT id FROM evento_movimiento WHERE id = ${op.id} FOR UPDATE`;
   return op;
 }
@@ -423,7 +423,7 @@ async function operacionParaDeshacer(tx, id) {
 export async function revertirOperacionEn(tx, id, usuarioId, { motivo = null } = {}) {
   const op = await operacionParaDeshacer(tx, id);
   const pasos = await pasosVigentes(tx, op.id);
-  if (!pasos.length) throw conflict('Esta operación ya no tiene pasos para deshacer');
+  if (!pasos.length) throw conflict('Ya no quedan pasos para deshacer');
   exigirSinProceso(op, pasos, true);
   await controlarDeshacer(tx, pasos);
   const reversion = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Reversión', motivo, campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino });
@@ -451,7 +451,7 @@ export async function anularUltimoPaso(id, usuarioId, { paso = null, motivo = nu
   const r = await prisma.$transaction(
     async (tx) => {
       const op = await operacionParaDeshacer(tx, parseId(id));
-      if (!op.porManga) throw badRequest(op.tipo === 'SIMPLE' ? 'Esta operación es de un solo paso: revertila entera' : 'Esta operación se revierte entera');
+      if (!op.porManga) throw badRequest(op.tipo === 'SIMPLE' ? 'Es de un solo paso: se revierte entero' : 'Se revierte todo junto');
       const pasos = await pasosVigentes(tx, op.id);
       if (!pasos.length) throw conflict('No quedan pasos para anular');
       const ultimo = pasos.at(-1);
@@ -460,7 +460,7 @@ export async function anularUltimoPaso(id, usuarioId, { paso = null, motivo = nu
       await controlarDeshacer(tx, [ultimo]);
       let reversionId = null;
       if (ultimo.movs.length) {
-        const nota = `Anulación del paso ${ultimo.paso} de la operación #${op.id}`;
+        const nota = `Anulación del paso ${ultimo.paso}${op.titulo ? ` de ${op.titulo}` : ''}`;
         const rev = await abrirOperacion(tx, { tipo: 'REVERSION', campoId: op.campoId, fecha: aFecha(hoyISO()), usuarioId, titulo: 'Anulación de un paso', nota, motivo, campoDestinoId: op.campoDestinoId, camposDestino: op.camposDestino });
         reversionId = rev.id;
       }
@@ -602,7 +602,7 @@ export async function fichaOperacion(id) {
   const op =
     operacionId &&
     (await prisma.eventoMovimiento.findUnique({ where: { id: operacionId }, include: { ...incluirItem, revertidoPor: { select: { id: true } } } }));
-  if (!op) throw notFound('Operación no encontrada');
+  if (!op) throw notFound('No se encontró ese trabajo en la Manga');
   const [movs, regs] = await Promise.all([
     prisma.movimiento.findMany({ where: { eventoId: op.id, modo: { not: 'REVERSION' } }, include: incluir, orderBy: { id: 'asc' } }),
     prisma.eventoRegistro.findMany({ where: { eventoId: op.id }, include: incluirAnular, orderBy: { id: 'asc' } }),
@@ -630,7 +630,9 @@ export async function fichaOperacion(id) {
     const p = de(m.paso ?? 0, m.fecha, Boolean(m.revertidoPor));
     if (deCarga.has(m.registroId) && p.clase !== 'PROCESO') Object.assign(p, { clase: 'PROCESO', texto: deCarga.get(m.registroId) });
     p.clase ??= claseDe(m);
-    p.texto ??= m.tipo.nombre;
+    // Entrar y salir de la Manga se dice así, no con el tipo de movimiento
+    // ("Mover el lote entero"; revisión del 11/12).
+    p.texto ??= p.clase === 'A_MANGA' ? 'Entraron a la Manga' : p.clase === 'DE_MANGA' ? 'Salieron de la Manga' : m.tipo.nombre;
     p.cabezas += m.cabezas;
     p.renglones.push({
       desde: m.potreroOrigen?.nombre ?? null,

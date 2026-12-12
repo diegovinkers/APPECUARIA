@@ -26,7 +26,7 @@ const PROCESOS = [
     campania: '2026-27',
     fechaInicio: '2026-11-15',
     etapa: 'PRENEZ',
-    textoEtapa: 'Diagnosticado',
+    textoEtapa: 'Ecografiado',
     modalidad: 'TOROS',
     potreros: ['P8', 'P9'],
     proxima: { etapa: 'PARICION', nombre: 'Parición', estado: 'PENDIENTE', dias: 40, texto: 'faltan 40 días (10/09/2027 al 09/12/2027)', atrasada: false },
@@ -103,7 +103,7 @@ describe('la lista de procesos', () => {
     expect(filas()).toHaveLength(2);
     const [a, b] = filas();
     expect(a.textContent).toContain('Servicio 2026-27 · Vaquillonas');
-    expect(a.textContent).toContain('Entore · Diagnosticado · P8, P9');
+    expect(a.textContent).toContain('Entore · Ecografiado · P8, P9');
     expect(a.textContent).toContain('50cab');
     expect(a.querySelector('[data-estado]').textContent).toBe('Pariciónfaltan 40 días');
     expect(b.textContent).toContain('Inseminación');
@@ -116,9 +116,9 @@ describe('la lista de procesos', () => {
   });
 
   it('el diagnóstico a medias reemplaza a la etapa (reglas del campo)', async () => {
-    api.getProcesos.mockResolvedValue({ data: [{ ...PROCESOS[1], aMedias: { lotes: 1, cabezas: 23, texto: 'Diagnóstico a medias: faltan 23' } }] });
+    api.getProcesos.mockResolvedValue({ data: [{ ...PROCESOS[1], aMedias: { lotes: 1, cabezas: 23, texto: 'Ecografía a medias: faltan 23' } }] });
     await montar();
-    expect(filas()[0].textContent).toContain('Inseminación · Diagnóstico a medias: faltan 23');
+    expect(filas()[0].textContent).toContain('Inseminación · Ecografía a medias: faltan 23');
   });
 
   it('con todas las estancias, la sigla adelante', async () => {

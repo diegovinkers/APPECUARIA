@@ -223,7 +223,7 @@ export default function MoverPage() {
       if (porManga) {
         // Ya en la Manga: lo que se eligió en el "+", o la ficha de la operación.
         const siguiente = siguienteEnManga(sigue, { mangaId: m.potreroDestinoId, loteId: m.loteDestinoId });
-        const avisoManga = `En la Manga: ${formatNumero(m.cabezas)} ${m.categoriaOrigen} (Operación #${op.id}). ${textoSigue(sigue)}`.trim();
+        const avisoManga = `En la Manga: ${formatNumero(m.cabezas)} ${m.categoriaOrigen}. ${textoSigue(sigue)}`.trim();
         navigate(siguiente ?? rutaDespues(op, `/pecuaria/potreros/${potreroId}`), { state: { aviso: avisoManga } });
         return;
       }
@@ -327,7 +327,7 @@ export default function MoverPage() {
         <section className="mt-4 space-y-1 rounded-lg border border-trigo-400 bg-trigo-100 p-4" aria-label="A la Manga">
           <h2 className="font-semibold">2. Van a la Manga{origen.campo?.nombre ? ` de ${origen.campo.nombre}` : ''}</h2>
           <p className="text-sm text-suelo-700">
-            {operacionId ? `Se suman a la operación #${operacionId}.` : 'Empieza una operación nueva.'}{' '}
+            {operacionId ? 'Se suman a lo que se está haciendo en la Manga. ' : ''}
             {n > lote.cabezas ? '' : n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}: siguen siendo del lote ${lote.lote}.` : 'Va el grupo entero.'}
           </p>
           {sigue && <p className="text-sm text-suelo-600">Después: {textoSigue(sigue).replace(/^Ahora, /, '')}</p>}
@@ -500,7 +500,7 @@ export function tituloMover({ porManga, destete, cambioCategoria, desdeManga }) 
   if (porManga) return 'Llevar a la Manga';
   if (destete) return 'Destete';
   if (cambioCategoria) return desdeManga ? 'Cambiar categoría en la Manga' : 'Cambiar categoría';
-  return desdeManga ? 'Sacar de la Manga' : 'Mover animales';
+  return desdeManga ? 'Sacar de la Manga' : 'Mover de potrero';
 }
 
 // El reparto a mano, listo para mandar si suma lo que sale: [{ partidaId, cabezas }].

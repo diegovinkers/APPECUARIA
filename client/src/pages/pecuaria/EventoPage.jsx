@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getLote, getManga, getPotrero, getProcesos, getTiposMovimiento, registrarEventoRegistro, vistaPreviaEventoRegistro } from '../../api/pecuaria';
-import { llevaManga, operacionesAbiertas, rutaDespues, textoSigueAbierta } from '../../components/manga';
+import { llevaManga, nombreOperacion, operacionesAbiertas, rutaDespues, textoSigueAbierta } from '../../components/manga';
 import PreguntaVia from '../../components/PreguntaVia';
 import { EVENTOS_DE_PROCESO, NOMBRE_ETAPA, aplicaServicio, ofreceNuevoServicio, procesosParaEvento, textoSuelto } from '../../components/procesos';
 import { getErrorMessages } from '../../api/axios';
@@ -552,12 +552,12 @@ function ElegirManga({ porManga, onPorManga, abiertas, sumarA, onSumarA }) {
       <PreguntaVia valor={porManga} onCambiar={onPorManga} />
       {porManga === true && abiertas.length > 0 && (
         <label className={etiqueta}>
-          Operación
-          <select value={sumarA} onChange={(e) => onSumarA(e.target.value)} className={`${inputClass} mt-1`} aria-label="Operación">
-            <option value="">Operación nueva</option>
+          En la Manga
+          <select value={sumarA} onChange={(e) => onSumarA(e.target.value)} className={`${inputClass} mt-1`} aria-label="En la Manga">
+            <option value="">Empezar de nuevo</option>
             {abiertas.map((o) => (
               <option key={o.id} value={o.id}>
-                Sumar a la #{o.id} · {o.titulo} ({o.texto})
+                Sumar a {nombreOperacion({ titulo: o.titulo, porManga: true, abierta: o.abierta })} ({o.texto})
               </option>
             ))}
           </select>

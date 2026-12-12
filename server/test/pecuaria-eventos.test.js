@@ -89,7 +89,7 @@ describe('mover entre campos', () => {
       .send({ loteOrigenId: A.id, cabezas: 100, destinoPotreroId: O1.id, modo: 'ENTERO' })
       .expect(201);
     const res = await agent.post(`/api/pecuaria/movimientos/${body.movimiento.id}/revertir`).send({ motivo: 'Prueba' }).expect(400);
-    expect(res.body.errors[0]).toMatch(/revertí la operación entera/);
+    expect(res.body.errors[0]).toMatch(/se revierten todos juntos/);
 
     await agent.post(`/api/pecuaria/eventos/${body.evento.id}/revertir`).send({ motivo: 'Prueba' }).expect(201);
     expect(await lineas(agent, P1)).toEqual([['A', 'Terneros', 100]]);
@@ -118,7 +118,7 @@ describe('mover entre campos', () => {
     const { campo, A, O1 } = await preparar();
     await usuarioCon(ENCARGADO, { permisos: PECUARIA_TODO, campoIds: [campo.id] });
     const deUna = await loggedAgent(ENCARGADO);
-    const motivo = 'Mover animales a otra estancia lo hace un encargado de todas las estancias';
+    const motivo = 'Mover animales a otra estancia lo hace el jefe pecuario';
     expect((await deUna.get(`/api/pecuaria/movimientos/entre-campos/destinos?origen=${campo.id}`).expect(403)).body.errors[0]).toBe(motivo);
     const cuerpo = { loteOrigenId: A.id, cabezas: 100, destinoPotreroId: O1.id, modo: 'ENTERO' };
     await deUna.post('/api/pecuaria/movimientos/entre-campos/vista-previa').send(cuerpo).expect(403);
@@ -231,7 +231,7 @@ describe('movimiento múltiple', () => {
     const B = await prisma.lote.findFirst({ where: { nombre: 'B' } });
     await agent.post('/api/pecuaria/movimientos').send({ loteOrigenId: B.id, cabezas: 10, destinoPotreroId: P1.id, modo: 'NUEVO', mismoLote: true, categoriaId: cat.Vacas }).expect(201);
     const res = await agent.post(`/api/pecuaria/eventos/${otro.evento.id}/revertir`).send({ motivo: 'Prueba' }).expect(409);
-    expect(res.body.errors[0]).toMatch(/Primero hay que revertir la operación #[0-9]+ del/);
+    expect(res.body.errors[0]).toMatch(/Primero hay que revertir .+ del/);
   });
 
   it('el capataz (sin revertir) registra el múltiple pero no lo revierte', async () => {

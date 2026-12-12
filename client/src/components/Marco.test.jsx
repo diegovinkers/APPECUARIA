@@ -250,7 +250,7 @@ describe('Marco: barras y panel', () => {
     // El de la compu solo en la compu; el del celular, solo en el celular (los dos con la palabra).
     expect(header.querySelector('[data-testid="boton-raza-compu"]').className).toContain('hidden lg:block');
     expect(header.querySelector('[data-testid="boton-raza"]').className).toContain('lg:hidden');
-    expect(header.querySelector('[data-testid="boton-raza-compu"]').textContent).toBe('Todos▾');
+    expect(header.querySelector('[data-testid="boton-raza-compu"]').textContent).toBe('Raza: Todas▾');
     const avatar = header.querySelector('[data-testid="avatar-usuario"]');
     expect(avatar.textContent).toBe('SU');
     expect(avatar.getAttribute('href')).toBe('/profile');
@@ -409,7 +409,8 @@ describe('Marco: barras y panel', () => {
     click(contenedor.querySelector('header button[aria-label="Menú"]'));
     const panel = contenedor.querySelector('[role="dialog"][aria-label="Menú"]');
     expect(panel.textContent).toContain('Tu estancia');
-    expect(panel.textContent).toContain('Parcelas · pronto');
+    // "Parcelas · pronto" salió del menú (12/12): no existe todavía.
+    expect(panel.textContent).not.toContain('Parcelas');
     click(boton('Cerrar el menú'));
     expect(contenedor.querySelector('[role="dialog"][aria-label="Menú"]')).toBeNull();
   });
@@ -711,7 +712,8 @@ describe('Marco: el "+" con la Manga (operaciones, fase 3)', () => {
     // La Manga va primera, con su operación.
     const primero = contenedor.querySelector('[role="dialog"] li button');
     expect(primero.textContent).toContain('Manga');
-    expect(primero.textContent).toContain('30 Terneros · en la Manga (Op. #45)');
+    expect(primero.textContent).toContain('30 Terneros · en la Manga');
+    expect(primero.textContent).not.toContain('#45');
     click(primero);
     expect(donde()).toBe('/pecuaria/mover?potrero=99&lote=991&cambio=categoria');
   });
@@ -734,14 +736,15 @@ describe('Marco: el "+" con la Manga (operaciones, fase 3)', () => {
     estado.manga = ABIERTA;
     await abrir();
     const tarjeta = contenedor.querySelector('[aria-label="Operaciones abiertas"]');
-    expect(tarjeta.textContent).toContain('#45 Vacunación');
+    expect(tarjeta.textContent).toContain('Vacunación en la Manga');
+    expect(tarjeta.textContent).not.toMatch(/#45|[Oo]peración/);
     expect(tarjeta.textContent).toContain('30 Terneros');
-    expect(tarjeta.textContent).toContain('Seguir con esta operación');
+    expect(tarjeta.textContent).toContain('Seguir en la Manga');
     elegir('Mover de potrero');
     elegir('10.3');
     elegir('10.3 · Terneros');
     expect(texto()).toContain('Pasan por la Manga');
-    elegir('Por la Manga: sumar a la #45');
+    elegir('Sumar a Vacunación en la Manga');
     expect(donde()).toBe('/pecuaria/mover?potrero=10&lote=101&manga=1&sigue=mover&operacion=45');
   });
 

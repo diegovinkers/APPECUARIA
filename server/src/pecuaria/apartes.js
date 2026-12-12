@@ -89,7 +89,7 @@ export async function anotarAparte(loteIdTexto, { tamano, fecha }, usuarioId) {
   const loteId = parseId(loteIdTexto);
   const lote = loteId && (await prisma.lote.findUnique({ where: { id: loteId }, select: { id: true, nombre: true, activo: true } }));
   if (!lote) throw notFound('Lote no encontrado');
-  if (!lote.activo) throw badRequest(`El lote ${lote.nombre} está cerrado: no tiene animales`);
+  if (!lote.activo) throw badRequest('Ese lote está cerrado: no tiene animales');
   const a = await prisma.aparte.create({ data: { loteId, tamano, fecha: new Date(`${fecha}T00:00:00Z`), usuarioId } });
   return { aparte: vista(a), auditoria: { loteId, lote: lote.nombre, tamano, fecha } };
 }

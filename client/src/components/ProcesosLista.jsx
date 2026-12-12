@@ -20,8 +20,8 @@ const ESTADOS = [
 ];
 const ETAPAS = [
   ['SERVICIO', 'En servicio'],
-  ['ESPERA_DIAGNOSTICO', 'Esperando el diagnóstico'],
-  ['PRENEZ', 'Diagnosticado'],
+  ['ESPERA_DIAGNOSTICO', 'Esperando la ecografía'],
+  ['PRENEZ', 'Ecografiado'],
   ['PARICION', 'Pariendo'],
   ['CRIA', 'Con cría al pie'],
   ['TERMINADO', 'Terminado'],

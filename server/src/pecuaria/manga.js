@@ -11,10 +11,10 @@ export const NOMBRE_MANGA = 'Manga';
 
 // A la Manga solo se llega dentro de una operación por la Manga (los
 // procesos y el movimiento múltiple, por ahora, no).
-export const MANGA_SIN_OPERACION = 'A la Manga se llega con una operación: elegí "Por la Manga"';
+export const MANGA_SIN_OPERACION = 'A la Manga se llega eligiendo "Pasan por la Manga"';
 // Un lote de la Manga sale solo con su operación (un proceso o un movimiento
 // múltiple la dejarían abierta para siempre).
-export const fueraDeSuOperacion = (operacionId) => `Ese lote está en la Manga, en la operación #${operacionId}: sacalo desde la operación`;
+export const fueraDeSuOperacion = () => 'Ese lote está en la Manga: sacalo desde la Manga';
 
 export const llevaManga = (campo) => campo?.tipo === 'ESTANCIA' || campo?.tipo === 'GRANJA';
 export const esManga = (potrero) => potrero?.tipo === 'MANGA';

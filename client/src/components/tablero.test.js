@@ -93,8 +93,8 @@ describe('textoEstadoGrupo (reglas del campo, 25/11)', () => {
   it('en servicio, con el tipo; si el diagnóstico quedó a medias, las sin ecografiar', () => {
     expect(textoEstadoGrupo({ tipo: 'VIENTRES' }, 'IATF')).toBe('En servicio · Inseminación');
     expect(textoEstadoGrupo({ tipo: 'VIENTRES' }, 'TOROS')).toBe('En servicio · Entore');
-    expect(textoEstadoGrupo({ tipo: 'VIENTRES', aMedias: 'Diagnóstico a medias: faltan 23' }, 'IATF')).toBe('Sin ecografiar · faltan 23');
-    expect(textoEstadoGrupo({ tipo: 'PRENADAS', aMedias: 'Diagnóstico a medias: faltan 23' }, 'IATF')).toBe('Preñadas');
+    expect(textoEstadoGrupo({ tipo: 'VIENTRES', aMedias: 'Ecografía a medias: faltan 23' }, 'IATF')).toBe('Sin ecografiar · faltan 23');
+    expect(textoEstadoGrupo({ tipo: 'PRENADAS', aMedias: 'Ecografía a medias: faltan 23' }, 'IATF')).toBe('Preñadas');
   });
 });
 

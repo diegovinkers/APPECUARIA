@@ -148,7 +148,7 @@ async function planificar(db, pedido, { entreCampos = false, feedlot = null, man
     include: { categoria: true, potrero: { select: potreroSelect } },
   });
   if (!lote) throw badRequest('El lote de origen no existe');
-  if (!lote.activo) throw badRequest(`El lote ${lote.nombre} está cerrado: no tiene animales`);
+  if (!lote.activo) throw badRequest('Ese lote está cerrado: no tiene animales');
   const origen = lote.potrero;
   // Los dos potreros juntos y en orden (un A→B y un B→A a la vez no se traban).
   await bloquearPotreros(db, [origen.id, destinoPotreroId]);
@@ -157,9 +157,9 @@ async function planificar(db, pedido, { entreCampos = false, feedlot = null, man
   }
   const fotoOrigen = await fotoActual(db, origen.id);
   const lineaO = fotoOrigen.lineas.find((l) => l.loteId === lote.id);
-  if (!lineaO) throw badRequest(`El lote ${lote.nombre} no tiene animales cargados`);
+  if (!lineaO) throw badRequest('Ese lote no tiene animales cargados');
   const n = lineaO.cabezas;
-  if (m > n) throw badRequest(`El lote ${lote.nombre} solo tiene ${n} cabezas`);
+  if (m > n) throw badRequest(`El lote tiene ${n} cabezas, pusiste ${m}`);
 
   const destino = await db.potrero.findUnique({ where: { id: destinoPotreroId }, select: potreroSelect });
   if (!destino) throw badRequest('El potrero de destino no existe');
@@ -264,7 +264,7 @@ async function planificar(db, pedido, { entreCampos = false, feedlot = null, man
     // En la Manga, cada lote es de una sola operación: no se mezclan.
     if (esManga(destino)) {
       const ld = await db.lote.findUnique({ where: { id: d.loteId }, select: { operacionId: true } });
-      if (ld.operacionId !== (manga?.operacionId ?? null)) throw badRequest(`Ese lote de la Manga es de otra operación (#${ld.operacionId})`);
+      if (ld.operacionId !== (manga?.operacionId ?? null)) throw badRequest('Ese lote está en la Manga por otro trabajo: no se juntan');
     }
     categoriaDestino = { id: d.categoriaId, nombre: d.categoria };
     loteDestino = { id: d.loteId, nombre: d.lote };
@@ -305,7 +305,7 @@ async function planificar(db, pedido, { entreCampos = false, feedlot = null, man
     lineasDestino.push({ loteId: null, lote: loteDestino.nombre, categoriaId: c.id, categoria: c.nombre, cabezas: m, pesoPromedioKg: pm });
   } else {
     if (m !== n) throw badRequest(`Para mover el lote entero tienen que ser todas sus cabezas (${n})`);
-    if (mismoPotrero) throw badRequest(`El lote ${lote.nombre} ya está en ${destino.nombre}`);
+    if (mismoPotrero) throw badRequest(`Ese lote ya está en ${destino.nombre}`);
     const c = body.categoriaId && body.categoriaId !== lote.categoriaId ? await categoriaActiva(db, body.categoriaId) : lote.categoria;
     categoriaDestino = { id: c.id, nombre: c.nombre };
     loteDestino = { id: lote.id, nombre: lote.nombre };
@@ -1375,7 +1375,7 @@ export async function detalleHistorial({ operacionId = null, grupoId = null }) {
         select: { id: true, tipo: true, revertidoPor: { select: { fecha: true, creadoEn: true, motivo: true, usuario: { select: { nombre: true } } } } },
       })
     : null;
-  if (operacionId && (!op || op.tipo === 'REVERSION')) throw notFound('Operación no encontrada');
+  if (operacionId && (!op || op.tipo === 'REVERSION')) throw notFound('No se encontró ese trabajo en la Manga');
   const filas = op ? await prisma.movimiento.findMany({ where: { eventoId: op.id, modo: { not: 'REVERSION' } }, include: incluir, orderBy: ORDEN }) : [];
   const movimientos = await aItems(prisma, filas);
   if (!eventos) eventos = op ? await listarEventos(undefined, { operacionId: op.id }) : [];
@@ -1536,7 +1536,7 @@ export async function revertir(id, usuarioId, { motivo = null } = {}) {
       if (!m) throw notFound('Movimiento no encontrado');
       if (m.procesoId != null) throw badRequest(`Este movimiento es parte del proceso "${m.proceso.nombre}": anulalo desde el proceso`);
       if (m.modo === 'REVERSION') throw badRequest('No se puede revertir una reversión: hacé un movimiento nuevo');
-      if (!suelto(m)) throw badRequest(`Este movimiento es parte de la operación #${m.eventoId}: revertí la operación entera`);
+      if (!suelto(m)) throw badRequest('Este movimiento va junto con otros: se revierten todos juntos');
       if (m.revertidoPor) throw conflict('Este movimiento ya fue revertido');
       const ultimas = await ultimasVersiones(tx, [m.potreroOrigenId, m.potreroDestinoId]);
       for (const [potrero, versionId] of [

@@ -167,8 +167,8 @@ describe('por la Manga (operaciones, fase 3)', () => {
     expect(manga.getAttribute('aria-pressed')).toBe('false');
     expect(boton('Revisar').disabled).toBe(true);
     await click(manga);
-    const select = contenedor.querySelector('select[aria-label="Operación"]');
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Operación nueva', 'Sumar a la #45 · Vacunación (30 Terneros)']);
+    const select = contenedor.querySelector('select[aria-label="En la Manga"]');
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Empezar de nuevo', 'Sumar a Vacunación en la Manga (30 Terneros)']);
     await act(async () => {
       select.value = '45';
       select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -180,7 +180,7 @@ describe('por la Manga (operaciones, fase 3)', () => {
       data: { grupoId: 'g1', eventos: [], oracion: 'Anotaste Vacuna aftosa en 1 lote, 80 cabezas', operacion: { id: 45, tipo: 'MANGA', estado: 'ABIERTA', cabezasEnManga: 110 } },
     });
     await click(boton('Confirmar'));
-    expect(texto()).toContain('La operación #45 sigue abierta: quedan 110 en la Manga.');
+    expect(texto()).toContain('Quedan 110 en la Manga.');
     await click(boton('Listo'));
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/operaciones/45');
   });

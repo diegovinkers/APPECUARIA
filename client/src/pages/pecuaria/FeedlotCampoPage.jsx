@@ -379,7 +379,7 @@ export function VistaPrevia({ previa, ocupado, onConfirmar, onCambiar }) {
       </p>
       {destino.enLaManga ? (
         <p>
-          Quedan <strong>{formatNumero(destino.cabezas)} {destino.categoria}</strong> en la Manga de {destino.campo.nombre}. Después los sacás desde la operación.
+          Quedan <strong>{formatNumero(destino.cabezas)} {destino.categoria}</strong> en la Manga de {destino.campo.nombre}. Después los sacás desde la Manga.
         </p>
       ) : (
         <p>

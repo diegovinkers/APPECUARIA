@@ -754,7 +754,7 @@ export default function ProcesoEtapaPage() {
                   <option value="">Elegí la causa…</option>
                   {causas.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.codigo} · {c.nombre}
+                      {c.nombre}
                     </option>
                   ))}
                 </select>
@@ -1030,7 +1030,7 @@ function ElegirMangaEcografia({ porManga, onPorManga }) {
 function AvisoYaEnManga() {
   return (
     <p className="rounded-lg border border-trigo-400 bg-trigo-100 p-3 text-sm" data-testid="ya-en-manga">
-      Están en la Manga: se apartan ahí, cada grupo en su lote. Después las sacás a sus potreros desde la operación.
+      Están en la Manga: se apartan ahí, cada grupo en su lote. Después las sacás a sus potreros desde la Manga.
     </p>
   );
 }

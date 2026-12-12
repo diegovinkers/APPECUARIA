@@ -17,12 +17,12 @@ import { EsqueletoLista } from './Esqueleto';
 import { cerrarTecladoConEnter } from '../hooks/useTeclado';
 import { accionVaEn, accionesPara } from './feedlotCampo';
 import {
+  nombreOperacion,
   esManga,
   llevaManga,
   operacionesAbiertas,
   rutaAManga,
   rutaEntradaManga,
-  textoDesde,
   textoEnLaManga,
 } from './manga';
 
@@ -128,15 +128,13 @@ function OperacionesAbiertas({ lista, conEstancia, onIr }) {
             onClick={() => onIr(`/pecuaria/operaciones/${o.id}`)}
             className="w-full rounded-lg border border-trigo-400 bg-trigo-100 px-3 py-2 text-left hover:border-trigo-500"
           >
-            <span className="block text-xs font-semibold uppercase tracking-wide text-trigo-600">Operación abierta</span>
+            <span className="block text-xs font-semibold uppercase tracking-wide text-trigo-600">Manga abierta</span>
             <span className="block font-medium">
-              #{o.id} {o.titulo}
-              <span className="font-normal text-suelo-600">
-                {conEstancia && o.campo?.sigla ? ` · ${o.campo.sigla}` : ''} · en la Manga {textoDesde(o.desde, hoy())}
-              </span>
+              {nombreOperacion({ titulo: o.titulo, porManga: true, abierta: o.abierta })}
+              {conEstancia && o.campo?.sigla ? <span className="font-normal text-suelo-600"> · {o.campo.sigla}</span> : null}
             </span>
             <span className="block text-sm text-suelo-700">{o.texto}</span>
-            <span className="mt-1 block text-sm font-semibold text-campo-700">Seguir con esta operación →</span>
+            <span className="mt-1 block text-sm font-semibold text-campo-700">Seguir en la Manga →</span>
           </button>
         </li>
       ))}
@@ -171,7 +169,7 @@ function PreguntaManga({ que, abiertas, onDerecho, onManga }) {
           </span>
           <span>
             <span className="block font-medium">
-              Por la Manga: sumar a la #{o.id} · {o.titulo}
+              Sumar a {nombreOperacion({ titulo: o.titulo, porManga: true, abierta: o.abierta })}
             </span>
             <span className="block text-xs text-suelo-500">En la Manga: {o.texto}</span>
           </span>
@@ -181,11 +179,9 @@ function PreguntaManga({ que, abiertas, onDerecho, onManga }) {
   );
 }
 
-// "120 Terneros · en la Manga (Op. #45)".
+// "120 Terneros · en la Manga".
 function textoManga(p) {
-  const lotes = p.stock?.lotes ?? [];
-  const ops = [...new Set(lotes.map((l) => l.operacionId).filter(Boolean))];
-  return `${textoEnLaManga(lotes)} · en la Manga${ops.length ? ` (${ops.map((id) => `Op. #${id}`).join(', ')})` : ''}`;
+  return `${textoEnLaManga(p.stock?.lotes ?? [])} · en la Manga`;
 }
 
 const VISTAS = [
@@ -432,7 +428,6 @@ export default function HojaRegistrar({ acciones, onCerrar, eventos = false, con
                     <span className="block text-xs text-suelo-500">
                       {l.categoria}
                       {l.partidasTexto ? ` · ${l.partidasTexto}` : ''}
-                      {l.operacionId ? ` · Operación #${l.operacionId}` : ''}
                     </span>
                   </span>
                   <span className="text-sm text-suelo-500">{formatNumero(l.cabezas)} cab</span>

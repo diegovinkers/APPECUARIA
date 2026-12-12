@@ -527,7 +527,7 @@ describe('la baja (fase 8)', () => {
     expect(boton('Seguir').disabled).toBe(true);
     await click(casillas[1]);
     await click(boton('Seguir'));
-    expect([...select('Causa de la muerte').options].map((o) => o.textContent)).toEqual(['Elegí la causa…', 'CA-001 · Enfermedad']);
+    expect([...select('Causa de la muerte').options].map((o) => o.textContent)).toEqual(['Elegí la causa…', 'Enfermedad']);
     expect(boton('Revisar').disabled).toBe(true);
     await escribir(input('Terneros may-2026: cuántas murieron'), '1');
     await elegir(select('Causa de la muerte'), '1');

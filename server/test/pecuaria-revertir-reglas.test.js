@@ -32,9 +32,9 @@ describe('a) la operación entera, nunca un paso', () => {
 
     // Un paso solo: ni el movimiento ni el evento.
     const unPaso = await agent.post(`${API}/movimientos/${movs[0].id}/revertir`).send(MOTIVO).expect(400);
-    expect(unPaso.body.errors[0]).toMatch(/revertí la operación entera/);
+    expect(unPaso.body.errors[0]).toMatch(/se revierten todos juntos/);
     const unEvento = await agent.post(`${API}/eventos-registro/${registro.id}/anular`).send(MOTIVO).expect(400);
-    expect(unEvento.body.errors[0]).toMatch(/parte de la operación/);
+    expect(unEvento.body.errors[0]).toMatch(/se anula desde la Manga/);
 
     // La operación entera: los 3 pasos.
     await agent.post(`${API}/operaciones/${opId}/revertir`).send(MOTIVO).expect(201);
@@ -55,7 +55,8 @@ describe('b) solo la última: si no, dice cuál va primero', () => {
     const { body } = await agent.post(`${API}/eventos/${uno.operacion.id}/revertir`).send(MOTIVO).expect(409);
     expect(body.code).toBe('HAY_UNA_POSTERIOR');
     expect(body.primero).toMatchObject({ id: dos.operacion.id, fecha: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
-    expect(body.errors[0]).toMatch(new RegExp(`Primero hay que revertir la operación #${dos.operacion.id} del \\d{2}/\\d{2}/\\d{4}`));
+    expect(body.errors[0]).toMatch(/Primero hay que revertir .+ del \d{2}\/\d{2}\/\d{4}/);
+    expect(body.errors[0]).not.toMatch(/#\d/);
 
     // En orden, se puede: primero la de después, después la primera.
     await agent.post(`${API}/eventos/${dos.operacion.id}/revertir`).send(MOTIVO).expect(201);

@@ -4,10 +4,10 @@ import { getOperaciones } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { useEstancia } from '../../context/EstanciaContext';
 import { ErrorList } from '../../components/ui';
-import { formatFecha, formatNumero } from '../../components/pecuaria';
+import { formatNumero } from '../../components/pecuaria';
 import { Paginador } from '../../components/tabla';
 import { EsqueletoLista } from '../../components/Esqueleto';
-import { textoDesde } from '../../components/manga';
+import { nombreOperacion } from '../../components/manga';
 import { SinEstancia } from './comun';
 import { useRaza } from '../../context/RazaContext';
 
@@ -53,22 +53,16 @@ export function FilaOperacion({ op, todas }) {
     <li>
       <Link to={`/pecuaria/operaciones/${op.id}`} className="flex items-start justify-between gap-3 px-2 py-2.5 hover:bg-suelo-100" data-testid="fila-operacion">
         <span className="min-w-0">
-          <span className="block truncate font-medium">
-            #{op.id} {op.titulo ?? 'Operación'}
-          </span>
+          <span className="block truncate font-medium">{nombreOperacion(op)}</span>
           <span className="block text-xs text-suelo-500">
-            {formatFecha(op.fecha)}
-            {todas || op.campoDestino ? ` · ${estancias(op)}` : ''} · {pasos(op.pasos)}
+            {[(todas || op.campoDestino) && estancias(op), pasos(op.pasos)].filter(Boolean).join(' · ')}
           </span>
         </span>
         {abierta ? (
           <span className="shrink-0 text-right text-sm">
             <span className="block font-semibold text-trigo-600">{formatNumero(op.cabezasEnManga)} en la Manga</span>
-            {op.desde && <span className="block text-xs text-suelo-500">{textoDesde(op.desde, hoy())}</span>}
           </span>
-        ) : (
-          <span className="shrink-0 text-xs text-suelo-500">cerrada</span>
-        )}
+        ) : null}
       </Link>
     </li>
   );
@@ -93,7 +87,7 @@ export function ListaOperaciones() {
     setErrors([]);
     getOperaciones({ ...(!todas && { campoId }), ...rangoPeriodo(periodo, hoy()), pagina, ...(raza && { raza }) }, grupo)
       .then(({ data }) => vigente && setDatos(data))
-      .catch((error) => vigente && setErrors(getErrorMessages(error, 'No se pudieron cargar las operaciones')));
+      .catch((error) => vigente && setErrors(getErrorMessages(error, 'No se pudo cargar la Manga')));
     return () => {
       vigente = false;
     };
@@ -138,7 +132,7 @@ export function ListaOperaciones() {
             <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-suelo-500">Cerradas</h2>
             {datos.cerradas.length === 0 ? (
               <p className="px-1 py-3 text-sm text-suelo-600">
-                {datos.abiertas.length ? 'Ninguna en este período.' : 'Todavía no hay operaciones de varios pasos: lo que pasa por la Manga, los traslados entre campos y los movimientos múltiples.'}
+                {datos.abiertas.length ? 'Nada en este período.' : 'Cuando se trabaje en la Manga, aparece acá.'}
               </p>
             ) : (
               <ul className="divide-y divide-suelo-200">

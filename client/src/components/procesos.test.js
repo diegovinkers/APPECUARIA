@@ -41,7 +41,7 @@ describe('procesos (puro)', () => {
 
   it('el botón de la etapa que sigue', () => {
     expect(textoBotonEtapa('FIN_SERVICIO')).toBe('Registrar fin del servicio');
-    expect(textoBotonEtapa('DIAGNOSTICO')).toBe('Registrar diagnóstico');
+    expect(textoBotonEtapa('DIAGNOSTICO')).toBe('Registrar ecografía');
     expect(textoBotonEtapa('PARICION')).toBe('Registrar parición');
     expect(textoBotonEtapa('DESTETE')).toBe('Registrar destete');
   });

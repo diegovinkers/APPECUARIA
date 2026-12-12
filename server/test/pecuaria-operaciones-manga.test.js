@@ -65,7 +65,7 @@ describe('entrar', () => {
 
   it('sin operación, la Manga no es destino', async () => {
     const { agent, cat, A, mangaEJ } = await prepararOperaciones();
-    const msg = 'A la Manga se llega con una operación: elegí "Por la Manga"';
+    const msg = 'A la Manga se llega eligiendo "Pasan por la Manga"';
     expect((await mover(agent, { loteOrigenId: A.id, cabezas: 120, destinoPotreroId: mangaEJ.id, modo: 'ENTERO' }, 400)).body.errors[0]).toBe(msg);
     const { body } = await agent
       .post(`${API}/movimientos/multiple`)
@@ -91,7 +91,7 @@ describe('entrar', () => {
       { loteOrigenId: A.id, cabezas: 40, destinoPotreroId: mangaEJ.id, modo: 'SUMAR', loteDestinoId: enA.id, operacionId: b.operacion.id },
       400,
     );
-    expect(body.errors[0]).toBe(`Ese lote de la Manga es de otra operación (#${a.operacion.id})`);
+    expect(body.errors[0]).toBe('Ese lote está en la Manga por otro trabajo: no se juntan');
   });
 
   it('la vista previa avisa si la Manga tiene animales de otra operación', async () => {
@@ -99,7 +99,7 @@ describe('entrar', () => {
     const { body: a } = await mover(agent, { loteOrigenId: A.id, cabezas: 120, porManga: true });
     const { lote } = await potrero('9', { hectareas: 20, usoNombre: 'Campo natural', lotes: [['Terneros 9', 'Terneros', 12, 170]] });
     const { body } = await agent.post(`${API}/movimientos/vista-previa`).send({ loteOrigenId: lote['Terneros 9'].id, cabezas: 12, porManga: true }).expect(200);
-    expect(body.avisos).toContain(`En la Manga hay 120 Terneros (Operación #${a.operacion.id})`);
+    expect(body.avisos).toContain('En la Manga ya hay 120 Terneros de otro trabajo');
   });
 });
 
@@ -147,7 +147,7 @@ describe('desde la Manga', () => {
     expect((await op(a.operacion.id)).estado).toBe('ABIERTA');
     expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 120]]);
     const { body } = await sacar(agent, b.operacion.id, { partes: [{ loteId: A.id, cabezas: 1, destinoPotreroId: P55.id }] }, 409);
-    expect(body.errors[0]).toBe(`La operación #${b.operacion.id} ya está cerrada`);
+    expect(body.errors[0]).toBe('Ese trabajo en la Manga ya terminó');
   });
 
   // Lotes en grupos: en la Manga se aparta cambiando la categoría (con la
@@ -189,7 +189,7 @@ describe('desde la Manga', () => {
       .post(`${API}/movimientos/multiple`)
       .send({ pasos: [{ loteOrigenId: A.id, cabezas: 20, destinoPotreroId: P12.id, modo: 'NUEVO', mismoLote: true }] })
       .expect(400);
-    expect(body.errors[0]).toBe(`Paso 1: Ese lote está en la Manga, en la operación #${a.operacion.id}: sacalo desde la operación`);
+    expect(body.errors[0]).toBe('Paso 1: Ese lote está en la Manga: sacalo desde la Manga');
     expect((await op(a.operacion.id)).estado).toBe('ABIERTA');
   });
 
@@ -202,7 +202,7 @@ describe('desde la Manga', () => {
     const { aplicarEntradaSalida } = await import('../src/pecuaria/entradas-salidas.service.js');
     await expect(
       prisma.$transaction((tx) => aplicarEntradaSalida(tx, { tipoId: venta.id, guia: 'V-9', loteId: A.id, cabezas: 5 }, usuario.id, { eventoId: otra.id })),
-    ).rejects.toThrow(`Ese lote está en la Manga, en la operación #${a.operacion.id}: sacalo desde la operación`);
+    ).rejects.toThrow('Ese lote está en la Manga: sacalo desde la Manga');
   });
 
   it('pasar otra operacionId para un lote de la Manga da error', async () => {
@@ -211,7 +211,7 @@ describe('desde la Manga', () => {
     const { lote } = await potrero('9', { hectareas: 20, usoNombre: 'Campo natural', lotes: [['Terneros 9', 'Terneros', 5, 170]] });
     const { body: b } = await mover(agent, { loteOrigenId: lote['Terneros 9'].id, cabezas: 5, porManga: true });
     const { body } = await mover(agent, { loteOrigenId: A.id, cabezas: 120, destinoPotreroId: P12.id, modo: 'ENTERO', operacionId: b.operacion.id }, 400);
-    expect(body.errors[0]).toBe(`Ese lote es de la operación #${a.operacion.id}`);
+    expect(body.errors[0]).toBe('Ese lote está en la Manga por otro trabajo');
   });
 
   it('sacar sin ver la estancia da 404', async () => {

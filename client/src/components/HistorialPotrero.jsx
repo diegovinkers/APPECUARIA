@@ -284,7 +284,7 @@ function FilaEvento({ e, ...props }) {
   const detalle = [e.categoria, e.lote?.nombre && `lote ${e.lote.nombre}`, e.texto].filter(Boolean).join(' · ');
   const marca = e.enLaManga ? (
     <span className="mr-1 rounded bg-trigo-100 px-1 font-medium text-trigo-600" data-testid="evento-en-la-manga">
-      en la Manga{e.operacionId ? ` · Operación #${e.operacionId}` : ''}
+      en la Manga
     </span>
   ) : null;
   return (
@@ -447,9 +447,8 @@ function DetalleEvento({ e, potreroId }) {
       </p>
       {e.enLaManga && e.operacionId && (
         <p className="mt-1">
-          En la Manga ·{' '}
-          <Link to={`/pecuaria/operaciones/${e.operacionId}`} className="text-campo-700 hover:underline">
-            Operación #{e.operacionId}
+          <Link to={`/pecuaria/operaciones/${e.operacionId}`} className="inline-flex min-h-11 items-center text-campo-700 hover:underline">
+            Ver lo que se hizo en la Manga
           </Link>
         </p>
       )}

@@ -17,13 +17,13 @@ describe('textos', () => {
   });
 
   it('textoAvisoManga', () => {
-    expect(textoAvisoManga([{ operacionId: 45, lotes: [{ cabezas: 120, categoria: 'Terneros' }] }])).toBe('En la Manga hay 120 Terneros (Operación #45)');
+    expect(textoAvisoManga([{ operacionId: 45, lotes: [{ cabezas: 120, categoria: 'Terneros' }] }])).toBe('En la Manga ya hay 120 Terneros de otro trabajo');
     expect(
       textoAvisoManga([
         { operacionId: 45, lotes: [{ cabezas: 120, categoria: 'Terneros' }, { cabezas: 10, categoria: 'Vacas' }] },
         { operacionId: 46, lotes: [{ cabezas: 5, categoria: 'Toros' }] },
       ]),
-    ).toBe('En la Manga hay 120 Terneros y 10 Vacas (Operación #45). En la Manga hay 5 Toros (Operación #46)');
+    ).toBe('En la Manga ya hay 120 Terneros y 10 Vacas de otro trabajo. En la Manga ya hay 5 Toros de otro trabajo');
     expect(textoAvisoManga([])).toBeNull();
   });
 });
@@ -59,7 +59,7 @@ describe('operación', () => {
   it('bloquearOperacion de una cerrada da 409', async () => {
     const { campo } = await prepararOperaciones();
     const op = await prisma.$transaction((tx) => abrirOperacion(tx, { tipo: 'SIMPLE', campoId: campo.id, fecha: dia('2026-11-28'), usuarioId: null }));
-    await expect(prisma.$transaction((tx) => bloquearOperacion(tx, op.id))).rejects.toMatchObject({ status: 409, message: `La operación #${op.id} ya está cerrada` });
+    await expect(prisma.$transaction((tx) => bloquearOperacion(tx, op.id))).rejects.toMatchObject({ status: 409, message: 'Ese trabajo en la Manga ya terminó' });
     await expect(prisma.$transaction((tx) => bloquearOperacion(tx, 999999))).rejects.toMatchObject({ status: 404 });
   });
 });

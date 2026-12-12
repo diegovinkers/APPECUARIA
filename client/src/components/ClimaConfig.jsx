@@ -115,13 +115,9 @@ export function ClimaConfig() {
 
   return (
     <div data-testid="clima-config">
-      <p className="mb-3 text-sm text-suelo-600">
-        Con las coordenadas de cada estancia, la app pide una vez por día la lluvia prevista. No se muestra en ningún lado: solo decide cuándo
-        Tareas pregunta si está lloviendo. Sin coordenadas, o si la consulta falla, se pregunta todos los días.
-      </p>
       <p className="mb-3 text-sm" data-testid="clima-estado">
         Consultas: {datos.activo ? <strong className="text-campo-700">prendidas</strong> : <strong>apagadas</strong>}
-        {!datos.activo && <span className="text-suelo-600"> (se prenden al aceptar los términos de MET Norway)</span>}
+
       </p>
       <ErrorList errors={errors} />
       {aviso && (
@@ -146,7 +142,7 @@ export function ClimaConfig() {
         </button>
       </form>
       <h3 className="mt-4 font-semibold">Coordenadas de cada estancia</h3>
-      <p className="text-sm text-suelo-600">Las dos con punto, como las da el mapa (por ejemplo -32.1234 y -55.9876). Se pueden pegar juntas.</p>
+      <p className="text-sm text-suelo-600">Con punto, como las da el mapa: -32.1234 y -55.9876.</p>
       <ul className="divide-y divide-suelo-100">
         {datos.estancias.map((e) => (
           <Estancia

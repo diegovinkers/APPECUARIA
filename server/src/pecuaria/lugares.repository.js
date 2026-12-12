@@ -182,7 +182,7 @@ async function listarPotreros(where, { conManga = false } = {}) {
               cabezas: true,
               pesoPromedioKg: true,
               lote: { select: { nombre: true, operacionId: true } },
-              categoria: { select: { id: true, nombre: true, orden: true, sexo: true, raza: true } },
+              categoria: { select: { id: true, nombre: true, orden: true, sexo: true, raza: true, grupoManejo: true } },
               // De qué partidas son (fase 2).
               ...COMPOSICION_SELECT,
             },
@@ -211,6 +211,8 @@ async function listarPotreros(where, { conManga = false } = {}) {
         sexo: l.categoria.sexo,
         // WAGYU o GENERAL (04/12): la marca [W] y el filtro Raza de Potreros.
         raza: l.categoria.raza,
+        // El grupo de manejo (12/12): Nuevo proceso ofrece solo vientres.
+        grupoManejo: l.categoria.grupoManejo ?? null,
         cabezas: l.cabezas,
         pesoPromedioKg: l.pesoPromedioKg == null ? null : Number(l.pesoPromedioKg),
         // En la Manga, la operación del lote (null en los potreros comunes).

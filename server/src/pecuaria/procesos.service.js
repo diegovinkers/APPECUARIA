@@ -171,6 +171,21 @@ async function exigirUnSoloEntore(db, anteriores, lotes, modalidad) {
   }
 }
 
+// El nombre que se pone solo (12/12): qué servicio, dónde y cuándo, para
+// distinguirlos al elegir: "Entore P 3 · 11/12", "IATF 8.1 y 8.2 · 02/12".
+const NOMBRE_SERVICIO = { TOROS: 'Entore', IATF: 'IATF', IA: 'IATF', TE: 'Embriones' };
+export function nombreProcesoPorDefecto(modalidad, potreros, dia) {
+  const [, m, d] = dia.split('-');
+  const donde = potreros.length <= 2 ? potreros.join(' y ') : `${potreros[0]} y ${potreros.length - 1} más`;
+  return [`${NOMBRE_SERVICIO[modalidad] ?? 'Servicio'}${donde ? ` ${donde}` : ''}`, `${d}/${m}`].join(' · ').slice(0, 115);
+}
+
+async function nombreDeProceso(db, modalidad, lotes, dia) {
+  const ids = [...new Set(lotes.map((l) => l.potreroId))];
+  const potreros = await db.potrero.findMany({ where: { id: { in: ids } }, select: { id: true, nombre: true, tipo: true, orden: true }, orderBy: { orden: 'asc' } });
+  return nombreProcesoPorDefecto(modalidad, potreros.map((p) => (esManga(p) ? 'Manga' : p.nombre)), dia);
+}
+
 async function nombreLibreProceso(db, campoId, base) {
   for (let k = 1; ; k++) {
     const nombre = k === 1 ? base : `${base} (${k})`;
@@ -213,10 +228,9 @@ async function planCrear(db, body) {
     embriones = r.embriones;
   }
 
-  const categorias = [...new Set(lotes.map((l) => l.categoria.nombre))];
   let nombre = body.nombre?.trim();
   if (nombre) await exigirNombreLibre(db, campoId, nombre);
-  else nombre = await nombreLibreProceso(db, campoId, `${esEmbriones(body.modalidad) ? 'Embriones' : 'Servicio'} ${campania} · ${categorias.join(' y ')}`.slice(0, 115));
+  else nombre = await nombreLibreProceso(db, campoId, await nombreDeProceso(db, body.modalidad, lotes, dia));
   const toros = body.toros ?? (body.asignarToros?.length || null);
   return { campoId, lotes, anteriores, conCria, lineas, enCurso, dia, campania, nombre, modalidad: body.modalidad, embriones, toros, asignarToros: body.asignarToros ?? [], nota: body.nota ?? null };
 }

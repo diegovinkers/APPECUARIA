@@ -35,7 +35,7 @@ describe('crear un servicio', () => {
     const { agent, V, P8 } = await preparar();
     const versiones = await prisma.versionStock.count({ where: { potreroId: P8.id } });
     const { proceso } = await crear(agent, servicio(V));
-    expect(proceso).toMatchObject({ nombre: 'Servicio 2026-27 · Vaquillonas', campania: '2026-27', estado: 'ABIERTO', fechaInicio: '2026-11-15' });
+    expect(proceso).toMatchObject({ nombre: 'Entore P8 · 15/11', campania: '2026-27', estado: 'ABIERTO', fechaInicio: '2026-11-15' });
     const lotes = await prisma.procesoLote.findMany({ where: { procesoId: proceso.id } });
     expect(lotes).toHaveLength(1);
     expect(lotes[0]).toMatchObject({ loteId: V.id, rol: 'VIENTRES' });
@@ -51,7 +51,7 @@ describe('crear un servicio', () => {
   it('la vista previa dice lo que va a hacer, sin guardar', async () => {
     const { agent, V } = await preparar();
     const previa = (await agent.post(`${API}/procesos/vista-previa`).send(servicio(V, { modalidad: 'IATF' })).expect(200)).body;
-    expect(previa).toMatchObject({ nombre: 'Servicio 2026-27 · Vaquillonas', lotes: 1, cabezas: 50 });
+    expect(previa).toMatchObject({ nombre: 'IATF P8 · 15/11', lotes: 1, cabezas: 50 });
     expect(previa.oracion).toMatch(/50 cabezas/);
     expect(await prisma.proceso.count()).toBe(0);
   });
@@ -73,15 +73,18 @@ describe('crear un servicio', () => {
     expect((await crear(agent, servicio(N), 400)).errors[0]).toMatch(/hembras/);
     await crear(agent, servicio(V));
     expect((await crear(agent, servicio(V), 409)).errors[0]).toMatch(/ya está en el proceso/);
-    expect((await crear(agent, servicio(W, { nombre: 'Servicio 2026-27 · Vaquillonas' }), 400)).errors[0]).toMatch(/Ya hay un proceso/);
+    expect((await crear(agent, servicio(W, { nombre: 'Entore P8 · 15/11' }), 400)).errors[0]).toMatch(/Ya hay un proceso/);
   });
 
   it('sin nombre, si el automático está ocupado le agrega un número', async () => {
-    const { agent, V, potrero } = await preparar();
+    const { agent, V, W, potrero } = await preparar();
     await crear(agent, servicio(V));
+    // Otro entore en el mismo potrero y el mismo día: mismo nombre, con un número.
+    const { proceso } = await crear(agent, servicio(W));
+    expect(proceso.nombre).toBe('Entore P8 · 15/11 (2)');
+    // En otro potrero, su nombre (12/12: servicio, potrero y fecha).
     const otro = await potrero('P20', { lotes: [['Lote X', 'Vaquillonas', 10, null]] });
-    const { proceso } = await crear(agent, servicio(otro.lote['Lote X']));
-    expect(proceso.nombre).toBe('Servicio 2026-27 · Vaquillonas (2)');
+    expect((await crear(agent, servicio(otro.lote['Lote X']))).proceso.nombre).toBe('Entore P20 · 15/11');
   });
 });
 
@@ -127,7 +130,7 @@ describe('desde Eventos', () => {
   it('Entore con "empezar un servicio" crea el proceso; después, los eventos de reproducción del lote se cuelgan solos', async () => {
     const { agent, tipos, V } = await preparar();
     const r = (await agent.post(`${API}/eventos-registro`).send({ tipoId: tipos.ENTORE.id, fecha: '2026-11-15', lineas: [{ loteId: V.id }], empezarServicio: {} }).expect(201)).body;
-    expect(r.proceso).toMatchObject({ nombre: 'Servicio 2026-27 · Vaquillonas' });
+    expect(r.proceso).toMatchObject({ nombre: 'Entore P8 · 15/11' });
     const procesoId = r.proceso.id;
 
     const repaso = (await agent.post(`${API}/eventos-registro`).send({ tipoId: tipos.ENTORE.id, fecha: '2026-11-16', lineas: [{ loteId: V.id }] }).expect(201)).body;
@@ -177,7 +180,7 @@ describe('en las fichas del lote y del potrero', () => {
     const { agent, V, P8, P9 } = await preparar();
     const { proceso } = await crear(agent, servicio(V));
     const lote = (await agent.get(`${API}/lotes/${V.id}`).expect(200)).body;
-    expect(lote.procesos).toEqual([{ id: proceso.id, nombre: 'Servicio 2026-27 · Vaquillonas', rol: 'VIENTRES', etapa: 'SERVICIO', textoEtapa: 'En servicio' }]);
+    expect(lote.procesos).toEqual([{ id: proceso.id, nombre: 'Entore P8 · 15/11', rol: 'VIENTRES', etapa: 'SERVICIO', textoEtapa: 'En servicio' }]);
     const potrero = (await agent.get(`${API}/potreros/${P8.id}`).expect(200)).body;
     expect(potrero.procesos.map((p) => p.id)).toEqual([proceso.id]);
     expect((await agent.get(`${API}/potreros/${P9.id}`).expect(200)).body.procesos).toEqual([]);
@@ -203,7 +206,7 @@ describe('lista, renombrar y alcance', () => {
     await crear(agent, servicio(W, { nombre: 'Vacas 26-27' }));
     const r = (await agent.patch(`${API}/procesos/${proceso.id}`).send({ nombre: 'Vaquillonas EJ 26-27' }).expect(200)).body;
     expect(r.nombre).toBe('Vaquillonas EJ 26-27');
-    expect((await auditoria('PROCESO_EDITADO'))[0].detalle).toMatchObject({ antes: { nombre: 'Servicio 2026-27 · Vaquillonas' }, despues: { nombre: 'Vaquillonas EJ 26-27' } });
+    expect((await auditoria('PROCESO_EDITADO'))[0].detalle).toMatchObject({ antes: { nombre: 'Entore P8 · 15/11' }, despues: { nombre: 'Vaquillonas EJ 26-27' } });
     expect((await agent.patch(`${API}/procesos/${proceso.id}`).send({ nombre: 'Vacas 26-27' }).expect(400)).body.errors[0]).toMatch(/Ya hay un proceso/);
   });
 
@@ -256,9 +259,18 @@ describe('eventos sueltos y el "+" normal', () => {
     const { proceso } = await crear(agent, servicio(V));
     const cuerpo = { loteOrigenId: V.id, cabezas: 40, destinoPotreroId: P12.id, modo: 'SUMAR', loteDestinoId: afuera.id };
     const previa = (await agent.post(`${API}/movimientos/vista-previa`).send(cuerpo).expect(200)).body;
-    expect(previa.avisos.join(' ')).toMatch(/está en el proceso "Servicio 2026-27 · Vaquillonas"/);
+    expect(previa.avisos.join(' ')).toMatch(/está en el proceso "Entore P8 · 15\/11"/);
     await agent.post(`${API}/movimientos`).send(cuerpo).expect(201);
     const f = (await agent.get(`${API}/procesos/${proceso.id}`).expect(200)).body;
     expect(f.lotes.find((l) => l.loteId === V.id)).toMatchObject({ activo: false, salio: true });
+  });
+});
+
+describe('el nombre que se pone solo (12/12)', () => {
+  it('servicio, potreros y fecha', async () => {
+    const { nombreProcesoPorDefecto } = await import('../src/pecuaria/procesos.service.js');
+    expect(nombreProcesoPorDefecto('TOROS', ['P 3'], '2026-12-11')).toBe('Entore P 3 · 11/12');
+    expect(nombreProcesoPorDefecto('IATF', ['8.1', '8.2'], '2026-12-02')).toBe('IATF 8.1 y 8.2 · 02/12');
+    expect(nombreProcesoPorDefecto('TE', ['1', '2', '3'], '2026-08-01')).toBe('Embriones 1 y 2 más · 01/08');
   });
 });

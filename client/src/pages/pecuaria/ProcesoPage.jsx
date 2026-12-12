@@ -450,7 +450,7 @@ function ProximoEvento({ proceso, item, registra, onDescartar }) {
           )}
           {sePuedeDescartar(item) && (
             <button type="button" onClick={() => onDescartar(item)} className="min-h-11 text-sm text-suelo-600 underline-offset-2 hover:underline">
-              No va a pasar: descartar
+              No va a pasar
             </button>
           )}
         </div>
@@ -560,7 +560,7 @@ function StockProceso({ lotes, estados, total, porPotrero = [] }) {
                     </Link>
                     <span className="block text-xs text-suelo-500">
                       {l.potrero?.nombre} · {l.categoria}
-                      {!l.activo && ' · salió del proceso'}
+                      {!l.activo && g.rol !== 'LIBRES' && ' · salió del proceso'}
                     </span>
                   </span>
                   <span className="shrink-0 tabular-nums">{formatNumero(l.cabezas)} cab</span>
@@ -578,8 +578,13 @@ function StockProceso({ lotes, estados, total, porPotrero = [] }) {
 // (las vacías que volvieron a servirse, las paridas que entraron a otro entore).
 //   enlaces (R6): las vacías de una IATF que pasaron a un entore, en los dos
 //   ("12 vacías → entore X (desde el 10/01)" / "12 vienen de la IATF Y").
-function Enganchados({ anterior, siguientes, enlaces = { van: [], vienen: [] } }) {
+function Enganchados({ anterior: anteriorDato, siguientes: siguientesDato, enlaces = { van: [], vienen: [] } }) {
   const hayEnlaces = enlaces.van.length > 0 || enlaces.vienen.length > 0;
+  // Lo que ya dicen los enlaces de las vacías no se repite debajo (12/12).
+  const yaVan = new Set(enlaces.van.map((e) => e.procesoId));
+  const yaVienen = new Set(enlaces.vienen.map((e) => e.procesoId));
+  const anterior = anteriorDato && !yaVienen.has(anteriorDato.id) ? anteriorDato : null;
+  const siguientes = siguientesDato.filter((s) => !yaVan.has(s.id));
   if (!anterior && !siguientes.length && !hayEnlaces) return null;
   return (
     <section aria-label="Procesos enganchados" className="mt-4 rounded-lg border border-suelo-200 bg-superficie p-3 text-sm">

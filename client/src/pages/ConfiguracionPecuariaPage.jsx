@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BotonInfo, TextoInfo, useInfo } from '../components/Info';
 import { Link } from 'react-router-dom';
 import {
   crearCategoria,
@@ -121,27 +122,24 @@ export default function ConfiguracionPecuariaPage() {
       <Notice tone="ok">{aviso}</Notice>
 
       <section className="mb-8 rounded-lg border border-suelo-200 p-4" aria-label="Procesos">
-        <h2 className="mb-1 text-lg font-semibold">Procesos (reproducción)</h2>
-        <p className="mb-3 text-sm text-suelo-600">
-          Cuándo se espera cada etapa y cuántos días antes avisa la app. Las fechas se cuentan desde lo que pasó de verdad.
-        </p>
+        <Encabezado titulo="Procesos" linea="Cuándo se espera cada etapa y cuántos días antes avisa.">
+          Las fechas se cuentan desde lo que pasó de verdad. La categoría de la vaca no cambia: lo que cambia es su estado en el proceso.
+        </Encabezado>
         <ConfigProcesos />
       </section>
 
       <section className="mb-8 rounded-lg border border-suelo-200 p-4" aria-label="Toros">
-        <h2 className="mb-1 text-lg font-semibold">Toros</h2>
-        <p className="mb-3 text-sm text-suelo-600">Cada toro por su caravana y su genética. Cuenta como una cabeza del lote de toros donde está.</p>
+        <Encabezado titulo="Toros" linea="Cada toro por su caravana y su genética.">
+          Cuenta como una cabeza del lote de toros donde está.
+        </Encabezado>
         <ConfigToros />
       </section>
 
       <section className="mb-8 rounded-lg border border-suelo-200 p-4" aria-label="Feedlot">
-        <h2 className="mb-1 text-lg font-semibold">Feedlot</h2>
-        <p className="mb-3 text-sm text-suelo-600">
-          Para el Resumen del feedlot: el peso estimado de hoy (peso de entrada + días × ganancia diaria), la salida probable (entrada + días del
-          ciclo) y las etapas del encierre (adaptación, engorde, terminación y, pasado el ciclo, para salir). La ganancia y el ciclo son los de
-          CIGAM; las etapas, valores de arranque para ajustar. En la tabla de Corrales, un corral con menos centímetros de comedero por cabeza
-          que el objetivo se marca en ámbar (apretado).
-        </p>
+        <Encabezado titulo="Feedlot" linea="Ganancia diaria, ciclo, etapas del encierre y comedero.">
+          El peso de hoy es el de entrada más los días por la ganancia diaria; la salida probable, la entrada más los días del ciclo. Pasado el
+          ciclo, el corral queda para salir. Un corral con menos centímetros de comedero por cabeza que el objetivo se marca en ámbar.
+        </Encabezado>
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={(e) => {
@@ -211,15 +209,15 @@ export default function ConfiguracionPecuariaPage() {
       </section>
 
       <section className="mb-8 rounded-lg border border-suelo-200 p-4" aria-label="Clima">
-        <h2 className="mb-1 text-lg font-semibold">Clima</h2>
+        <Encabezado titulo="Clima" linea="Cuándo Tareas pregunta si está lloviendo.">
+          Con las coordenadas de cada estancia, la app pide una vez por día la lluvia prevista. No se muestra en ningún lado: solo decide cuándo
+          Tareas pregunta si está lloviendo. Sin coordenadas, o si la consulta falla, se pregunta todos los días.
+        </Encabezado>
         <ClimaConfig />
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-1 text-lg font-semibold">Usos de suelo</h2>
-        <p className="mb-3 text-sm text-suelo-600">
-          El grupo dice en qué columna del resumen caen los animales de ese potrero. Lo confirma el jefe pecuario.
-        </p>
+        <Encabezado titulo="Usos de suelo" linea="El grupo dice en qué columna del Resumen caen los animales." />
         <ul className="divide-y divide-suelo-200 rounded-lg border border-suelo-200">
           {usos.map((u) => (
             <li key={u.id} className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${u.activo ? '' : 'opacity-50'}`}>
@@ -262,11 +260,11 @@ export default function ConfiguracionPecuariaPage() {
       <Razas razas={opciones.razas ?? razasConocidas()} guardar={guardar} />
 
       <section className="mb-8">
-        <h2 className="mb-1 text-lg font-semibold">Categorías</h2>
-        <p className="mb-3 text-sm text-suelo-600">
-          Los alias son las otras formas en que la planilla escribe la categoría (por ejemplo "Ternero" para "Terneros"). El sexo se deduce del nombre
-          (CIGAM no lo tiene); corregilo si hace falta. El grupo de manejo decide los avisos de mezcla; la línea de DICOSE, dónde cuenta en la declaración.
-        </p>
+        <Encabezado titulo="Categorías" linea="Sexo, grupo de manejo, raza, peso y precio de cada una.">
+          Los alias son las otras formas en que la planilla escribe la categoría (por ejemplo "Ternero" para "Terneros"). El grupo de manejo decide los
+          avisos de mezcla; la línea de DICOSE, dónde cuenta en la declaración. El peso promedio se usa para los lotes sin peso (se ve con "≈"); con el
+          precio se calcula el valor del ganado.
+        </Encabezado>
         <ul className="divide-y divide-suelo-200 rounded-lg border border-suelo-200">
           {categorias.map((c) => (
             <Categoria key={c.id} categoria={c} guardar={guardar} opciones={opciones} />
@@ -343,9 +341,6 @@ function Categoria({ categoria: c, guardar, opciones = { grupos: [], lineasDicos
             </>
           )}
         </div>
-        <p className="text-xs text-suelo-500">
-          El peso promedio se usa para los lotes que no tienen su peso cargado (se ve con "≈"). Con el precio se calcula el valor del ganado.
-        </p>
         <div className="flex gap-2">
           <button
             type="button"
@@ -464,11 +459,9 @@ function Razas({ razas, guardar }) {
   const [nombre, setNombre] = useState('');
   return (
     <section className="mb-8" aria-label="Razas">
-      <h2 className="mb-1 text-lg font-semibold">Razas</h2>
-      <p className="mb-3 text-sm text-suelo-600">
-        General es todo lo que no es de raza. Cada categoría tiene su raza (abajo, en Categorías). Una categoría nueva toma la raza si su nombre la dice
-        (por ejemplo "Vacas Wagyu").
-      </p>
+      <Encabezado titulo="Razas" linea="General es todo lo que no es de raza.">
+        Cada categoría tiene su raza (abajo, en Categorías). Una categoría nueva toma la raza si su nombre la dice, por ejemplo "Vacas Wagyu".
+      </Encabezado>
       <ul className="flex flex-wrap gap-2">
         {razas.map((r) => (
           <li key={r.clave} className={`rounded border px-2 py-0.5 text-sm font-medium ${ESTILO_TONO[r.clave === GENERAL ? 'general' : 'raza']}`}>
@@ -548,5 +541,24 @@ function NuevoItem({ etiqueta, conGrupo = false, onCrear }) {
         </button>
       </div>
     </form>
+  );
+}
+
+// El encabezado de cada sección (12/12): un título y una línea; lo demás, en el "ⓘ".
+function Encabezado({ titulo, linea, children }) {
+  const { abierto, id, alternar } = useInfo();
+  return (
+    <>
+      <h2 className="mb-1 flex items-center gap-1 text-lg font-semibold">
+        {titulo}
+        {children && <BotonInfo abierto={abierto} onClick={alternar} etiqueta={`Más sobre ${titulo}`} controla={id} />}
+      </h2>
+      {linea && <p className="mb-3 text-sm text-suelo-600">{linea}</p>}
+      {children && abierto && (
+        <div className="mb-3">
+          <TextoInfo id={id}>{children}</TextoInfo>
+        </div>
+      )}
+    </>
   );
 }

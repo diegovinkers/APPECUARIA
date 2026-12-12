@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import Info from '../../components/Info';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getCategorias, getCausas, getProceso, getToros, registrarEtapa, vistaPreviaEtapa } from '../../api/pecuaria';
 import { ListaToros, faltaPotrero, listaParaApi, torosLibres } from '../../components/TorosProceso';
@@ -440,7 +441,7 @@ export default function ProcesoEtapaPage() {
                 return (
                   <fieldset key={l.loteId} className="rounded-lg border border-suelo-200 bg-superficie p-3">
                     <legend className="px-1 text-sm font-semibold">{l.nombre}</legend>
-                    <p className="mb-2 text-xs text-suelo-500">Preñadas según cuándo van a parir (si el ecografista lo dice); si no, en "sin mes".</p>
+                    <p className="mb-2 text-xs text-suelo-600">Preñadas por mes de parto; si no se sabe, en "sin mes".</p>
                     <div className="grid grid-cols-3 gap-2">
                       {[...ficha.meses, 'sin'].map((mes) => (
                         <label key={mes} className="block text-xs text-suelo-600">
@@ -549,8 +550,12 @@ export default function ProcesoEtapaPage() {
                       ))}
                     </select>
                   </label>
-                  <p className="text-xs text-suelo-500">
-                    Los terneros van al lote del mes en que nacieron (por ejemplo, &quot;Terneros/as sep-2027&quot;; se crea o se suma). El sexo y las caravanas se cargan después. La madre sigue en su categoría: pasa a estar parida. Las paridas con su cría y las preñadas pueden seguir juntas hasta el destete.
+                  <p className="text-xs text-suelo-600">
+                    Los terneros van al lote del mes en que nacieron.
+                    <Info etiqueta="Cómo quedan">
+                      Por ejemplo, &quot;Terneros/as sep-2027&quot;: se crea o se suma. El sexo y las caravanas se cargan después. La madre sigue en su
+                      categoría: pasa a estar parida. Las paridas con su cría y las preñadas pueden seguir juntas hasta el destete.
+                    </Info>
                   </p>
                 </fieldset>
               );
@@ -767,7 +772,7 @@ export default function ProcesoEtapaPage() {
           {etapa === 'ABORTO' && (
             <label data-testid="a-vacias" className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-suelo-200 bg-superficie px-3 text-sm">
               <input type="checkbox" checked={aVacias} onChange={(e) => setAVacias(e.target.checked)} className="h-5 w-5 accent-campo-600" />
-              Sacarlas a engorde (salen del proceso, con la categoría de invernar)
+              Sacarlas a engorde
             </label>
           )}
           {etapa === 'ABORTO' &&

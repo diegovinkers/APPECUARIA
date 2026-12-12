@@ -25,9 +25,9 @@ export const PLAZOS_INICIALES = {
 // Lo que dice cada "desde", para mostrarlo en Configuración.
 export const TEXTO_DESDE = {
   INICIO: 'del inicio del servicio',
-  SERVICIO: 'de cada día de servicio (en el entore, del inicio al fin)',
+  SERVICIO: 'de cada día de servicio',
   TRANSFERENCIA: 'de cada día de transferencia de embriones',
-  FIN_SERVICIO: 'del fin del entore (en la inseminación, de cada tanda)',
+  FIN_SERVICIO: 'del fin del servicio',
   PARTO: 'del parto',
 };
 

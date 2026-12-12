@@ -386,7 +386,7 @@ function FormTarea({ tipo: tipoDeLaPagina, tarea, estancias, hoy, puedeBorrar, o
       {!medida && (
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
           <label className="block min-w-0 text-sm font-medium">
-            Potrero <span className="font-normal text-suelo-500">(si es de uno)</span>
+            Potrero
             <select value={potreroId} onChange={(e) => setPotreroId(e.target.value)} disabled={!campoId} className={`${inputClass} mt-1`}>
               <option value="">Toda la estancia</option>
               {tarea?.potrero && !potreros?.some((p) => p.id === tarea.potrero.id) && <option value={tarea.potrero.id}>{tarea.potrero.nombre}</option>}

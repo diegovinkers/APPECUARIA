@@ -77,7 +77,7 @@ export function ConfigProcesos() {
       <ul className="grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
         {etapas.map((e) => (
           <li key={e.clave} className="rounded-md border border-suelo-200 bg-superficie p-3" data-testid={`etapa-${e.clave}`}>
-            <input value={e.nombre} onChange={(x) => cambiarEtapa(e.clave, 'nombre', x.target.value)} aria-label={`Nombre de la etapa ${e.clave}`} className={`${inputClass} font-medium`} />
+            <NombreEditable valor={e.nombre} onCambiar={(v) => cambiarEtapa(e.clave, 'nombre', v)} etiqueta={`Nombre de la etapa ${e.clave}`} />
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
               <input inputMode="numeric" value={e.plazo} onChange={(x) => cambiarEtapa(e.clave, 'plazo', x.target.value)} aria-label={`Plazo de ${e.nombre}`} className={corto} />
               <span>
@@ -92,8 +92,7 @@ export function ConfigProcesos() {
           </li>
         ))}
       </ul>
-      <h3 className="mb-1 mt-5 font-semibold">Nombres de los estados</h3>
-      <p className="mb-2 text-sm text-suelo-600">La categoría de la vaca no cambia: lo que cambia es su estado en el proceso.</p>
+      <h3 className="mb-2 mt-5 font-semibold">Nombres de los estados</h3>
       <ul className="grid gap-2 sm:grid-cols-2">
         {estados.map((e) => (
           <li key={e.rol}>
@@ -268,6 +267,23 @@ export function ConfigToros() {
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+// El nombre de una etapa (12/12): se ve como texto; "Cambiar nombre" lo abre
+// para escribir (así no se cambia sin querer).
+function NombreEditable({ valor, onCambiar, etiqueta }) {
+  const [editando, setEditando] = useState(false);
+  if (editando) {
+    return <input autoFocus value={valor} onChange={(x) => onCambiar(x.target.value)} aria-label={etiqueta} className={`${inputClass} font-medium`} />;
+  }
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="font-semibold">{valor}</span>
+      <button type="button" onClick={() => setEditando(true)} className="min-h-11 shrink-0 text-sm text-campo-700 hover:underline">
+        Cambiar nombre
+      </button>
     </div>
   );
 }

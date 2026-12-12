@@ -8,7 +8,9 @@ import Camino from '../../components/Camino';
 import { ErrorList, inputClass } from '../../components/ui';
 import { formatNumero, opcionPotrero } from '../../components/pecuaria';
 import { indexarLotes } from '../../components/eventos';
-import { cuerpoProceso, esEmbriones, normalizarModalidad, palabrasServicio, porTandas, separarIatf } from '../../components/procesos';
+import { cuerpoProceso, esEmbriones, esVientre, normalizarModalidad, palabrasServicio, porTandas, separarIatf } from '../../components/procesos';
+import Info from '../../components/Info';
+import { nombreLote } from '../../components/lotes';
 import { ElegirEstancia } from './comun';
 import { ListaToros, torosLibres } from '../../components/TorosProceso';
 import { EsqueletoLista } from '../../components/Esqueleto';
@@ -151,7 +153,8 @@ export default function NuevoProcesoPage() {
   const hembras = useMemo(
     () =>
       indexarLotes(potreros ?? [])
-        .filter((l) => l.sexo !== 'MACHO' && !enProceso.has(l.loteId))
+        // Solo vientres (12/12); las vacías para volver a servir y las paridas, siempre.
+        .filter((l) => !enProceso.has(l.loteId) && (esVientre(l) || paraServir.has(l.loteId) || conCria.has(l.loteId)))
         .sort((a, b) => Number(paraServir.has(b.loteId) || conCria.has(b.loteId)) - Number(paraServir.has(a.loteId) || conCria.has(a.loteId))),
     [potreros, enProceso, paraServir, conCria],
   );
@@ -285,7 +288,7 @@ export default function NuevoProcesoPage() {
           <p className="text-sm text-suelo-600">Tipo de proceso</p>
           <div className={opcion(true)} aria-current="true">
             <span className="font-semibold">Ciclo reproductivo</span>
-            <span className="text-xs text-suelo-500">Servicio → diagnóstico → parición → destete. Más adelante, otros tipos de proceso.</span>
+            <span className="text-xs text-suelo-600">Servicio, ecografía, parición y destete.</span>
           </div>
           <p className="pt-2 text-sm text-suelo-600">¿Cómo es el servicio?</p>
           {MODALIDADES.map(([valor, texto, detalle]) => (
@@ -308,7 +311,7 @@ export default function NuevoProcesoPage() {
         <section aria-label="A quién" className="space-y-2">
           {vaciasAIatf && (
             <p className="rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-900" role="status">
-              Las vacías (y las no aptas) para volver a servir entran a un entore con toros (una sola vez): volvé al primer paso y elegí Entore con toros.
+              Las vacías para volver a servir van a un entore con toros: volvé al primer paso y elegí Entore con toros.
             </p>
           )}
           {!potreros && <EsqueletoLista filas={4} testId="esqueleto-lotes" />}
@@ -348,12 +351,11 @@ export default function NuevoProcesoPage() {
           <label className={etiqueta}>
             {w.fecha}
             <input type="date" required value={datos.fecha} max={hoy()} onChange={poner(setDatos)('fecha')} className={`${inputChico} mt-1`} />
-            <span className="mt-1 block text-xs text-suelo-500">Con esta fecha se calcula cuándo toca el diagnóstico y la parición.</span>
           </label>
           {modalidad === 'TOROS' &&
             (libres.length ? (
               <ListaToros
-                titulo="Toros (opcional)"
+                titulo="Toros"
                 ayuda="Cada toro elegido pasa del lote de toros al potrero de las vacas."
                 toros={libres.map((t) => ({ ...t, donde: t.lote ? `en ${t.lote.potrero.nombre}` : 'sin lote' }))}
                 elegidos={toroIds}
@@ -363,23 +365,27 @@ export default function NuevoProcesoPage() {
             ) : (
               !tandaDe && (
                 <label className={etiqueta}>
-                  Toros (opcional)
-                  <input inputMode="numeric" value={datos.toros} onChange={poner(setDatos)('toros')} className={`${inputChico} mt-1`} />
-                  <span className="mt-1 block text-xs text-suelo-500">Para elegirlos uno por uno, cargalos en Configuración → Toros.</span>
+                  Toros
+                  <Info etiqueta="Toros uno por uno">Para elegirlos uno por uno, cargalos en Configuración → Toros.</Info>
+                  <input inputMode="numeric" value={datos.toros} onChange={poner(setDatos)('toros')} placeholder="Opcional" className={`${inputChico} mt-1`} />
                 </label>
               )
             ))}
           {lotes.map((l) => (
             <label key={l.loteId} className={etiqueta}>
-              {w.pregunta} ({l.lote}: en {l.potrero} hay {formatNumero(l.cabezas)})
-              <input inputMode="numeric" value={cabezas[l.loteId] ?? ''} onChange={(e) => setCabezas((c) => ({ ...c, [l.loteId]: e.target.value }))} className={`${inputChico} mt-1`} />
-              <span className="mt-1 block text-xs text-suelo-500">{w.ayuda}</span>
+              {w.pregunta}{' '}
+              <span className="font-normal text-suelo-600">
+                · {nombreLote({ codigo: l.lote, categoria: l.categoria, potrero: l.potrero })} · hay {formatNumero(l.cabezas)}
+              </span>
+              <Info etiqueta="Si lo dejás vacío">{w.ayuda}</Info>
+              <input inputMode="numeric" value={cabezas[l.loteId] ?? ''} placeholder="Todas" onChange={(e) => setCabezas((c) => ({ ...c, [l.loteId]: e.target.value }))} className={`${inputChico} mt-1`} />
             </label>
           ))}
           {esEmbriones(modalidad) && (
             <div className="space-y-4 rounded-lg border border-suelo-200 bg-suelo-50 p-3" data-testid="embriones">
               <label className={etiqueta}>
                 ¿Cuántos embriones se usaron?
+                <Info etiqueta="Cuántos embriones">Dejalo vacío si se usó uno por vaca transferida. No pueden ser menos que las transferidas.</Info>
                 <input
                   inputMode="numeric"
                   value={embriones.usados}
@@ -387,10 +393,9 @@ export default function NuevoProcesoPage() {
                   onChange={(e) => setEmbriones((x) => ({ ...x, usados: e.target.value }))}
                   className={`${inputChico} mt-1`}
                 />
-                <span className="mt-1 block text-xs text-suelo-500">Dejalo vacío si se usó uno por vaca transferida. No pueden ser menos que las transferidas.</span>
               </label>
               <label className={etiqueta}>
-                ¿De qué embriones? (opcional)
+                ¿De qué embriones?
                 <input
                   value={embriones.detalle}
                   maxLength={120}
@@ -403,8 +408,8 @@ export default function NuevoProcesoPage() {
           )}
           {tandaDe ? (
             <label className={etiqueta}>
-              Nota (opcional)
-              <input value={datos.nota} onChange={poner(setDatos)('nota')} maxLength={255} className={`${inputChico} mt-1`} />
+              Nota
+              <input value={datos.nota} onChange={poner(setDatos)('nota')} maxLength={255} placeholder="Opcional" className={`${inputChico} mt-1`} />
             </label>
           ) : (
             <Nombre datos={datos} onCambiar={poner(setDatos)} modalidad={modalidad} />
@@ -592,12 +597,12 @@ function Nombre({ datos, onCambiar, modalidad }) {
   return (
     <>
       <label className={etiqueta}>
-        Nombre (opcional; si no, "{esEmbriones(modalidad) ? 'Embriones' : 'Servicio'} 2026-27 · …")
-        <input value={datos.nombre} onChange={onCambiar('nombre')} maxLength={120} className={`${inputChico} mt-1`} />
+        Nombre
+        <input value={datos.nombre} onChange={onCambiar('nombre')} maxLength={120} placeholder="Si lo dejás vacío, se pone solo" className={`${inputChico} mt-1`} />
       </label>
       <label className={etiqueta}>
-        Nota (opcional)
-        <input value={datos.nota} onChange={onCambiar('nota')} maxLength={255} className={`${inputChico} mt-1`} />
+        Nota
+        <input value={datos.nota} onChange={onCambiar('nota')} maxLength={255} placeholder="Opcional" className={`${inputChico} mt-1`} />
       </label>
     </>
   );

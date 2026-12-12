@@ -121,8 +121,7 @@ function textoNacidos(d) {
   if (d.machos || d.hembras) partes.push(`${fmt(d.machos)} machos y ${fmt(d.hembras)} hembras`);
   return partes.join(' · ') || '0 terneros';
 }
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const nombreMes = (mes) => (mes === 'sin' ? 'sin mes' : MESES[Number(mes.slice(5, 7)) - 1]);
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
 
 // Lo de un ancla en una línea corta (la ficha y la lista de eventos).
 export function textoAncla(etapa, datos = {}, cabezas = 0) {
@@ -135,13 +134,14 @@ export function textoAncla(etapa, datos = {}, cabezas = 0) {
     case 'DIAGNOSTICO': {
       const p = d.prenadas;
       const total = typeof p === 'object' && p ? Object.values(p).reduce((s, n) => s + Number(n || 0), 0) : Number(p || 0);
-      const porMes =
-        typeof p === 'object' && p && Object.keys(p).some((k) => k !== 'sin')
-          ? ` (${Object.entries(p)
-              .filter(([, n]) => n > 0)
-              .map(([mes, n]) => `${nombreMes(mes)} ${fmt(n)}`)
-              .join(' · ')})`
-          : '';
+      // "83 preñadas (paren en setiembre)" o "(paren 40 en setiembre y 43 en octubre)" (12/12).
+      const meses = typeof p === 'object' && p ? Object.entries(p).filter(([mes, n]) => mes !== 'sin' && n > 0) : [];
+      const enMes = ([mes]) => `en ${MESES_LARGOS[Number(mes.slice(5, 7)) - 1]}`;
+      const porMes = !meses.length
+        ? ''
+        : meses.length === 1 && meses[0][1] === total
+          ? ` (paren ${enMes(meses[0])})`
+          : ` (paren ${meses.map((m) => `${fmt(m[1])} ${enMes(m)}`).join(', ').replace(/, ([^,]*)$/, ' y $1')})`;
       return `${fmt(total)} preñadas${porMes} · ${fmt(d.vacias)} vacías`;
     }
     case 'REVISION':

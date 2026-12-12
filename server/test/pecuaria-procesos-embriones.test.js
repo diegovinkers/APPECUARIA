@@ -38,7 +38,7 @@ describe('lo puro', () => {
       hoy: '2026-11-26',
     });
     expect(r.items.map((i) => [i.clave, i.nombre, i.fecha, i.hasta ?? null])).toEqual([
-      ['INICIO', 'Transferencia de embriones', '2026-11-10', null],
+      ['INICIO', 'Inicio del servicio', '2026-11-10', null],
       ['DIAGNOSTICO', 'Ecografía', '2026-12-10', null],
       ['PARICION', 'Parición', '2027-08-13', null],
     ]);
@@ -241,7 +241,8 @@ describe('transferencia de embriones de punta a punta', () => {
       .expect(201);
     const p = await prisma.proceso.findFirst({ include: { lotes: true, registros: true } });
     expect(p.datos.modalidad).toBe('TE');
-    expect(p.nombre).toMatch(/^Embriones 2025-26/);
+    // El nombre que se pone solo (12/12): servicio, potrero y fecha.
+    expect(p.nombre).toBe('Embriones P1 · 01/08');
     expect(p.lotes.map((l) => l.rol)).toEqual(['VIENTRES']);
     // Sin decir cuántos embriones: uno por transferida.
     expect(p.registros[0].datos).toMatchObject({ modalidad: 'TE', embriones: { usados: 103 } });

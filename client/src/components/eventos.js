@@ -19,6 +19,7 @@ export function indexarLotes(potreros = []) {
         categoriaId: l.categoriaId,
         categoria: l.categoria,
         sexo: l.sexo ?? null,
+        grupoManejo: l.grupoManejo ?? null,
         cabezas: l.cabezas,
         pesoPromedioKg: l.pesoPromedioKg ?? null,
         // En la Manga (operaciones, fase 3): de qué operación es.

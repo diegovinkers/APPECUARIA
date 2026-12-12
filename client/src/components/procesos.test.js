@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   aplicaServicio,
+  esVientre,
   campaniasParaFiltro,
   cuerpoDiagnostico,
   faltaDestete,
@@ -366,5 +367,15 @@ describe('transferencia de embriones (26/11)', () => {
     expect(ofreceNuevoServicio(tipo)).toBe(true);
     expect(aplicaServicio({ tipo, sel: { nivel: 'LOTE' }, elegidos: [{ loteId: 1, sexo: 'HEMBRA' }], enProceso: new Set() })).toBe(true);
     expect(textoSuelto(tipo)).toBe('Anotarla suelta');
+  });
+});
+
+describe('solo vientres en Nuevo proceso (12/12)', () => {
+  it('el grupo Vientres o, sin grupo, las hembras', () => {
+    expect(esVientre({ grupoManejo: 'VIENTRES', sexo: null })).toBe(true);
+    expect(esVientre({ grupoManejo: null, sexo: 'HEMBRA' })).toBe(true);
+    expect(esVientre({ grupoManejo: 'ENGORDE_HEMBRAS', sexo: 'HEMBRA' })).toBe(false);
+    expect(esVientre({ grupoManejo: 'ENGORDE_MACHOS', sexo: null })).toBe(false);
+    expect(esVientre({ grupoManejo: null, sexo: null })).toBe(false);
   });
 });

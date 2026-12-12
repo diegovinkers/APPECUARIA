@@ -130,7 +130,7 @@ describe('la tarjeta "Próximo evento"', () => {
   it('descartar desde la tarjeta: manda la clave y muestra la ficha que vuelve', async () => {
     api.descartarSugerencia.mockResolvedValue({ data: { ...FICHA, proxima: FICHA.cronograma[3] } });
     await montar();
-    await act(async () => boton('No va a pasar: descartar', tarjeta()).click());
+    await act(async () => boton('No va a pasar', tarjeta()).click());
     expect(api.descartarSugerencia).toHaveBeenCalledWith(7, 'FIN_SERVICIO', true);
     expect(tarjeta().textContent).toContain('Parición');
     expect(contenedor.textContent).toContain('Listo: fin del entore quedó descartada.');

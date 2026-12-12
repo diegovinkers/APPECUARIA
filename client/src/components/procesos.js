@@ -473,3 +473,8 @@ export function lotesPorEstado(lotes = [], nombres = {}) {
   }
   return [...grupos.values()].sort((a, b) => ORDEN_ROL.indexOf(a.rol) - ORDEN_ROL.indexOf(b.rol));
 }
+
+// Un vientre (12/12, "A quién" de Nuevo proceso): su categoría es del grupo
+// de manejo Vientres o, sin grupo cargado, de hembras. Los de engorde, recría,
+// destetados y toros no se ofrecen para un servicio.
+export const esVientre = (l) => l.grupoManejo === 'VIENTRES' || (!l.grupoManejo && l.sexo === 'HEMBRA');

@@ -99,8 +99,10 @@ describe('nuevo proceso', () => {
     await click(boton('Seguir'));
     await click(contenedor.querySelectorAll('section[aria-label="A quién"] input[type="checkbox"]')[1]); // Lote V
     await click(boton('Seguir'));
-    expect(contenedor.textContent).toContain('¿Cuántas entran al servicio? (Lote V: en P8 hay 50)');
-    expect(contenedor.textContent).toContain('Dejalo vacío si entran todas.');
+    expect(contenedor.textContent).toMatch(/¿Cuántas entran al servicio\? · .+ de P8 · Lote V · hay 50/);
+    // La ayuda, en el ⓘ (12/12).
+    expect(contenedor.textContent).not.toContain('Dejalo vacío si entran todas.');
+    expect(contenedor.querySelector('[data-testid="info"]')).not.toBeNull();
     await click(boton('Seguir'));
 
     expect(boton('Se quedan donde están').getAttribute('aria-pressed')).toBe('true');
@@ -125,7 +127,9 @@ describe('nuevo proceso', () => {
     await click(boton('Seguir'));
     await click(contenedor.querySelectorAll('section[aria-label="A quién"] input[type="checkbox"]')[1]);
     await click(boton('Seguir'));
-    expect(contenedor.textContent).toContain('¿Cuántas se van a inseminar? (Lote V: en P8 hay 50)');
+    expect(contenedor.textContent).toMatch(/¿Cuántas se van a inseminar\? · .+ de P8 · Lote V · hay 50/);
+    // La ayuda, en el ⓘ (12/12).
+    await act(async () => contenedor.querySelector('[data-testid="info"]').click());
     expect(contenedor.textContent).toContain('quedan aparte como "sin inseminar"');
     const cuantas = [...contenedor.querySelectorAll('label')].find((l) => l.textContent.startsWith('¿Cuántas se van a inseminar?')).querySelector('input');
     await cambiar(cuantas, '12');
@@ -196,7 +200,7 @@ describe('IATF de una parte: un grupo se va (reglas del campo, R2)', () => {
     await click(boton('IATF'));
     await click(boton('Seguir'));
     await click(contenedor.querySelectorAll('section[aria-label="A quién"] input[type="checkbox"]')[0]); // Lote R
-    expect(contenedor.textContent).toContain('entran a un entore con toros');
+    expect(contenedor.textContent).toContain('van a un entore con toros');
     expect(boton('Seguir').disabled).toBe(true);
   });
 });
@@ -214,7 +218,7 @@ describe('toros uno por uno y otra tanda (fase 6)', () => {
     await click(boton('Seguir'));
     await click(contenedor.querySelectorAll('section[aria-label="A quién"] input[type="checkbox"]')[1]);
     await click(boton('Seguir'));
-    const lista = contenedor.querySelector('fieldset[aria-label="Toros (opcional)"]');
+    const lista = contenedor.querySelector('fieldset[aria-label="Toros"]');
     // T-030 está en otro proceso: no se ofrece.
     expect([...lista.querySelectorAll('[data-toro]')].map((li) => li.getAttribute('data-toro'))).toEqual(['T-014', 'T-022']);
     await click(lista.querySelector('[data-toro="T-022"] input[type="checkbox"]'));
@@ -317,7 +321,8 @@ describe('transferencia de embriones (26/11)', () => {
   it('pregunta a cuántas se les transfirió y los embriones usados; las no aptas van al toro', async () => {
     await hastaDatos();
     expect(contenedor.textContent).toContain('Fecha de la transferencia');
-    expect(contenedor.textContent).toContain('¿A cuántas se les transfirió? (Lote V: en P8 hay 50)');
+    expect(contenedor.textContent).toMatch(/¿A cuántas se les transfirió\? · .+ de P8 · Lote V · hay 50/);
+    await act(async () => contenedor.querySelector('[data-testid="info"]').click());
     expect(contenedor.textContent).toContain('Las que no (no aptas) van al toro');
     expect(contenedor.querySelector('[data-testid="embriones"]')).not.toBeNull();
     await cambiar(input('¿A cuántas se les transfirió?'), '40');
@@ -325,7 +330,7 @@ describe('transferencia de embriones (26/11)', () => {
     expect(input('¿Cuántos embriones se usaron?').placeholder).toBe('40');
     await cambiar(input('¿Cuántos embriones se usaron?'), '42');
     await cambiar(input('¿De qué embriones?'), 'Wagyu, partida 3');
-    expect(contenedor.textContent).toContain('"Embriones 2026-27 · …"');
+    expect(contenedor.querySelector('input[placeholder="Si lo dejás vacío, se pone solo"]')).not.toBeNull();
     await click(boton('Seguir'));
 
     // Dónde: las transferidas y las no aptas, en potreros distintos.
@@ -357,7 +362,7 @@ describe('transferencia de embriones (26/11)', () => {
     await click(boton('Transferencia de embriones'));
     await click(boton('Seguir'));
     await click(contenedor.querySelectorAll('section[aria-label="A quién"] input[type="checkbox"]')[0]); // Lote R
-    expect(contenedor.textContent).toContain('entran a un entore con toros');
+    expect(contenedor.textContent).toContain('van a un entore con toros');
     expect(boton('Seguir').disabled).toBe(true);
   });
 });

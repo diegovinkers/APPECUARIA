@@ -616,17 +616,21 @@ export async function fichaOperacion(id) {
       ? (await prisma.eventoRegistro.findMany({ where: { id: { in: idsRegistro } }, select: { id: true, tipo: { select: { nombre: true } } } })).map((r) => [r.id, r.tipo.nombre])
       : [],
   );
+  // Un paso anulado deja libre su número: el que se carga después lleva el
+  // mismo (siguientePaso no cuenta lo anulado). Por eso lo anulado va en su
+  // propio renglón de la ficha: si no, el paso nuevo repetía el lote y sumaba
+  // las cabezas de los dos (revisión del 11/12, operación #79).
   const porPaso = new Map();
-  const de = (n, fecha) => {
-    if (!porPaso.has(n)) porPaso.set(n, { paso: n, fecha: fechaISO(fecha), clase: null, texto: null, cabezas: 0, anulado: true, renglones: [] });
-    return porPaso.get(n);
+  const de = (n, fecha, anulado) => {
+    const clave = `${n}${anulado ? '-anulado' : ''}`;
+    if (!porPaso.has(clave)) porPaso.set(clave, { paso: n, clave, fecha: fechaISO(fecha), clase: null, texto: null, cabezas: 0, anulado, renglones: [] });
+    return porPaso.get(clave);
   };
   for (const m of movs) {
-    const p = de(m.paso ?? 0, m.fecha);
+    const p = de(m.paso ?? 0, m.fecha, Boolean(m.revertidoPor));
     if (deCarga.has(m.registroId) && p.clase !== 'PROCESO') Object.assign(p, { clase: 'PROCESO', texto: deCarga.get(m.registroId) });
     p.clase ??= claseDe(m);
     p.texto ??= m.tipo.nombre;
-    p.anulado &&= Boolean(m.revertidoPor);
     p.cabezas += m.cabezas;
     p.renglones.push({
       desde: m.potreroOrigen?.nombre ?? null,
@@ -638,14 +642,14 @@ export async function fichaOperacion(id) {
     });
   }
   for (const r of regs) {
-    const p = de(r.paso ?? 0, r.fecha);
+    const p = de(r.paso ?? 0, r.fecha, Boolean(r.anulado));
     p.clase ??= 'EVENTO';
     p.texto ??= r.tipo.nombre;
-    p.anulado &&= r.anulado;
     p.cabezas += r.cabezas;
     p.renglones.push({ desde: r.potrero?.nombre ?? null, hasta: null, lote: r.lote?.nombre ?? null, categoria: r.categoria?.nombre ?? null, cabezas: r.cabezas, anulado: r.anulado });
   }
-  const pasos = [...porPaso.values()].sort((a, b) => a.paso - b.paso);
+  // Con el mismo número, primero lo anulado (pasó antes).
+  const pasos = [...porPaso.values()].sort((a, b) => a.paso - b.paso || Number(b.anulado) - Number(a.anulado));
 
   const enManga = [];
   for (const campoId of estanciasDe(op)) {

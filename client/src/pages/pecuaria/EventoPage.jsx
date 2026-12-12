@@ -345,7 +345,11 @@ export default function EventoPage() {
             <button
               key={proceso.id}
               type="button"
-              onClick={() => navigate(`/pecuaria/procesos/${proceso.id}/etapa/${etapa}`)}
+              onClick={() => {
+                // La carga sigue en la pantalla de la etapa: este borrador ya no sirve.
+                borrar();
+                navigate(`/pecuaria/procesos/${proceso.id}/etapa/${etapa}`);
+              }}
               className="flex min-h-11 w-full flex-col rounded-lg border border-suelo-300 bg-superficie px-4 py-3 text-left hover:border-campo-500 hover:bg-campo-50"
             >
               <span className="font-semibold">{proceso.nombre}</span>
@@ -388,7 +392,12 @@ export default function EventoPage() {
           onElegirEstancia={setElegida}
           potreros={potreros}
           potreroInicial={contexto.potrero}
-          onElegir={(potreroId, loteId) => navigate(rutaDestete(potreroId, loteId))}
+          onElegir={(potreroId, loteId) => {
+            // El destete sigue en Mover (que guarda su propio borrador): si no
+            // se borra este, al cancelar allá reaparecía "Destete" (revisión del 11/12).
+            borrar();
+            navigate(rutaDestete(potreroId, loteId));
+          }}
         />
       )}
       {paso === 1 && tipo && !esDestete(tipo) && !preguntaProceso && !cargandoProcesos && (

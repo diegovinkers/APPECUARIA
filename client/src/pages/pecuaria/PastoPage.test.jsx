@@ -83,8 +83,8 @@ describe('la recorrida de pasto', () => {
     expect(contenedor.querySelector('[data-testid="escala-pasto"]').textContent).toMatch(/Bajo: menos de 10 cm.*Medio: de 10 a 20 cm.*Alto: más de 20 cm/);
     const p1 = contenedor.querySelector('[data-testid="recorrida-10"]').textContent;
     expect(p1).toMatch(/última: Alto/);
-    expect(p1).toMatch(/descansa hace 12 días/);
-    expect(contenedor.querySelector('[data-testid="recorrida-12"]').textContent).toMatch(/con ganado hace 3 días/);
+    expect(p1).toMatch(/descansa desde hace 12 días/);
+    expect(contenedor.querySelector('[data-testid="recorrida-12"]').textContent).toMatch(/con ganado desde hace 3 días/);
   });
 
   it('manda solo los marcados, con la fecha y la nota, y después ofrece otra recorrida', async () => {

@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useTestDatabase } from './helpers.js';
 import { prisma } from '../src/db.js';
 import { dia, prepararCampo } from './pecuaria-helpers.js';
-import { armarSerie, fechasDeLaSerie, pasoDe } from '../src/pecuaria/evolucion.service.js';
+import { armarSerie, fechasDeLaSerie, hoyUY, pasoDe } from '../src/pecuaria/evolucion.service.js';
 
 useTestDatabase();
 
@@ -139,6 +139,18 @@ describe('evolución en el tiempo', () => {
   it('con fotos de un solo día no hay historial suficiente; sin fotos, nada', () => {
     expect(armarSerie([v(1, '2026-11-01', 100), v(2, '2026-11-01', 5)], { kg, hoy: new Date('2026-11-20T12:00:00Z') }).suficiente).toBe(false);
     expect(armarSerie([], { kg })).toEqual({ desde: null, paso: null, suficiente: false, puntos: [] });
+  });
+
+  it('a las 23:14 de Montevideo, hoy sigue siendo hoy (revisión del 11/12: salía el día de mañana)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-12T02:14:00Z')); // 11/12, 23:14 en Montevideo
+      expect(hoyUY().toISOString()).toBe('2026-12-11T00:00:00.000Z');
+      const serie = armarSerie([v(1, '2026-12-01', 100)], { kg });
+      expect(serie.puntos.at(-1).fecha).toBe('2026-12-11');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('la API arma la serie desde las fotos de la estancia y respeta el alcance', async () => {

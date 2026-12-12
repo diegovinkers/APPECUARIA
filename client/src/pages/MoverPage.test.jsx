@@ -101,6 +101,22 @@ describe('mover: el pasto', () => {
     expect(ultimo).not.toHaveProperty('pastoDestino');
   });
 
+  it('más cabezas que las del lote: una sola línea y sin pedir la vista previa (revisión del 11/12)', async () => {
+    await montar();
+    const input = contenedor.querySelector('[aria-label="Cabezas a mover"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    await act(async () => {
+      setter.call(input, '250');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await destino(2);
+    await esperarPrevia();
+    expect(contenedor.querySelector('[data-testid="cabezas-de-mas"]').textContent).toBe('El lote tiene 100 cabezas, pusiste 250');
+    expect(contenedor.querySelector('[data-testid="mismo-lote"]')).toBeNull();
+    expect(api.vistaPreviaMovimiento).not.toHaveBeenCalled();
+    expect(contenedor.textContent.match(/tiene 100/g)).toHaveLength(1);
+  });
+
   it('Wagyu y General nunca juntos: el destino de la otra raza se ve en gris, con el motivo', async () => {
     const W = { id: 4, nombre: 'W', campoId: 1, tipo: 'POTRERO', usoActual: null, stock: { cabezas: 20, lotes: [{ loteId: 9, categoria: 'Vacas Wagyu', raza: 'WAGYU', cabezas: 20 }] } };
     api.getPotreros.mockResolvedValue({ data: [...Object.values(POTREROS), W] });

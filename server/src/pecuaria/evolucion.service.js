@@ -8,7 +8,7 @@
 import { prisma } from '../db.js';
 import { calcularPotrero } from './calculos.js';
 import { parametrosCarga } from './stock.service.js';
-import { fechaISO } from './importaciones.service.js';
+import { fechaISO, hoyISO } from './importaciones.service.js';
 import { coincideRaza } from './razas.js';
 import { findCampo } from './lugares.repository.js';
 import { notFound } from '../errors.js';
@@ -18,6 +18,11 @@ const r2 = (n) => Math.round(n * 100) / 100;
 
 // El día (UTC, sin hora), como guarda la base las fechas.
 const soloDia = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+
+// Hoy en Montevideo, como la base guarda las fechas (medianoche UTC). Con
+// `new Date()`, de las 21 h en adelante la serie terminaba en mañana
+// (revisión del 11/12).
+export const hoyUY = () => new Date(`${hoyISO()}T00:00:00Z`);
 
 // Cada cuánto un punto: de a un día hasta 2 meses, de a una semana hasta
 // algo más de un año y, si no, de a un mes.
@@ -52,7 +57,7 @@ export function fechasDeLaSerie(desde, hasta, paso) {
 
 // La serie, pura: las versiones ordenadas por fecha (y por id), con sus líneas.
 //   versiones: [{ potreroId, fecha: Date, lineas: [{ categoriaId, cabezas, pesoPromedioKg, raza }] }]
-export function armarSerie(versiones, { kg, raza = null, hoy = new Date() }) {
+export function armarSerie(versiones, { kg, raza = null, hoy = hoyUY() }) {
   const hasta = soloDia(hoy);
   const validas = versiones.filter((v) => v.fecha <= hasta);
   if (!validas.length) return { desde: null, paso: null, suficiente: false, puntos: [] };
@@ -87,7 +92,7 @@ export function armarSerie(versiones, { kg, raza = null, hoy = new Date() }) {
 
 // La serie de los potreros que cumplen `where` (todos, también los dados de
 // baja: un potrero que ya no está pudo tener ganado antes).
-export async function evolucion(wherePotreros, { raza = null, hoy = new Date() } = {}) {
+export async function evolucion(wherePotreros, { raza = null, hoy = hoyUY() } = {}) {
   const kg = await parametrosCarga();
   const potreros = await prisma.potrero.findMany({ where: wherePotreros, select: { id: true } });
   const versiones = await prisma.versionStock.findMany({

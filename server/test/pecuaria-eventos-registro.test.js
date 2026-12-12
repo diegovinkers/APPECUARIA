@@ -80,6 +80,8 @@ describe('datos por tipo (puro)', () => {
     expect(textoDatos('PESADA', { pesoPromedioKg: 262, pesoAnteriorKg: 250, pesadas: 100, cabezasLote: 100 })).toBe('262 kg (antes 250)');
     expect(textoDatos('RECUENTO', { anteriores: 120, contadas: 116, diferencia: -4, motivo: 'abigeato' })).toBe('había 120, se contaron 116 (abigeato)');
     expect(textoDatos('ECOGRAFIA', { prenadas: 45, vacias: 5 })).toBe('45 preñadas · 5 vacías');
+    // La de un proceso trae las preñadas por mes de parición: antes daba "NaN preñadas".
+    expect(textoDatos('ECOGRAFIA', { prenadas: { '2027-09': 83, sin: 2 }, vacias: 20 })).toBe('85 preñadas · 20 vacías');
     expect(textoDatos('VACUNA_AFTOSA', { producto: 'Bivalente' })).toBe('Producto: Bivalente');
     expect(textoDatos('ALIMENTACION', { racion: 'Silo', kgPorCabezaDia: 2.5 })).toBe('Silo · 2,5 kg/cab/día');
   });

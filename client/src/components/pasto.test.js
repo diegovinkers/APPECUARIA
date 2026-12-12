@@ -33,9 +33,9 @@ describe('textos', () => {
   });
 
   it('descanso: vacío, con ganado y "más de" cuando no se sabe desde cuándo', () => {
-    expect(textoDescanso({ conGanado: false, dias: 12, masDe: false })).toBe('descansa hace 12 días');
-    expect(textoDescanso({ conGanado: false, dias: 13, masDe: true })).toBe('descansa hace más de 13 días');
-    expect(textoDescanso({ conGanado: true, dias: 1, masDe: false })).toBe('con ganado hace 1 día');
+    expect(textoDescanso({ conGanado: false, dias: 12, masDe: false })).toBe('descansa desde hace 12 días');
+    expect(textoDescanso({ conGanado: false, dias: 13, masDe: true })).toBe('descansa desde hace más de 13 días');
+    expect(textoDescanso({ conGanado: true, dias: 1, masDe: false })).toBe('con ganado desde hace 1 día');
     expect(textoDescanso(null)).toBeNull();
     expect(diasCortos({ dias: 12, masDe: false })).toBe('12 d');
     expect(diasCortos({ dias: 13, masDe: true })).toBe('+13 d');

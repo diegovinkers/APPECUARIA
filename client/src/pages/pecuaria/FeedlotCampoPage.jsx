@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getCategorias, getDestinosFeedlot, getLote, registrarFeedlot, vistaPreviaFeedlot } from '../../api/pecuaria';
 import { getErrorMessages } from '../../api/axios';
 import { ErrorList, Notice, buttonClass, inputClass } from '../../components/ui';
-import { formatFecha, formatNumero } from '../../components/pecuaria';
+import { formatFecha, formatNumero, textoDeMas } from '../../components/pecuaria';
 import { categoriasDeRaza, motivoRaza, paraElegir } from '../../components/razas';
 import { useRaza } from '../../context/RazaContext';
 import { EsqueletoFicha } from '../../components/Esqueleto';
@@ -270,7 +270,7 @@ function PantallaFeedlot({ loteId }) {
               Cabezas (de {formatNumero(tiene)})
               <input inputMode="numeric" value={cabezas} onChange={(e) => setCabezas(e.target.value.replace(/\D/g, ''))} className={`${inputClass} mt-1`} aria-label="Cabezas" />
             </label>
-            {n > tiene && <p className="text-sm text-red-700">El lote tiene {formatNumero(tiene)} cabezas.</p>}
+            {n > tiene && <p className="text-sm text-red-700">{textoDeMas(tiene, n)}</p>}
             {n > 0 && n < tiene && <p className="text-xs text-suelo-500">Va una parte: sigue siendo el lote {l.nombre}.</p>}
             <label className={etiqueta}>
               {t.destino}

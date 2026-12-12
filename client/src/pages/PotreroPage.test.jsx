@@ -212,7 +212,7 @@ describe('la ficha del potrero', () => {
   it('ya no dice "con ganado hace" (lo dicen los días de los lotes)', async () => {
     api.getPotrero.mockResolvedValue({ data: { ...potrero, llevaPasto: true, pasto: { altura: 'ALTO', fecha: '2026-11-20', momento: 'SALIDA' }, descanso: { conGanado: true, dias: 18 } } });
     await montar();
-    expect(texto()).not.toMatch(/con ganado hace/);
+    expect(texto()).not.toMatch(/con ganado (desde )?hace/);
     expect(contenedor.querySelector('[data-testid="pasto-potrero"]')).not.toBeNull();
   });
 

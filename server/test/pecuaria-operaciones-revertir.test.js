@@ -202,6 +202,23 @@ describe('anular el último paso dos veces (revisión de la fase 6)', () => {
     expect(r.errors[0]).toMatch(/El paso 2 ya no es el último/);
     expect(await stock(mangaEJ.id)).toEqual([['Terneros 8.1', 'Terneros', 120]]);
   });
+
+  it('la ficha no junta el paso anulado con el que se cargó después con el mismo número (revisión del 11/12)', async () => {
+    const ctx = await prepararOperaciones();
+    const { agent, A, P12, P81 } = ctx;
+    const { body } = await agent.post(`${API}/movimientos`).send({ loteOrigenId: A.id, cabezas: 120, porManga: true }).expect(201);
+    const id = body.operacion.id;
+    await agent.post(`${API}/operaciones/${id}/sacar`).send({ partes: [{ loteId: A.id, cabezas: 120, destinoPotreroId: P12.id }] }).expect(201);
+    await agent.post(`${API}/operaciones/${id}/anular-ultimo`).send({ motivo: 'Prueba', paso: 2 }).expect(201);
+    await agent.post(`${API}/operaciones/${id}/sacar`).send({ partes: [{ loteId: A.id, cabezas: 120, destinoPotreroId: P81.id }] }).expect(201);
+    const { body: ficha } = await agent.get(`${API}/operaciones/${id}`).expect(200);
+    const dos = ficha.pasos.filter((p) => p.paso === 2);
+    expect(dos.map((p) => [p.anulado, p.cabezas, p.renglones.length])).toEqual([
+      [true, 120, 1],
+      [false, 120, 1],
+    ]);
+    expect(new Set(ficha.pasos.map((p) => p.clave)).size).toBe(ficha.pasos.length);
+  });
 });
 
 describe('dos operaciones llegan a la Manga a la vez (revisión de la fase 6)', () => {

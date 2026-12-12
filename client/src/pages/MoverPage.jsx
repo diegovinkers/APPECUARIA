@@ -4,7 +4,7 @@ import { getCategorias, getPotrero, getPotreros, registrarMovimiento, vistaPrevi
 import { getErrorMessages } from '../api/axios';
 import { BotonCancelar, ErrorList, Notice, buttonClass, inputClass } from '../components/ui';
 import { ElegirTamano } from '../components/PartidasLote';
-import { UsoBadge, cabezasPorCategoria, formatNumero } from '../components/pecuaria';
+import { UsoBadge, cabezasPorCategoria, formatNumero, textoDeMas } from '../components/pecuaria';
 import { categoriasDeRaza, motivoRaza, paraElegir } from '../components/razas';
 import { useRaza } from '../context/RazaContext';
 import { PastoSelector } from '../components/PastoSelector';
@@ -127,7 +127,7 @@ export default function MoverPage() {
   const cuerpo = useMemo(() => {
     // Por la Manga: el servidor elige el destino (la Manga) y el modo.
     if (porManga) {
-      if (!lote || n < 1) return null;
+      if (!lote || n < 1 || n > lote.cabezas) return null;
       return {
         fecha,
         loteOrigenId: loteId,
@@ -139,7 +139,9 @@ export default function MoverPage() {
         ...(pideOrigen && pastoOrigen && { pastoOrigen }),
       };
     }
-    if (!lote || !destinoId || !modo || n < 1) return null;
+    // Con más cabezas que las del lote, solo el aviso de una línea (sin la
+    // vista previa ni el error del servidor: revisión del 11/12).
+    if (!lote || !destinoId || !modo || n < 1 || n > lote.cabezas) return null;
     const base = {
       fecha,
       loteOrigenId: loteId,
@@ -316,7 +318,7 @@ export default function MoverPage() {
             />
           </label>
         </div>
-        {n > lote.cabezas && <p className="text-sm text-red-700">El lote tiene {formatNumero(lote.cabezas)} cabezas.</p>}
+        {n > lote.cabezas && <p className="text-sm text-red-700" data-testid="cabezas-de-mas">{textoDeMas(lote.cabezas, n)}</p>}
       </section>
 
       {porManga && (
@@ -324,7 +326,7 @@ export default function MoverPage() {
           <h2 className="font-semibold">2. Van a la Manga{origen.campo?.nombre ? ` de ${origen.campo.nombre}` : ''}</h2>
           <p className="text-sm text-suelo-700">
             {operacionId ? `Se suman a la operación #${operacionId}.` : 'Empieza una operación nueva.'}{' '}
-            {n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}: siguen siendo del lote ${lote.lote}.` : 'Va el grupo entero.'}
+            {n > lote.cabezas ? '' : n > 0 && n < lote.cabezas ? `Van ${formatNumero(n)} de ${formatNumero(lote.cabezas)}: siguen siendo del lote ${lote.lote}.` : 'Va el grupo entero.'}
           </p>
           {sigue && <p className="text-sm text-suelo-600">Después: {textoSigue(sigue).replace(/^Ahora, /, '')}</p>}
         </section>
@@ -358,9 +360,11 @@ export default function MoverPage() {
               {destino.stock?.cabHa != null && <span>{formatNumero(destino.stock.cabHa, 2)} cab/ha hoy</span>}
             </div>
 
-            <p className="rounded-md bg-campo-50 px-3 py-2 text-sm text-suelo-800" data-testid="mismo-lote">
-              {textoQueVa({ lote, n, todos, mismoPotrero, destino, enDestino })}
-            </p>
+            {n <= lote.cabezas && (
+              <p className="rounded-md bg-campo-50 px-3 py-2 text-sm text-suelo-800" data-testid="mismo-lote">
+                {textoQueVa({ lote, n, todos, mismoPotrero, destino, enDestino })}
+              </p>
+            )}
 
             <label className={etiqueta}>
               {mismoPotrero ? 'Categoría nueva' : 'Categoría de los que van'}

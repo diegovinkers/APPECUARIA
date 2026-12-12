@@ -8,7 +8,7 @@ import usePotrerosParaElegir from '../../hooks/usePotrerosParaElegir';
 import { ErrorList, Notice, buttonClass, inputClass } from '../../components/ui';
 import { useAuth } from '../../context/AuthContext';
 import { veTodas } from '../../navegacion/menu';
-import { formatNumero, opcionPotrero } from '../../components/pecuaria';
+import { formatNumero, opcionPotrero, textoDeMas } from '../../components/pecuaria';
 import { categoriasDeRaza, motivoRaza, paraElegir } from '../../components/razas';
 import { useRaza } from '../../context/RazaContext';
 import { EsqueletoFicha } from '../../components/Esqueleto';
@@ -243,7 +243,7 @@ export default function MoverEntreCamposPage() {
               Peso de los que van (opcional)
               <input inputMode="decimal" value={peso} onChange={(e) => setPeso(e.target.value)} placeholder="kg" className={`${inputClass} mt-1`} aria-label="Peso promedio" />
             </label>
-            {n > lote.cabezas && <p className="col-span-2 text-sm text-red-700">El lote tiene {formatNumero(lote.cabezas)} cabezas.</p>}
+            {n > lote.cabezas && <p className="col-span-2 text-sm text-red-700">{textoDeMas(lote.cabezas, n)}</p>}
           </div>
         )}
       </section>

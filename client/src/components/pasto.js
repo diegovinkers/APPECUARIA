@@ -37,11 +37,13 @@ export function textoPasto(pasto, hoy) {
 // Los días, cortos: "12 d" o, si no se sabe desde cuándo, "+13 d".
 export const diasCortos = (d) => `${d.masDe ? '+' : ''}${d.dias} d`;
 
-// "descansa 12 d", "descansa más de 13 d", "con ganado 5 d". null sin dato.
+// "descansa desde hace 12 días", "con ganado desde hace más de 28 días".
+// null sin dato. "Desde hace": "con ganado hace 22 días" se leía como que el
+// ganado se había ido (revisión del 11/12).
 export function textoDescanso(d) {
   if (!d) return null;
   const dias = `${d.masDe ? 'más de ' : ''}${d.dias} ${d.dias === 1 ? 'día' : 'días'}`;
-  return d.conGanado ? `con ganado hace ${dias}` : `descansa hace ${dias}`;
+  return d.conGanado ? `con ganado desde hace ${dias}` : `descansa desde hace ${dias}`;
 }
 
 // Para ordenar la tabla: Bajo < Medio < Alto (sin dato, null).

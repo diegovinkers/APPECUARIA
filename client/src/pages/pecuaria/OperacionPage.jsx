@@ -165,13 +165,14 @@ export default function OperacionPage() {
         <h2 className="text-xs font-semibold uppercase tracking-wide text-suelo-500">{op.pasos.length === 1 ? 'El paso' : `Los ${op.pasos.length} pasos`}</h2>
         <ol className="mt-1 divide-y divide-suelo-200 rounded-lg border border-suelo-200 bg-superficie">
           {op.pasos.map((p) => (
-            <li key={p.paso} className={`flex items-start gap-2 px-3 py-2 text-sm ${p.anulado ? 'text-suelo-400' : ''}`} data-testid="paso-operacion">
+            <li key={p.clave ?? p.paso} className={`flex items-start gap-2 px-3 py-2 text-sm ${p.anulado ? 'text-suelo-400' : ''}`} data-testid="paso-operacion">
               <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-campo-100 text-xs font-bold text-campo-800">{p.paso}</span>
               <span className="min-w-0 flex-1">
                 <span className={`block font-medium ${p.anulado ? 'line-through' : ''}`}>
                   {p.texto}
                   <span className="font-normal text-suelo-500"> · {formatFecha(p.fecha)}</span>
                 </span>
+                {p.anulado && <span className="block text-xs text-suelo-500">Anulado</span>}
                 {p.renglones.map((r, i) => (
                   <span key={i} className={`block text-xs ${r.anulado ? 'line-through' : 'text-suelo-600'}`}>
                     {[r.desde, r.hasta].some(Boolean) ? `${r.desde ?? '—'} → ${r.hasta ?? '—'}` : ''}

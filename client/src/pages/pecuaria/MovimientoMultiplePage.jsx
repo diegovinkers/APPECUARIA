@@ -6,7 +6,7 @@ import { useEstancia } from '../../context/EstanciaContext';
 import { ordenNatural } from '../../hooks/usePotreros';
 import usePotrerosParaElegir from '../../hooks/usePotrerosParaElegir';
 import { ErrorList, buttonClass, inputClass } from '../../components/ui';
-import { formatNumero, opcionPotrero } from '../../components/pecuaria';
+import { formatNumero, opcionPotrero, textoDeMas } from '../../components/pecuaria';
 import { categoriasDeRaza, motivoRaza } from '../../components/razas';
 import { ElegirEstancia, SinEstancia } from './comun';
 import { EsqueletoFicha } from '../../components/Esqueleto';
@@ -350,7 +350,7 @@ function Paso({ n, paso: p, info, potreros, categorias, nombreDe, puedeQuitar, o
           </select>
         </label>
       </div>
-      {lote && Number(p.cabezas) > lote.cabezas && <p className="text-sm text-red-700">El lote tiene {formatNumero(lote.cabezas)} cabezas.</p>}
+      {lote && Number(p.cabezas) > lote.cabezas && <p className="text-sm text-red-700">{textoDeMas(lote.cabezas, Number(p.cabezas))}</p>}
 
       {lote && p.destinoPotreroId && (
         <div className="space-y-1.5 text-sm">

@@ -151,3 +151,7 @@ export function EnProceso({ procesos }) {
     </div>
   );
 }
+
+// Más cabezas que las del lote, en una línea (revisión del 11/12):
+// "El lote tiene 45 cabezas, pusiste 100".
+export const textoDeMas = (tiene, puso) => `El lote tiene ${formatNumero(tiene)} cabezas, pusiste ${formatNumero(puso)}`;

@@ -288,7 +288,7 @@ describe('la tabla de potreros', () => {
     expect(fila(1).querySelector('[data-testid="descanso"]').className).toContain('text-campo-700');
     expect(fila(0).querySelector('[data-testid="descanso"]').className).not.toContain('text-campo-700');
     // La fecha y el descanso, al pasar el mouse.
-    expect(fila(0).querySelector('[data-testid="celda-pasto"]').title).toMatch(/Pasto bajo, anotado el 20\/11 · con ganado hace 4 días/);
+    expect(fila(0).querySelector('[data-testid="celda-pasto"]').title).toMatch(/Pasto bajo, anotado el 20\/11 · con ganado desde hace 4 días/);
     // Con la tabla angosta, los días debajo de la letra; con la ancha, al lado.
     expect(fila(0).querySelector('[data-testid="celda-pasto"] > span').className).toMatch(/flex-col.*@min-\[62rem\]:flex-row/);
     // Celular: la letra al lado del uso; un potrero vacío dice cuánto descansa en Cab.

@@ -48,8 +48,9 @@ const POTREROS = [
 vi.mock('../../hooks/usePotreros', () => ({ default: (campoId) => ({ potreros: campoId ? (estado.potreros ?? POTREROS) : null, errors: [] }) }));
 // Por defecto, el jefe (carga procesos); el capataz, sin pecuaria-procesos:CREAR (11/12).
 const JEFE = ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria-procesos:VER', 'pecuaria-procesos:CREAR'];
-const permisos = vi.hoisted(() => ({ lista: [] }));
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { esSuperadmin: false, permisos: permisos.lista } }) }));
+// id: la persona (con id se guarda el borrador; por defecto, sin id).
+const permisos = vi.hoisted(() => ({ lista: [], id: null }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: permisos.id, esSuperadmin: false, permisos: permisos.lista } }) }));
 
 const { default: EventoPage } = await import('./EventoPage.jsx');
 
@@ -109,12 +110,14 @@ const seguir = () => boton('Seguir') ?? boton('Revisar') ?? boton('Confirmar');
 
 beforeEach(() => {
   permisos.lista = JEFE;
+  permisos.id = null;
   estado.todas = false;
   estado.tipo = undefined;
   estado.potreros = null;
   almacen.clear();
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation((k) => almacen.get(k) ?? null);
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation((k, v) => almacen.set(k, v));
+  vi.spyOn(Storage.prototype, 'removeItem').mockImplementation((k) => almacen.delete(k));
   for (const f of Object.values(api)) f.mockReset();
   api.getTiposMovimiento.mockResolvedValue({ data: TIPOS });
   api.getProcesos.mockResolvedValue({ data: [] });
@@ -509,6 +512,17 @@ describe('el destete (24/11: es un evento, salió del "+")', () => {
     expect(texto()).toContain('¿Cuál es el lote de los terneros?');
     await click(boton('10.3 · Terneros'));
     expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/mover?potrero=10&lote=101&destete=1');
+  });
+
+  it('al pasar a la pantalla del destete se borra el borrador de Eventos (revisión del 11/12: reaparecía en Pasto)', async () => {
+    permisos.id = 7;
+    await montar('/pecuaria/eventos/nuevo');
+    await click(boton('Destete'));
+    expect(JSON.parse(almacen.get('sapsa.borrador.7')).titulo).toBe('Destete');
+    await click(boton('10.3'));
+    await click(boton('10.3 · Terneros'));
+    expect(contenedor.querySelector('[data-testid="donde"]').textContent).toBe('/pecuaria/mover?potrero=10&lote=101&destete=1');
+    expect(almacen.has('sapsa.borrador.7')).toBe(false);
   });
 
   it('el capataz (no carga procesos, 11/12): sin los de reproducción y el destete va suelto, sin preguntar el proceso', async () => {

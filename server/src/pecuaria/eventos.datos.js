@@ -130,6 +130,11 @@ export function lineaDelLote(clave, linea, lote) {
 
 const fmt = (n, decimales = 0) => Number(n).toLocaleString('es-UY', { maximumFractionDigits: decimales });
 
+// Las preñadas de una ecografía: un número (anotada suelta) o, en la de un
+// proceso, por mes de parición ({ '2027-09': 83, sin: 4 }).
+const sumaPrenadas = (p) =>
+  p != null && typeof p === 'object' ? Object.values(p).reduce((s, n) => s + (Number(n) || 0), 0) : Number(p ?? 0) || 0;
+
 // Lo propio de un evento, en una línea corta (lista, historial):
 //   Pesada:   "262 kg (antes 250) · 80 pesadas"
 //   Recuento: "había 120, se contaron 116 (se perdieron)"
@@ -146,7 +151,7 @@ export function textoDatos(clave, datos = {}) {
     if (!d.diferencia) return `se contaron ${fmt(d.contadas)}: sin diferencia`;
     return `había ${fmt(d.anteriores)}, se contaron ${fmt(d.contadas)}${d.motivo ? ` (${d.motivo})` : ''}`;
   }
-  if (clave === 'ECOGRAFIA') return `${fmt(d.prenadas ?? 0)} preñadas · ${fmt(d.vacias ?? 0)} vacías`;
+  if (clave === 'ECOGRAFIA') return `${fmt(sumaPrenadas(d.prenadas))} preñadas · ${fmt(Number(d.vacias ?? 0) || 0)} vacías`;
   if (clave === 'ALIMENTACION') {
     const partes = [d.racion, d.kgPorCabezaDia != null && `${fmt(d.kgPorCabezaDia, 2)} kg/cab/día`].filter(Boolean);
     return partes.join(' · ');

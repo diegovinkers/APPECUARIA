@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { EVENTO_BORRADOR, borrarBorrador, hace, hayQuePreguntar, leerBorrador } from '../borrador';
 
-// "Tenés una carga sin terminar, ¿seguís?" (11/12, borrador.js): flota arriba
-// de la barra de abajo y del botón del asistente cuando hay un borrador y la
+// "Tenés una carga sin terminar, ¿seguís?" (11/12, borrador.js): flota arriba,
+// debajo de la barra de arriba (así no tapa el botón de guardar de la pantalla,
+// revisión del 11/12), cuando hay un borrador y la
 // pantalla que lo llenaba no está abierta (se cerró la app o se salió de la
 // pantalla). Seguir vuelve a esa pantalla con lo cargado; Descartar lo borra.
 export default function BorradorPendiente({ usuarioId, onSeguir }) {
@@ -27,7 +28,7 @@ export default function BorradorPendiente({ usuarioId, onSeguir }) {
   return (
     <section
       aria-label="Carga sin terminar"
-      className="fixed inset-x-3 bottom-[calc(8.5rem+env(safe-area-inset-bottom))] z-30 rounded-xl border border-trigo-400 bg-superficie p-3 shadow-xl lg:bottom-24 lg:left-auto lg:right-6 lg:w-96 teclado:hidden"
+      className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top))] z-30 rounded-xl border border-trigo-400 bg-superficie p-3 shadow-xl lg:left-auto lg:right-6 lg:top-20 lg:w-96 teclado:hidden"
       data-testid="borrador-pendiente"
     >
       <p className="font-semibold text-suelo-900">Tenés una carga sin terminar, ¿seguís?</p>

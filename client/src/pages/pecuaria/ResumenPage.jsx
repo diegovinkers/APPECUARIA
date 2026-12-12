@@ -63,7 +63,7 @@ export default function ResumenPage({ arriba = null }) {
     <PlataProvider>
       {/* Abajo, lugar para el botón redondo del asistente (05/12: que no tape
           lo último de la página en el celular). */}
-      <main className="w-full px-4 pb-28 pt-5 sm:pt-8 lg:px-6 lg:pb-10">
+      <main className="w-full px-4 pb-4 pt-5 sm:pt-8 lg:px-6 lg:pb-10">
         {arriba}
         <Notice tone="ok">{location.state?.aviso}</Notice>
         {contenido ?? (

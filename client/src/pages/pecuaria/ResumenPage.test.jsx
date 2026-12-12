@@ -235,8 +235,8 @@ describe('Resumen para el dueño', () => {
     expect(contenedor.querySelector('button[aria-label="Mostrar los valores"]')).not.toBeNull();
   });
 
-  it('deja lugar abajo para el botón del asistente', async () => {
+  it('el lugar para los botones que flotan lo deja el Marco (noche del 12/12): la página no suma el suyo', async () => {
     await montar();
-    expect(contenedor.querySelector('main').className).toContain('pb-28');
+    expect(contenedor.querySelector('main').className).not.toContain('pb-28');
   });
 });

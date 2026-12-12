@@ -239,14 +239,68 @@ export const veTodas = (user) => Boolean(user?.esSuperadmin || user?.todasLasEst
 
 export function menuPara(user) {
   const visible = (item) => item.pronto || (puede(user, item.requiere) && (!item.soloTodas || veTodas(user)));
-  const principal = PRINCIPAL.filter(visible);
+  const todas = PRINCIPAL.filter(visible);
+  // Tareas (noche del 12/12): en la barra solo de quien no tiene Procesos (el
+  // capataz: Inicio, Tareas, Potreros, Historial). Quien tiene las dos (el
+  // jefe: Inicio, Potreros, Procesos, Historial) la encuentra en el ☰.
+  const conProcesos = todas.some((i) => i.clave === 'procesos');
+  const tareasAparte = conProcesos ? todas.find((i) => i.clave === 'tareas') : null;
+  const principal = tareasAparte ? todas.filter((i) => i !== tareasAparte) : todas;
+  const panel = PANEL.map((g) => ({ ...g, items: g.items.filter(visible) }));
+  if (tareasAparte) panel[0] = { ...panel[0], items: [...panel[0].items, tareasAparte] };
   return {
     principal,
     abajo: principal,
-    panel: PANEL.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.some((i) => !i.pronto)),
+    panel: panel.filter((g) => g.items.some((i) => !i.pronto)),
     registrar: REGISTRAR.filter(visible),
     eventos: puede(user, EVENTOS.requiere) ? EVENTOS : null,
   };
+}
+
+// Las pantallas de carga (noche del 12/12): pasos, cargas y formularios con
+// su propia barra de acciones (Guardar, Confirmar, Seguir). Ahí no flotan el
+// "+" ni el asistente (tapaban esos botones) y la barra de abajo marca la
+// sección desde donde se entró.
+const CARGAS = [
+  /^\/pecuaria\/mover$/,
+  /^\/pecuaria\/registrar$/,
+  /^\/pecuaria\/mover-entre-campos$/,
+  /^\/pecuaria\/al-feedlot$/,
+  /^\/pecuaria\/sacar-a-campo$/,
+  /^\/pecuaria\/movimiento-multiple$/,
+  /^\/pecuaria\/eventos\/nuevo$/,
+  /^\/pecuaria\/pasto\/nuevo$/,
+  /^\/pecuaria\/lluvia\/nueva$/,
+  /^\/pecuaria\/procesos\/nuevo$/,
+  /^\/pecuaria\/procesos\/\d+\/(etapa|tanda)(\/|$)/,
+  /^\/pecuaria\/potreros\/nuevo$/,
+  /^\/pecuaria\/configuracion$/,
+  /^\/pecuaria\/importar$/,
+  /^\/profile$/,
+  /^\/cambiar-password$/,
+];
+export const esCarga = (pathname = '') => CARGAS.some((r) => r.test(pathname));
+
+// Qué sección de la barra marca una pantalla (noche del 12/12): la de su ruta;
+// las fichas de lote, Potreros; la ficha de la Manga, Historial. null: ninguna.
+const SECCION_DE_FICHA = [
+  ['/pecuaria/lotes', 'potreros'],
+  ['/pecuaria/operaciones', 'registro'],
+];
+const bajo = (pathname, ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`);
+export function seccionDe(pathname = '', items = []) {
+  const item = items.find((i) => [i.ruta, ...(i.activoEn ?? [])].some((r) => bajo(pathname, r)));
+  if (item) return item.clave;
+  const ficha = SECCION_DE_FICHA.find(([r, clave]) => bajo(pathname, r) && items.some((i) => i.clave === clave));
+  return ficha?.[1] ?? null;
+}
+
+// La sección marcada: en una carga, la última sección por la que se pasó
+// (desde donde se entró) o, si no hay, el Inicio.
+export function seccionActiva(pathname, items = [], ultima = null) {
+  if (!esCarga(pathname)) return seccionDe(pathname, items);
+  if (ultima && items.some((i) => i.clave === ultima)) return ultima;
+  return items.some((i) => i.clave === 'inicio') ? 'inicio' : null;
 }
 
 // A dónde va al entrar: la primera pantalla que puede usar (casi todos, el

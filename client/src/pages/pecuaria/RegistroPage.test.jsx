@@ -141,19 +141,24 @@ describe('Historial (antes Registro): pestañas Movimientos y Eventos (20/11)', 
     montar('/pecuaria/historial');
     expect(pestanias().map(nombre)).toEqual(['Movimientos', 'Eventos', 'Operaciones']);
     const barra = () => contenedor.querySelector('[data-testid="barra-registro"]');
-    const hijos = () => [...barra().children].map((c) => c.tagName);
+    const hijos = () => [...barra().querySelectorAll('button, a')].map((c) => c.textContent);
     const antes = hijos();
     act(() => pestania('Eventos').dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 })));
     expect(hijos()).toEqual(antes);
-    expect(barra().querySelectorAll('button')).toHaveLength(0);
     expect(contenedor.textContent).not.toMatch(/Anotar/);
   });
 
-  it('las pestañas y los filtros van abajo, después de la tabla, y se esconden acostado (24/11)', () => {
+  it('las pestañas van arriba de la lista; abajo, Todo / Lo mío y los filtros, con el hueco de los flotantes (noche del 12/12)', () => {
     montar('/pecuaria/historial?ver=eventos');
+    const main = contenedor.querySelector('main');
+    const pestanas = contenedor.querySelector('nav[aria-label="Pestañas del historial"]');
+    // Lo primero que se ve (después del título escondido).
+    expect([...main.children].filter((c) => !c.classList.contains('sr-only'))[0]).toBe(pestanas);
     const barra = contenedor.querySelector('[data-testid="barra-registro"]');
-    expect(barra.querySelector('nav[aria-label="Pestañas del historial"]')).not.toBeNull();
+    expect(barra.contains(pestanas)).toBe(false);
+    expect(barra.querySelector('[data-testid="quien-cargo"]')).not.toBeNull();
     expect(barra.className).toMatch(/acostado:hidden/);
+    expect(barra.className).toMatch(/pr-\[7\.5rem\]/);
     // La barra es lo último de la pantalla.
     expect(barra.nextElementSibling).toBeNull();
   });

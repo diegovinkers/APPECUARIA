@@ -6,12 +6,13 @@ import { useTema } from '../context/TemaContext';
 import { useRaza } from '../context/RazaContext';
 import { ESTILO_TONO, filtroDeRaza, filtrosRaza } from './razas';
 import { FEEDLOTS, TODAS, separarGrupos } from '../navegacion/grupos';
-import { menuPara, puede } from '../navegacion/menu';
+import { esCarga, menuPara, puede, seccionActiva, seccionDe } from '../navegacion/menu';
 import HojaRegistrar from './HojaRegistrar';
 import { DestinoFiltros, PanelFiltrosProvider, usePanelFiltros } from './PanelFiltros';
 import Icono from './Icono';
 import PanelAsistente from './PanelAsistente';
 import BorradorPendiente from './BorradorPendiente';
+import { borradorAbierto, leerBorrador } from '../borrador';
 import { EVENTO_AVISOS, getCuantosAvisos } from '../api/avisos';
 import useTirarParaActualizar from '../hooks/useTirarParaActualizar';
 import useTeclado from '../hooks/useTeclado';
@@ -20,10 +21,13 @@ import useTeclado from '../hooks/useTeclado';
 // - arriba: logo, selector de estancia, en la compu Resumen · Potreros ·
 //   Movimientos + "Registrar", y el botón ☰ que despliega el menú (secciones,
 //   perfil, salir);
-// - abajo, en el celular (11/12): Inicio · Tareas · Potreros · Procesos ·
-//   Historial, según los permisos (navegacion/menu.js), y el "+" aparte a la
-//   derecha; quien no registra, sin "+", ve "Menú". El "+" tiene Movimientos y
-//   Eventos (HojaRegistrar);
+// - abajo, en el celular: las secciones según los permisos (navegacion/menu.js;
+//   el capataz Inicio · Tareas · Potreros · Historial, el jefe Inicio ·
+//   Potreros · Procesos · Historial). Se ve siempre y marca dónde estás
+//   (noche del 12/12); quien no registra ve además "Menú";
+// - el "+" flota a la derecha, arriba de la barra, con el asistente encima
+//   (noche del 12/12). El "+" tiene Movimientos y Eventos (HojaRegistrar). En
+//   las cargas (pasos, formularios con Guardar) no flotan;
 // - panel izquierdo: los filtros de la pantalla donde estás (PanelFiltros).
 //   En la compu, fijo; en el celular, se abre con la flechita del borde, con
 //   el botón "Filtros" o deslizando desde el borde. Sin filtros, no aparece.
@@ -381,6 +385,21 @@ export function contextoDe(pathname) {
   if (lote) return { lote: Number(lote[1]) };
   return {};
 }
+// Las pantallas de tabla (PantallaTabla): su barra de abajo deja un hueco a
+// la derecha (RESERVA_FLOTANTES) y ahí van el asistente y el "+", uno al lado
+// del otro, a la altura de la barra (no tapan Filtros, las pestañas ni el
+// Total). En las demás pantallas el asistente va arriba del "+" y el
+// contenido deja lugar al final (noche del 12/12).
+const LISTAS = ['/pecuaria/potreros', '/pecuaria/historial', '/pecuaria/procesos'];
+export const esLista = (pathname) => LISTAS.includes(pathname);
+const ULTIMA_SECCION = 'sapsa.seccion';
+function leerUltima() {
+  try {
+    return sessionStorage.getItem(ULTIMA_SECCION);
+  } catch {
+    return null;
+  }
+}
 export function vistaInicial({ pathname, search }) {
   return pathname === '/pecuaria/historial' && new URLSearchParams(search).get('ver') === 'eventos' ? 'eventos' : 'mover';
 }
@@ -423,8 +442,32 @@ function MarcoInterno() {
   useTeclado(conMenu);
   const menu = menuPara(user);
   const { setAbierto: setFiltrosAbierto, hay: hayFiltros } = filtros;
+  // Dónde estás (noche del 12/12): la sección de la pantalla o, en una carga,
+  // la última sección por la que se pasó (desde donde se entró).
+  const [ultima, setUltima] = useState(leerUltima);
+  const enCarga = esCarga(location.pathname);
+  // La sección de esta pantalla (null en una carga): se anota al llegar y
+  // también cuando llega el usuario (al abrir la app, la barra está vacía).
+  const seccionAca = enCarga ? null : seccionDe(location.pathname, menu.abajo);
+  useEffect(() => {
+    if (!seccionAca) return;
+    setUltima(seccionAca);
+    try {
+      sessionStorage.setItem(ULTIMA_SECCION, seccionAca);
+    } catch {
+      /* sin sessionStorage: se marca Inicio */
+    }
+  }, [seccionAca]);
+  const activa = seccionActiva(location.pathname, menu.abajo, ultima);
+  // Se fue de una carga tocando otra sección: el cartel del borrador dice que
+  // quedó guardada (noche del 12/12).
+  const [dejada, setDejada] = useState(false);
+  const irASeccion = () => {
+    if (enCarga && borradorAbierto() && leerBorrador(user?.id)) setDejada(true);
+  };
   // El asistente consulta Pecuaria: lo ve quien puede ver Pecuaria.
   const conAsistente = conMenu && puede(user, 'pecuaria:VER');
+  const conMas = menu.registrar.length > 0;
   // El filtro de raza, también solo para quien ve Pecuaria.
   const conPecuaria = conAsistente;
   // Avisos al superadmin (11/12): cuántas anulaciones o reversiones no vio.
@@ -454,6 +497,9 @@ function MarcoInterno() {
 
   // Al cambiar de pantalla se cierran el menú, los filtros y la hoja del "+",
   // y lo de la pantalla nueva arranca desde arriba.
+  useEffect(() => {
+    if (enCarga) setDejada(false);
+  }, [enCarga]);
   useEffect(() => {
     contenido.current?.scrollTo?.(0, 0);
     setMenuAbierto(false);
@@ -634,11 +680,13 @@ function MarcoInterno() {
           </div>
           <DestinoFiltros />
         </aside>
-        {/* pb-5: que el botón del asistente (flota arriba del "+") no tape lo último. */}
+        {/* Al final, lugar para que el "+" y el asistente (flotan abajo a la
+            derecha) no tapen lo último. Las tablas dejan ese lugar en su barra
+            y las cargas no los tienen. */}
         <div
           ref={refContenido}
           onPointerDown={() => barras && setBarras(false)}
-          className="min-w-0 flex-1 overflow-y-auto pb-5 lg:pb-0 acostado:pb-1 teclado:pb-1"
+          className={`min-w-0 flex-1 overflow-y-auto ${enCarga || esLista(location.pathname) ? 'pb-5' : 'pb-32'} lg:pb-0 acostado:pb-1 teclado:pb-1`}
           // Mientras se tira, el contenido baja con el dedo (en reposo, sin
           // transform: si no, las ventanas fijas de adentro se correrían).
           style={tirar.distancia && !tirar.actualizando ? { transform: `translateY(${tirar.distancia}px)` } : undefined}
@@ -668,18 +716,38 @@ function MarcoInterno() {
         </button>
       )}
 
-      {/* El asistente (05/12, pedido de Diego): un botón redondo abajo a la
-          derecha, en el celular justo arriba del "+" (al alcance del pulgar
-          derecho); en la compu, en la esquina. Reemplaza a la pestañita del
-          borde. Deslizar desde el borde derecho lo sigue abriendo. No se ve con
-          el cajón abierto, con el teclado ni con las barras escondidas. */}
-      {conAsistente && !asistenteAbierto && (
+      {/* Los botones que flotan abajo a la derecha (noche del 12/12): el "+"
+          (verde, un poco transparente, con el símbolo blanco) y, arriba, el
+          asistente (blanco con borde; en oscuro, gris con borde: que no se
+          confunda con los botones verdes). En la compu el "+" está arriba
+          ("Registrar") y el asistente va en la esquina. No flotan en las
+          cargas (tapaban Guardar, Seguir, Confirmar), con el teclado ni con
+          las barras escondidas. Deslizar desde el borde derecho sigue abriendo
+          el asistente. */}
+      {!enCarga && conMas && (
+        <button
+          type="button"
+          onClick={() => setRegistrarAbierto(true)}
+          aria-label="Registrar"
+          data-testid="boton-mas"
+          className={`fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-20 flex h-16 w-16 items-center justify-center rounded-2xl bg-boton/90 text-white shadow-[0_6px_16px_rgba(0,0,0,0.22)] backdrop-blur-[1px] active:bg-boton lg:hidden teclado:hidden ${barras ? '' : 'acostado:hidden'}`}
+        >
+          <Icono nombre="mas" className="h-9 w-9" grosor={2.6} />
+        </button>
+      )}
+      {!enCarga && conAsistente && !asistenteAbierto && (
         <button
           type="button"
           onClick={() => setAsistenteAbierto(true)}
           aria-label="Abrir el asistente"
           title="Asistente"
-          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-3.5 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-boton/90 text-white shadow-lg ring-2 ring-superficie hover:bg-boton lg:bottom-6 lg:right-6 lg:h-12 lg:w-12 teclado:hidden ${barras ? '' : 'acostado:hidden'}`}
+          className={`fixed z-20 flex h-11 w-11 items-center justify-center rounded-full border border-suelo-300 bg-superficie text-campo-700 shadow-md hover:bg-suelo-50 oscuro:border-suelo-400 oscuro:bg-suelo-200 lg:bottom-6 lg:right-6 lg:h-12 lg:w-12 teclado:hidden ${
+            !conMas
+              ? 'bottom-[calc(5.125rem+env(safe-area-inset-bottom))] right-3.5'
+              : esLista(location.pathname)
+                ? 'bottom-[calc(5.125rem+env(safe-area-inset-bottom))] right-[5.25rem]'
+                : 'bottom-[calc(9.125rem+env(safe-area-inset-bottom))] right-[1.375rem]'
+          } ${barras ? '' : 'acostado:hidden'}`}
           data-testid="boton-asistente"
         >
           <Icono nombre="asistente" className="h-5 w-5" />
@@ -704,35 +772,20 @@ function MarcoInterno() {
         className={`relative z-30 flex shrink-0 items-end border-t border-suelo-200 bg-superficie pb-[env(safe-area-inset-bottom)] lg:hidden teclado:hidden ${barras ? '' : 'acostado:hidden'}`}
         data-testid="barra-abajo"
       >
-        {/* 05/12 (pedido de Diego): todas las secciones a la izquierda y el
-            "+" en la punta derecha, bajo el pulgar de la mano derecha. Así
-            las secciones tienen más lugar (ícono y letra más grandes). */}
-        {/* Resumen y Tareas, si van los dos, comparten "Inicio" (06/12). */}
+        {/* Las secciones a lo ancho (el "+" flota aparte, noche del 12/12). La
+            marcada: la de la pantalla o, en una carga, la de donde se entró. */}
         {menu.abajo.map((item) => (
-          <NavLink
+          <Link
             key={item.clave}
             to={item.ruta}
-            className={({ isActive }) => linkAbajo({ isActive: isActive || Boolean(item.activoEn?.some((r) => location.pathname.startsWith(r))) })}
+            onClick={irASeccion}
+            aria-current={activa === item.clave ? 'page' : undefined}
+            className={linkAbajo({ isActive: activa === item.clave })}
           >
             <Icono nombre={item.icono} className="h-7 w-7" />
             <span className="max-w-full truncate px-0.5">{item.texto}</span>
-          </NavLink>
+          </Link>
         ))}
-        {/* El "+" (11/12, cambios del sábado §3): aparte, a la derecha, más
-            grande y flotando un poco sobre la barra, para que se vea bien. */}
-        {menu.registrar.length > 0 && (
-          <div className="flex shrink-0 items-center self-stretch pl-2 pr-3">
-            <button
-              type="button"
-              onClick={() => setRegistrarAbierto(true)}
-              aria-label="Registrar"
-              data-testid="boton-mas"
-              className="flex h-[3.75rem] w-[3.75rem] -translate-y-2 items-center justify-center rounded-2xl bg-trigo-500 text-trigo-900 shadow-lg ring-4 ring-superficie active:bg-trigo-400"
-            >
-              <Icono nombre="mas" className="h-9 w-9" />
-            </button>
-          </div>
-        )}
         {menu.registrar.length === 0 && (
           <button type="button" onClick={() => setMenuAbierto(true)} className={linkAbajo({ isActive: false })}>
             <Icono nombre="menu" className="h-7 w-7" />
@@ -745,6 +798,7 @@ function MarcoInterno() {
           pantalla (aunque sea la misma) para que tome lo guardado. */}
       <BorradorPendiente
         usuarioId={user.id}
+        dejada={dejada}
         onSeguir={(ruta) => {
           navigate(ruta, { state: { borrador: true } });
           setVuelta((v) => v + 1);

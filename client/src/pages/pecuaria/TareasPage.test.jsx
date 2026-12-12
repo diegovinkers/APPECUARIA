@@ -204,12 +204,12 @@ describe('Tareas (las sueltas y el clima)', () => {
 describe('Inicio: Objetivos y Resumen (11/12)', () => {
   const DUENO = { esSuperadmin: false, permisos: ['pecuaria:VER', 'pecuaria-resumen:VER', 'pecuaria-valor:VER'] };
 
-  it('las pestañas según los permisos: Objetivos primero, Resumen después', () => {
+  it('las pestañas según los permisos: Resumen primero, Objetivos después (noche del 12/12)', () => {
     expect(pestanasDeInicio(CAPATAZ)).toEqual(['objetivos']);
-    expect(pestanasDeInicio({ ...CAPATAZ, permisos: [...CAPATAZ.permisos, 'pecuaria-resumen:VER'] })).toEqual(['objetivos', 'resumen']);
-    expect(pestanasDeInicio(ENCARGADO)).toEqual(['objetivos', 'resumen']);
+    expect(pestanasDeInicio({ ...CAPATAZ, permisos: [...CAPATAZ.permisos, 'pecuaria-resumen:VER'] })).toEqual(['resumen', 'objetivos']);
+    expect(pestanasDeInicio(ENCARGADO)).toEqual(['resumen', 'objetivos']);
     expect(pestanasDeInicio(DUENO)).toEqual(['resumen']);
-    expect(pestanasDeInicio({ esSuperadmin: true, permisos: [] })).toEqual(['objetivos', 'resumen']);
+    expect(pestanasDeInicio({ esSuperadmin: true, permisos: [] })).toEqual(['resumen', 'objetivos']);
   });
 
   it('el capataz (sin el Resumen) ve sus objetivos, sin pestañas', async () => {
@@ -225,11 +225,11 @@ describe('Inicio: Objetivos y Resumen (11/12)', () => {
 
   it('el encargado: Objetivos / Resumen; crea un objetivo', async () => {
     sesion.user = ENCARGADO;
-    await inicio();
+    await inicio('/pecuaria/inicio?ver=objetivos');
     const pestanas = contenedor.querySelector('[data-testid="pestanas-inicio"]');
     expect([...pestanas.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
-      ['Objetivos', 'page'],
       ['Resumen', null],
+      ['Objetivos', 'page'],
     ]);
     await click(boton('+ Nuevo'));
     const form = contenedor.querySelector('form[aria-label="Nuevo objetivo"]');
@@ -244,7 +244,7 @@ describe('Inicio: Objetivos y Resumen (11/12)', () => {
 
     act(() => root.unmount());
     root = createRoot(contenedor);
-    await inicio('/pecuaria/inicio?ver=resumen');
+    await inicio();
     expect(contenedor.querySelector('[data-testid="resumen"]')).not.toBeNull();
     expect(contenedor.querySelector('[data-testid="pestanas-inicio"] [aria-current="page"]').textContent).toBe('Resumen');
   });
@@ -277,7 +277,7 @@ describe('Inicio: Objetivos y Resumen (11/12)', () => {
     act(() => root.unmount());
     root = createRoot(contenedor);
     sesion.user = ENCARGADO;
-    await inicio();
+    await inicio('/pecuaria/inicio?ver=objetivos');
     await click(boton('+ Nuevo'));
     await click(boton('Pasto por semana (se cuenta solo)'));
     const form = contenedor.querySelector('form[aria-label="Nuevo objetivo"]');

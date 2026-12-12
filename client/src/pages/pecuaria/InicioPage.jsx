@@ -5,10 +5,10 @@ import MangaAbierta from '../../components/MangaAbierta';
 import ResumenPage from './ResumenPage';
 import { VistaTareas } from './TareasPage';
 
-// Las pestañas del Inicio, según los permisos: Objetivos (tareas:VER) primero
-// y Resumen (pecuaria-resumen:VER) después.
+// Las pestañas del Inicio, según los permisos: Resumen (pecuaria-resumen:VER)
+// primero y Objetivos (tareas:VER) después (noche del 12/12).
 export function pestanasDeInicio(user) {
-  return [puede(user, 'tareas:VER') && 'objetivos', puede(user, 'pecuaria-resumen:VER') && 'resumen'].filter(Boolean);
+  return [puede(user, 'pecuaria-resumen:VER') && 'resumen', puede(user, 'tareas:VER') && 'objetivos'].filter(Boolean);
 }
 
 const TEXTO = { objetivos: 'Objetivos', resumen: 'Resumen' };
@@ -20,7 +20,7 @@ function Pestanas({ lista, actual }) {
       {lista.map((clave) => (
         <Link
           key={clave}
-          to={clave === 'objetivos' ? '/pecuaria/inicio' : `/pecuaria/inicio?ver=${clave}`}
+          to={clave === lista[0] ? '/pecuaria/inicio' : `/pecuaria/inicio?ver=${clave}`}
           replace
           aria-current={actual === clave ? 'page' : undefined}
           className={`flex-1 rounded-md px-3 py-1.5 text-center text-sm font-medium ${

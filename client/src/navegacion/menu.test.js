@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVENTOS, PANEL, PRINCIPAL, REGISTRAR, inicioPara, menuPara, puede, rutaEvento, veValor } from './menu.js';
+import { EVENTOS, PANEL, PRINCIPAL, REGISTRAR, esCarga, inicioPara, menuPara, puede, rutaEvento, seccionActiva, seccionDe, veValor } from './menu.js';
 
 const PECUARIA_TODO = ['pecuaria:ANULAR', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria:VER'];
 const superadmin = { nombre: 'Superadmin', esSuperadmin: true, roles: [], permisos: [] };
@@ -18,11 +18,11 @@ const panel = (user) => Object.fromEntries(menuPara(user).panel.map((g) => [g.gr
 describe('menuPara', () => {
   it('el superadmin ve todo: lo diario, el panel completo y todo el "+"', () => {
     const m = menuPara(superadmin);
-    expect(claves(m.principal)).toEqual(['inicio', 'tareas', 'potreros', 'procesos', 'registro']);
-    // Inicio (Objetivos y Resumen) y Tareas, aparte (11/12). Operaciones ya no está.
+    // Con Procesos, Tareas va en el ☰ (noche del 12/12).
+    expect(claves(m.principal)).toEqual(['inicio', 'potreros', 'procesos', 'registro']);
     expect(claves(m.abajo)).toEqual(claves(m.principal));
     expect(panel(superadmin)).toEqual({
-      Campo: ['pecuaria', 'parcelas'],
+      Campo: ['pecuaria', 'parcelas', 'tareas'],
       Pecuaria: ['importar', 'configuracion'],
       Administración: ['usuarios', 'roles', 'avisos'],
     });
@@ -30,7 +30,7 @@ describe('menuPara', () => {
   });
 
   it('el encargado: todo Pecuaria, nada de Administración', () => {
-    expect(panel(encargado)).toEqual({ Campo: ['pecuaria', 'parcelas'], Pecuaria: ['importar', 'configuracion'] });
+    expect(panel(encargado)).toEqual({ Campo: ['pecuaria', 'parcelas', 'tareas'], Pecuaria: ['importar', 'configuracion'] });
     // Todo el "+" menos la Corrección de stock (solo el superadmin, 02/12).
     expect(claves(menuPara(encargado).registrar)).toEqual(claves(REGISTRAR).filter((c) => c !== 'correccion'));
     expect(claves(menuPara(superadmin).registrar)).toContain('correccion');
@@ -51,8 +51,8 @@ describe('menuPara', () => {
     expect(menuPara(encargado).procesos).toBeUndefined();
   });
 
-  it('el jefe (todo): Procesos entre Potreros e Historial (11/12)', () => {
-    expect(claves(menuPara(encargado).abajo)).toEqual(['inicio', 'tareas', 'potreros', 'procesos', 'registro']);
+  it('el jefe (todo): Inicio, Potreros, Procesos e Historial; Tareas en el ☰ (noche del 12/12)', () => {
+    expect(claves(menuPara(encargado).abajo)).toEqual(['inicio', 'potreros', 'procesos', 'registro']);
     expect(menuPara(encargado).abajo.find((i) => i.clave === 'procesos').ruta).toBe('/pecuaria/procesos');
   });
 
@@ -187,5 +187,38 @@ describe('vistas por rol (06/12)', () => {
     expect(puede(direccion, ['tareas:VER', 'pecuaria-resumen:VER'])).toBe(true);
     expect(puede({ ...capataz, permisos: ['pecuaria:VER'] }, ['tareas:VER', 'pecuaria-resumen:VER'])).toBe(false);
     expect(menuPara(encargado).abajo[0]).toMatchObject({ texto: 'Inicio', ruta: '/pecuaria/inicio', activoEn: ['/pecuaria/inicio', '/pecuaria/resumen'] });
+  });
+});
+
+describe('dónde estás (noche del 12/12)', () => {
+  const abajo = menuPara(capataz).abajo;
+  const jefe = menuPara(encargado).abajo;
+
+  it('las cargas: pasos, cargas y formularios con su barra de acciones', () => {
+    for (const r of ['/pecuaria/mover', '/pecuaria/registrar', '/pecuaria/eventos/nuevo', '/pecuaria/pasto/nuevo', '/pecuaria/lluvia/nueva', '/pecuaria/al-feedlot', '/pecuaria/movimiento-multiple', '/pecuaria/procesos/nuevo', '/pecuaria/procesos/7/etapa/DESTETE', '/pecuaria/procesos/7/tanda', '/pecuaria/potreros/nuevo', '/pecuaria/configuracion']) {
+      expect(esCarga(r), r).toBe(true);
+    }
+    for (const r of ['/pecuaria/potreros', '/pecuaria/potreros/12', '/pecuaria/historial', '/pecuaria/procesos', '/pecuaria/procesos/7', '/pecuaria/inicio', '/pecuaria/lotes/3']) {
+      expect(esCarga(r), r).toBe(false);
+    }
+  });
+
+  it('las fichas de potrero y de lote marcan Potreros; la de la Manga, Historial', () => {
+    expect(seccionDe('/pecuaria/potreros', abajo)).toBe('potreros');
+    expect(seccionDe('/pecuaria/potreros/12', abajo)).toBe('potreros');
+    expect(seccionDe('/pecuaria/lotes/3', abajo)).toBe('potreros');
+    expect(seccionDe('/pecuaria/operaciones/45', abajo)).toBe('registro');
+    expect(seccionDe('/pecuaria/historial/operacion/45', abajo)).toBe('registro');
+    expect(seccionDe('/pecuaria/resumen', abajo)).toBe('inicio');
+    expect(seccionDe('/pecuaria/procesos/7', jefe)).toBe('procesos');
+    expect(seccionDe('/pecuaria/configuracion', jefe)).toBeNull();
+  });
+
+  it('una carga marca la sección desde donde se entró, o Inicio', () => {
+    expect(seccionActiva('/pecuaria/mover', abajo, 'potreros')).toBe('potreros');
+    expect(seccionActiva('/pecuaria/mover', abajo, null)).toBe('inicio');
+    // Una sección que no está en su barra (el capataz no tiene Procesos): Inicio.
+    expect(seccionActiva('/pecuaria/mover', abajo, 'procesos')).toBe('inicio');
+    expect(seccionActiva('/pecuaria/potreros', abajo, 'registro')).toBe('potreros');
   });
 });

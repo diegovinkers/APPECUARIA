@@ -124,6 +124,18 @@ describe('el capataz no recibe plata', () => {
     expect((await jefe.get(`${API}/campos/${fx.id}/feedlot`).expect(200)).body.ventas[0]).toMatchObject({ precioVentaUsd: 3.2 });
   });
 
+  it('el capataz con el Resumen marcado (pecuaria-resumen:VER) y sin el valor: el Resumen no trae plata (noche del 12/12)', async () => {
+    const { campo } = await preparar();
+    const CON_RESUMEN = { usuario: 'capataz.resumen', nombre: 'Capataz Resumen', password: 'password789' };
+    await usuarioCon(CON_RESUMEN, { permisos: [...CAPATAZ_PERMISOS, 'pecuaria-resumen:VER'], campoIds: [campo.id] });
+    const capataz = await loggedAgent(CON_RESUMEN);
+    for (const ruta of [`/campos/${campo.id}/resumen`, '/resumen', `/campos/${campo.id}/evolucion`, '/evolucion']) {
+      const { body } = await capataz.get(`${API}${ruta}`).expect(200);
+      expect(plataEn(body), ruta).toEqual([]);
+    }
+    expect((await capataz.get(`${API}/campos/${campo.id}/resumen`).expect(200)).body.totales.total).toBe(115);
+  });
+
   it('lo que registra tampoco vuelve con montos (vista previa y venta)', async () => {
     const { capataz, tipos, potrero, A } = await preparar();
     const { potrero: P3 } = await potrero('3', { hectareas: 10, usoNombre: 'Campo natural' });

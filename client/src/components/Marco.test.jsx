@@ -114,6 +114,7 @@ beforeEach(() => {
   avisos.nuevos = 0;
   avisos.pedidos = 0;
   window.localStorage.clear();
+  window.sessionStorage.clear();
   contenedor = document.createElement('div');
   document.body.appendChild(contenedor);
   root = createRoot(contenedor);
@@ -125,21 +126,73 @@ afterEach(() => {
 });
 
 describe('Marco: barras y panel', () => {
-  it('la barra de abajo (11/12): Inicio · Tareas · Potreros · Procesos · Historial y el + aparte en la punta derecha', () => {
+  it('la barra de abajo del jefe (noche del 12/12): Inicio · Potreros · Procesos · Historial; el "+" flota aparte', () => {
     montar();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
-    const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
-    expect(partes).toEqual(['Inicio', 'Tareas', 'Potreros', 'Procesos', 'Historial', 'Registrar']);
-    // El "+" flota un poco sobre la barra, más grande que antes.
-    expect(contenedor.querySelector('[data-testid="boton-mas"]').className).toMatch(/-translate-y-2/);
+    const partes = [...abajo.children].map((el) => el.textContent.trim());
+    expect(partes).toEqual(['Inicio', 'Potreros', 'Procesos', 'Historial']);
+    // El "+" flota fuera de la barra: verde, un poco transparente, símbolo blanco.
+    const mas = contenedor.querySelector('[data-testid="boton-mas"]');
+    expect(abajo.contains(mas)).toBe(false);
+    expect(mas.className).toMatch(/fixed/);
+    expect(mas.className).toMatch(/bg-boton\/90/);
+    expect(mas.className).toMatch(/text-white/);
   });
 
-  it('el capataz (11/12): Inicio · Tareas · Potreros · Historial y el +, sin Procesos ni Operaciones', () => {
+  it('el capataz (noche del 12/12): Inicio · Tareas · Potreros · Historial, sin Procesos', () => {
     estado.user = capataz;
     montar();
     const abajo = contenedor.querySelector('nav[aria-label="Barra de abajo"]');
-    const partes = [...abajo.children].map((el) => el.textContent.trim() || el.querySelector('button')?.getAttribute('aria-label'));
-    expect(partes).toEqual(['Inicio', 'Tareas', 'Potreros', 'Historial', 'Registrar']);
+    const partes = [...abajo.children].map((el) => el.textContent.trim());
+    expect(partes).toEqual(['Inicio', 'Tareas', 'Potreros', 'Historial']);
+    expect(contenedor.querySelector('[data-testid="boton-mas"]')).not.toBeNull();
+  });
+
+  it('en una carga no flotan el "+" ni el asistente; la barra marca de dónde se entró (noche del 12/12)', () => {
+    estado.user = capataz;
+    montar('/pecuaria/potreros/12');
+    const marcada = () => contenedor.querySelector('nav[aria-label="Barra de abajo"] [aria-current="page"]')?.textContent.trim();
+    expect(marcada()).toBe('Potreros');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    montar('/pecuaria/mover?potrero=12&lote=3');
+    expect(contenedor.querySelector('[data-testid="boton-mas"]')).toBeNull();
+    expect(contenedor.querySelector('[data-testid="boton-asistente"]')).toBeNull();
+    // Se entró desde Potreros (quedó anotado al pasar por la ficha).
+    expect(marcada()).toBe('Potreros');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    window.sessionStorage.clear();
+    montar('/pecuaria/eventos/nuevo');
+    expect(marcada()).toBe('Inicio');
+  });
+
+  it('la ficha de un lote marca Potreros y la de la Manga, Historial (noche del 12/12)', () => {
+    estado.user = capataz;
+    montar('/pecuaria/lotes/7');
+    const marcada = () => contenedor.querySelector('nav[aria-label="Barra de abajo"] [aria-current="page"]')?.textContent.trim();
+    expect(marcada()).toBe('Potreros');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    montar('/pecuaria/operaciones/45');
+    expect(marcada()).toBe('Historial');
+  });
+
+  it('irse de una carga con borrador tocando otra sección: "La carga queda guardada para seguirla después"', async () => {
+    estado.user = { ...capataz, id: 7 };
+    const { abrirBorrador, guardarBorrador } = await import('../borrador.js');
+    montar('/pecuaria/pasto/nuevo');
+    act(() => {
+      abrirBorrador('t1');
+      guardarBorrador(7, { ruta: '/pecuaria/pasto/nuevo', titulo: 'Pasto', estado: { a: 1 }, token: 't1' });
+    });
+    const potreros = [...contenedor.querySelectorAll('nav[aria-label="Barra de abajo"] a')].find((a) => a.textContent.trim() === 'Potreros');
+    await act(async () => potreros.click());
+    // La pantalla de la carga se cerró (en la app lo hace su useBorrador).
+    const { cerrarBorrador } = await import('../borrador.js');
+    act(() => cerrarBorrador('t1'));
+    expect(donde()).toBe('/pecuaria/potreros');
+    expect(contenedor.querySelector('[data-testid="borrador-pendiente"]').textContent).toContain('La carga queda guardada para seguirla después');
   });
 
   it('Inicio (11/12): el capataz lo tiene, y queda marcado también en /pecuaria/resumen', () => {
@@ -226,8 +279,9 @@ describe('Marco: barras y panel', () => {
     expect(contenedor.querySelector('[data-testid="pestana-asistente"]')).toBeNull();
     expect(panel().className).toContain('translate-x-full');
     expect(pestana().getAttribute('aria-label')).toBe('Abrir el asistente');
-    // En el celular, arriba del "+"; en la compu, en la esquina.
-    expect(pestana().className).toContain('right-3.5');
+    // En el celular, arriba del "+" (blanco con borde); en la compu, en la esquina.
+    expect(pestana().className).toContain('bottom-[calc(9.125rem');
+    expect(pestana().className).toContain('bg-superficie');
     expect(pestana().className).toContain('lg:bottom-6');
     expect(pestana().className).not.toContain('lg:hidden');
     click(pestana());

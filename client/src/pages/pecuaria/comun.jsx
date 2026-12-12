@@ -4,6 +4,7 @@ import { ErrorList } from '../../components/ui';
 import { DestinoBotonFiltros } from '../../components/PanelFiltros';
 import { nombreGrupo } from '../../navegacion/grupos';
 import { EsqueletoLista } from '../../components/Esqueleto';
+import { RESERVA_FLOTANTES } from '../../components/flotantes';
 
 // Encabezado de Resumen, Potreros y Movimientos, en un solo renglón (pedido de
 // Diego, 19/11): el título, la estancia chica al lado y, en el celular, el
@@ -35,9 +36,11 @@ export function PantallaTabla({ children }) {
 // del pulgar (pedido de Diego, 24/11; como el buscador de Potreros). Va
 // después del contenido; con poco contenido queda igual abajo (mt-auto).
 // acostado: se esconde con el celular horizontal (las tablas primero).
+// En el celular deja a la derecha el hueco de los botones que flotan
+// (RESERVA_FLOTANTES, noche del 12/12).
 export function BarraAbajo({ children, acostado = false, ...resto }) {
   return (
-    <div className={`mt-auto flex shrink-0 items-center gap-2 pt-2 ${acostado ? 'acostado:hidden' : ''}`} {...resto}>
+    <div className={`mt-auto flex shrink-0 items-center gap-2 pt-2 ${RESERVA_FLOTANTES} ${acostado ? 'acostado:hidden' : ''}`} {...resto}>
       {children}
     </div>
   );

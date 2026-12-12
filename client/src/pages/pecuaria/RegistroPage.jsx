@@ -34,7 +34,7 @@ export const pestaniaDe = (params) => {
 // "Lo mío" / "Todo" (11/12, cambios del sábado §6): arriba de la tabla, lo
 // que cargó el usuario o lo de todos. Arranca en Todo; va en la URL (?mio=1)
 // y se mantiene al cambiar de pestaña.
-export function QuienCargo() {
+export function QuienCargo({ className = 'mb-2' }) {
   const [params, setParams] = useSearchParams();
   const mio = params.get('mio') === '1';
   const elegir = (valor) =>
@@ -48,7 +48,7 @@ export function QuienCargo() {
       { replace: true },
     );
   return (
-    <div role="group" aria-label="De quién" className="mb-2 flex shrink-0 gap-1.5" data-testid="quien-cargo">
+    <div role="group" aria-label="De quién" className={`flex shrink-0 gap-1.5 ${className}`} data-testid="quien-cargo">
       {[
         [false, 'Todo'],
         [true, 'Lo mío'],
@@ -58,7 +58,7 @@ export function QuienCargo() {
           type="button"
           aria-pressed={mio === valor}
           onClick={() => elegir(valor)}
-          className={`rounded-full px-3 py-1 text-sm ${mio === valor ? 'bg-boton text-white' : 'bg-suelo-200/70 text-suelo-700 hover:bg-suelo-300/60'}`}
+          className={`min-h-11 rounded-full px-3.5 text-sm ${mio === valor ? 'bg-boton text-white' : 'bg-suelo-200/70 text-suelo-800 hover:bg-suelo-300/60'}`}
         >
           {texto}
         </button>
@@ -95,9 +95,37 @@ export default function RegistroPage() {
     return <Navigate to={`/pecuaria/procesos${texto ? `?${texto}` : ''}`} replace />;
   }
 
+  const conLista = Boolean(campoId || todas) && ver !== 'operaciones';
   return (
     <PantallaTabla>
       <h1 className="sr-only">Historial</h1>
+      {/* Las pestañas, arriba de la lista (noche del 12/12: abajo quedaban
+          pegadas al menú y parecían dos barras). Con el celular acostado se
+          esconden (la tabla primero). */}
+      <nav aria-label="Pestañas del historial" className="mb-2 flex shrink-0 rounded-lg bg-suelo-200/70 p-1 acostado:hidden">
+        {PESTANIAS.map(([valor, texto, largo = texto]) => (
+          <Link
+            key={valor}
+            to={enlace(valor)}
+            replace
+            aria-current={ver === valor ? 'page' : undefined}
+            aria-label={largo !== texto ? largo : undefined}
+            className={`flex min-h-11 min-w-0 flex-1 items-center justify-center truncate rounded-md px-1.5 text-center text-sm font-semibold sm:px-3 sm:text-base ${
+              ver === valor ? 'bg-boton text-white shadow-sm' : 'text-suelo-800 hover:bg-suelo-300/60'
+            }`}
+          >
+            {/* En el celular, el nombre corto (las tres entran en un renglón). */}
+            {largo === texto ? (
+              texto
+            ) : (
+              <>
+                <span className="sm:hidden">{texto}</span>
+                <span className="hidden sm:inline">{largo}</span>
+              </>
+            )}
+          </Link>
+        ))}
+      </nav>
       <Notice tone="ok">{location.state?.aviso}</Notice>
       <ErrorList errors={errors} />
       {!campoId && !todas && <SinEstancia />}
@@ -106,41 +134,17 @@ export default function RegistroPage() {
         (campoId || todas) && <ListaOperaciones />
       ) : (
         <>
-          {(campoId || todas) && <QuienCargo />}
           {(campoId || todas) && !potreros && !errors.length && <EsqueletoHistorial todas={todas} />}
           {potreros && <MovimientosLista key={ver} ver={ver} campoId={campoId} potreros={potreros} todas={todas} grupo={grupo} />}
         </>
       )}
-      {/* Abajo, a lo ancho y cerca del pulgar (24/11): las pestañas y los
-          filtros, iguales en las dos (anotar va en el "+"). Con el celular
-          acostado se esconde. */}
+      {/* Abajo, cerca del pulgar: de quién (Todo / Lo mío) y los filtros. A la
+          derecha, el hueco del asistente y el "+". La lista de operaciones no
+          usa el panel de filtros (tiene su período arriba). */}
       <BarraAbajo acostado data-testid="barra-registro">
-        <nav aria-label="Pestañas del historial" className="flex min-w-0 flex-1 rounded-lg bg-suelo-200/70 p-1">
-          {PESTANIAS.map(([valor, texto, largo = texto]) => (
-            <Link
-              key={valor}
-              to={enlace(valor)}
-              replace
-              aria-current={ver === valor ? 'page' : undefined}
-              aria-label={largo !== texto ? largo : undefined}
-              className={`min-w-0 flex-1 truncate rounded-md px-1.5 py-1.5 text-center text-sm font-semibold sm:px-3 sm:text-base ${
-                ver === valor ? 'bg-boton text-white shadow-sm' : 'text-suelo-700 hover:bg-suelo-300/60'
-              }`}
-            >
-              {/* En el celular, "Operac." (las tres entran en un renglón). */}
-              {largo === texto ? (
-                texto
-              ) : (
-                <>
-                  <span className="sm:hidden">{texto}</span>
-                  <span className="hidden sm:inline">{largo}</span>
-                </>
-              )}
-            </Link>
-          ))}
-        </nav>
-        {/* La lista de operaciones no usa el panel de filtros (tiene su período arriba). */}
-        {ver !== 'operaciones' && <DestinoBotonFiltros />}
+        {conLista && <QuienCargo className="" />}
+        <span className="flex-1" />
+        {conLista && <DestinoBotonFiltros />}
       </BarraAbajo>
     </PantallaTabla>
   );

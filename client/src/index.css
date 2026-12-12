@@ -17,6 +17,10 @@
    abajo, tapada por el teclado). */
 @custom-variant teclado (:root[data-teclado] &);
 
+/* El modo oscuro (src/tema.js pone <html data-tema="oscuro">), para lo que no
+   alcanza con la paleta dada vuelta (noche del 12/12: el botón del asistente). */
+@custom-variant oscuro (:root[data-tema='oscuro'] &);
+
 /* Paleta "de campo" (docs/DECISIONES.md §11). Tema claro: al sol se lee mejor.
    - suelo: los neutros cálidos (fondo hueso = suelo-100, texto = suelo-900).
    - campo: el verde principal (barras, botones, links) = campo-600.

@@ -6,7 +6,9 @@ import { EVENTO_BORRADOR, borrarBorrador, hace, hayQuePreguntar, leerBorrador } 
 // revisión del 11/12), cuando hay un borrador y la
 // pantalla que lo llenaba no está abierta (se cerró la app o se salió de la
 // pantalla). Seguir vuelve a esa pantalla con lo cargado; Descartar lo borra.
-export default function BorradorPendiente({ usuarioId, onSeguir }) {
+// dejada: se acaba de ir de la carga tocando otra sección (noche del 12/12):
+// el cartel lo dice ("La carga queda guardada para seguirla después").
+export default function BorradorPendiente({ usuarioId, onSeguir, dejada = false }) {
   const [borrador, setBorrador] = useState(() => leerBorrador(usuarioId));
   const [, setVuelta] = useState(0);
 
@@ -31,7 +33,7 @@ export default function BorradorPendiente({ usuarioId, onSeguir }) {
       className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top))] z-30 rounded-xl border border-trigo-400 bg-superficie p-3 shadow-xl lg:left-auto lg:right-6 lg:top-20 lg:w-96 teclado:hidden"
       data-testid="borrador-pendiente"
     >
-      <p className="font-semibold text-suelo-900">Tenés una carga sin terminar, ¿seguís?</p>
+      <p className="font-semibold text-suelo-900">{dejada ? 'La carga queda guardada para seguirla después' : 'Tenés una carga sin terminar, ¿seguís?'}</p>
       <p className="mt-0.5 truncate text-sm text-suelo-600">
         {borrador.titulo || 'Una carga'} · {hace(borrador.guardado)}
       </p>

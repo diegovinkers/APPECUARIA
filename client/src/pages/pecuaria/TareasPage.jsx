@@ -73,7 +73,7 @@ export function VistaTareas({ tipo, titulo, arriba = null, conClima = false }) {
 
   if (!campoId && !todas) {
     return (
-      <main className="w-full px-4 pb-28 pt-5 sm:pt-8 lg:px-6">
+      <main className="w-full px-4 pb-4 pt-5 sm:pt-8 lg:px-6">
         {arriba}
         <Encabezado titulo={titulo} />
         <SinEstancia />
@@ -113,7 +113,7 @@ export function VistaTareas({ tipo, titulo, arriba = null, conClima = false }) {
     });
 
   return (
-    <main className="w-full px-4 pb-28 pt-5 sm:pt-8 lg:px-6 lg:pb-10">
+    <main className="w-full px-4 pb-4 pt-5 sm:pt-8 lg:px-6 lg:pb-10">
       {arriba}
       <Encabezado titulo={titulo}>
         {puedo('tareas:CREAR') && !form && (

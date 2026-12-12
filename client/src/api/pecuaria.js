@@ -64,6 +64,8 @@ export const getResumen = (campoId, { raza } = {}) => api.get(`/pecuaria/campos/
 // Todas las estancias del usuario, sumadas (con una fila por estancia). Con
 // grupo 'feedlots', los feedlots.
 export const getResumenTodas = (grupo = 'estancias', { raza } = {}) => api.get('/pecuaria/resumen', { params: { grupo, ...conRaza(raza) } });
+// Datos al día (bloque 8, 12/12): pasto, lluvia y recuentos por estancia (el jefe pecuario).
+export const getDatosAlDia = (campoId = null) => api.get('/pecuaria/datos-al-dia', { params: campoId ? { campoId } : {} });
 // La evolución de cabezas y valor en el tiempo (05/12): de una estancia o de
 // todas las del usuario.
 export const getEvolucion = (campoId, { raza } = {}) => api.get(`/pecuaria/campos/${campoId}/evolucion`, { params: conRaza(raza) });

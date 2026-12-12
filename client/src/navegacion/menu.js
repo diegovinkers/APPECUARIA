@@ -12,13 +12,17 @@
 // stock a mano, Diego 02/12), no un permiso de un rol.
 export const SOLO_SUPERADMIN = 'superadmin';
 
+// Quién tiene Inicio: Objetivos (tareas:VER), Resumen (pecuaria-resumen:VER)
+// o Datos al día (pecuaria:EDITAR).
+export const INICIO = ['tareas:VER', 'pecuaria-resumen:VER', 'pecuaria:EDITAR'];
+
 // Trabajo diario: barra de abajo en el celular, navbar en la compu.
 export const PRINCIPAL = [
   // Inicio (11/12, docs/superpowers/prompts/2026-12-11-cambios-sabado.md §2):
   // las pestañas Objetivos (tareas:VER) y Resumen (pecuaria-resumen:VER), con
   // la Manga abierta arriba. Lo tiene quien tiene alguna de las dos. Tareas
   // (las sueltas y el clima) va aparte.
-  { clave: 'inicio', texto: 'Inicio', ruta: '/pecuaria/inicio', icono: 'resumen', requiere: ['tareas:VER', 'pecuaria-resumen:VER'], activoEn: ['/pecuaria/inicio', '/pecuaria/resumen'] },
+  { clave: 'inicio', texto: 'Inicio', ruta: '/pecuaria/inicio', icono: 'resumen', requiere: INICIO, activoEn: ['/pecuaria/inicio', '/pecuaria/resumen'] },
   { clave: 'tareas', texto: 'Tareas', ruta: '/pecuaria/tareas', icono: 'tareas', requiere: 'tareas:VER' },
   { clave: 'potreros', texto: 'Potreros', ruta: '/pecuaria/potreros', icono: 'potreros', requiere: 'pecuaria:VER' },
   // Procesos (11/12, cambios del sábado §3 y §4): página propia otra vez; ahí
@@ -232,6 +236,12 @@ export function puede(user, requiere) {
 // lugares donde se vería o se escribiría un precio.
 export const VER_VALOR = 'pecuaria-valor:VER';
 export const veValor = (user) => !user || puede(user, VER_VALOR);
+
+// Datos al día (bloque 8, noche del 12/12): en el Inicio, en lugar de
+// Objetivos, para quien configura Pecuaria (el jefe pecuario; el capataz no).
+// Esos ven los Objetivos en Tareas.
+export const DATOS_AL_DIA = 'pecuaria:EDITAR';
+export const veDatosAlDia = (user) => puede(user, DATOS_AL_DIA);
 
 // ¿Ve todas las estancias? (la marca "Todas las estancias" de Usuarios).
 export const veTodas = (user) => Boolean(user?.esSuperadmin || user?.todasLasEstancias);

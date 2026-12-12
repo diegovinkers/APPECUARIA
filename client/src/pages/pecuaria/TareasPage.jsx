@@ -11,16 +11,34 @@ import { EsqueletoLista } from '../../components/Esqueleto';
 import { ErrorList, inputClass } from '../../components/ui';
 import { TONO_CUANDO, cuando, cuantas, donde, porcentajeAvance, seMideSolo, separar, textoAvance, textoHecha, textoSemana } from '../../components/tareas';
 import { debePreguntar, estanciasQueAnota, guardarRespuesta, leerRespuesta } from '../../components/clima';
-import { rutaLluvia } from '../../navegacion/menu';
-import { Encabezado, SinEstancia } from './comun';
+import { rutaLluvia, veDatosAlDia } from '../../navegacion/menu';
+import { Encabezado, PestanasLink, SinEstancia } from './comun';
 
 // Tareas y objetivos (vistas por rol, 06/12; docs/superpowers/plans/2026-12-06-vistas-por-rol.md).
 // Desde el 11/12 (docs/superpowers/prompts/2026-12-11-cambios-sabado.md §2 y
 // §3) van por separado: la página Tareas tiene las tareas sueltas (para un día)
 // y la pregunta del clima; los objetivos (con un plazo) van en la pestaña
 // Objetivos del Inicio. Las dos son esta misma vista con otro `tipo`.
+// Quien tiene "Datos al día" en el Inicio (el jefe pecuario, bloque 8 de la
+// noche del 12/12) ve acá también los Objetivos, en su pestaña (?lista=objetivos).
 export default function TareasPage() {
-  return <VistaTareas tipo="TAREA" titulo="Tareas" conClima />;
+  const { user } = useAuth();
+  const [params] = useSearchParams();
+  if (!veDatosAlDia(user)) return <VistaTareas tipo="TAREA" titulo="Tareas" conClima />;
+  const actual = params.get('lista') === 'objetivos' ? 'objetivos' : 'tareas';
+  const arriba = (
+    <PestanasLink
+      etiqueta="Tareas u objetivos"
+      testId="pestanas-tareas"
+      actual={actual}
+      items={[
+        { clave: 'tareas', texto: 'Tareas', to: '/pecuaria/tareas' },
+        { clave: 'objetivos', texto: 'Objetivos', to: '/pecuaria/tareas?lista=objetivos' },
+      ]}
+    />
+  );
+  if (actual === 'objetivos') return <VistaTareas key="objetivos" tipo="OBJETIVO" titulo="Objetivos" arriba={arriba} />;
+  return <VistaTareas key="tareas" tipo="TAREA" titulo="Tareas" conClima arriba={arriba} />;
 }
 
 const TEXTOS = {

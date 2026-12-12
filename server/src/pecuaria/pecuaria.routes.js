@@ -1,5 +1,6 @@
 import { envio } from '../envio.js';
-import { forbidden } from '../errors.js';
+import { badRequest, forbidden, notFound, parseId } from '../errors.js';
+import { datosAlDia } from './datos-al-dia.service.js';
 import express, { Router } from 'express';
 import {
   camposController,
@@ -173,6 +174,7 @@ import {
   alcanceRecorridaPasto,
   alcanceLluvia,
   alcanceGrupoLluvia,
+  puedeCampo,
 } from './alcance.js';
 import {
   conToken,
@@ -254,6 +256,14 @@ router.get('/campos/:campoId/resumen', ver, alcance('campo', 'campoId'), getResu
 // Todas sus estancias juntas (cada uno, las que tiene). Con ?grupo=feedlots,
 // todos sus feedlots (no se mezclan con las estancias).
 router.get('/resumen', ver, getResumenTodas);
+// Datos al día (bloque 8 de la noche del 12/12): pasto, lluvia y recuentos de
+// cada estancia, para el jefe pecuario (EDITAR: el capataz no lo ve).
+router.get('/datos-al-dia', configurar, async (req, res) => {
+  const campoId = req.query.campoId == null || req.query.campoId === '' ? null : parseId(req.query.campoId);
+  if (req.query.campoId && !campoId) throw badRequest('La estancia no es válida');
+  if (campoId && !puedeCampo(req.user, campoId)) throw notFound('No encontrado');
+  res.json(await datosAlDia(req.user, { campoId }));
+});
 router.get('/campos/:campoId/evolucion', ver, alcance('campo', 'campoId'), getEvolucion);
 router.get('/evolucion', ver, getEvolucionTodas);
 router.get('/campos/:campoId/manga', ver, alcance('campo', 'campoId'), getManga);

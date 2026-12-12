@@ -24,7 +24,31 @@ vi.mock('../../context/EstanciaContext', () => ({
 const sesion = vi.hoisted(() => ({ user: null }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: sesion.user }) }));
 
-vi.mock('../../api/pecuaria', () => ({ getManga: vi.fn(() => Promise.resolve({ data: { operaciones: [] } })), getMangas: vi.fn() }));
+const DATOS = {
+  hoy: '2026-12-12',
+  semana: { desde: '2026-12-07', hasta: '2026-12-13' },
+  mes: { desde: '2026-12-01', hasta: '2026-12-12' },
+  estancias: [
+    {
+      campo: EG,
+      pasto: { potreros: 58, semana: 12, mes: 30, ultima: '2026-12-10', dias: 2, atrasado: false },
+      lluvia: { ultima: '2026-12-10', dias: 2, atrasado: false },
+      recuento: { lotes: 32, contados: 5, ultima: '2026-12-05', dias: 7, atrasado: false },
+    },
+    {
+      campo: ES,
+      pasto: { potreros: 20, semana: 0, mes: 0, ultima: '2026-11-10', dias: 32, atrasado: true },
+      lluvia: { ultima: null, dias: null, atrasado: true },
+      recuento: { lotes: 6, contados: 0, ultima: null, dias: null, atrasado: true },
+    },
+  ],
+};
+const apiPecuaria = vi.hoisted(() => ({ getDatosAlDia: vi.fn() }));
+vi.mock('../../api/pecuaria', () => ({
+  getManga: vi.fn(() => Promise.resolve({ data: { operaciones: [] } })),
+  getMangas: vi.fn(() => Promise.resolve({ data: [] })),
+  getDatosAlDia: apiPecuaria.getDatosAlDia,
+}));
 // El Resumen tiene su propio test: acá alcanza con saber que se ve.
 vi.mock('./ResumenPage', () => ({ default: ({ arriba }) => <main>{arriba}<p data-testid="resumen">Resumen del rodeo</p></main> }));
 const { default: TareasPage } = await import('./TareasPage.jsx');
@@ -35,6 +59,12 @@ let contenedor;
 let root;
 
 const CAPATAZ = { esSuperadmin: false, campoIds: [1, 2], permisos: ['pecuaria:VER', 'pecuaria:CREAR', 'tareas:VER', 'tareas:EDITAR'] };
+// El jefe pecuario: configura Pecuaria (EDITAR). En el Inicio, Datos al día.
+const JEFE = {
+  esSuperadmin: false,
+  todasLasEstancias: true,
+  permisos: ['pecuaria:VER', 'pecuaria:CREAR', 'pecuaria:EDITAR', 'pecuaria-resumen:VER', 'tareas:VER', 'tareas:CREAR', 'tareas:EDITAR', 'tareas:ANULAR'],
+};
 const ENCARGADO = {
   esSuperadmin: false,
   todasLasEstancias: true,
@@ -59,6 +89,8 @@ beforeEach(() => {
   api.getTareas.mockResolvedValue({ data: { hoy: '2026-12-06', tareas: TAREAS } });
   api.estadoTarea.mockResolvedValue({ data: {} });
   api.crearTarea.mockResolvedValue({ data: {} });
+  apiPecuaria.getDatosAlDia.mockReset();
+  apiPecuaria.getDatosAlDia.mockResolvedValue({ data: DATOS });
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -209,7 +241,9 @@ describe('Inicio: Objetivos y Resumen (11/12)', () => {
     expect(pestanasDeInicio({ ...CAPATAZ, permisos: [...CAPATAZ.permisos, 'pecuaria-resumen:VER'] })).toEqual(['resumen', 'objetivos']);
     expect(pestanasDeInicio(ENCARGADO)).toEqual(['resumen', 'objetivos']);
     expect(pestanasDeInicio(DUENO)).toEqual(['resumen']);
-    expect(pestanasDeInicio({ esSuperadmin: true, permisos: [] })).toEqual(['resumen', 'objetivos']);
+    // Quien configura (el jefe, el superadmin): Datos al día en lugar de Objetivos (bloque 8).
+    expect(pestanasDeInicio(JEFE)).toEqual(['resumen', 'datos']);
+    expect(pestanasDeInicio({ esSuperadmin: true, permisos: [] })).toEqual(['resumen', 'datos']);
   });
 
   it('el capataz (sin el Resumen) ve sus objetivos, sin pestañas', async () => {
@@ -297,5 +331,64 @@ describe('Inicio: Objetivos y Resumen (11/12)', () => {
     await inicio();
     expect(contenedor.querySelector('[data-testid="resumen"]')).not.toBeNull();
     expect(contenedor.querySelector('[data-testid="pestanas-inicio"]')).toBeNull();
+  });
+});
+
+describe('Datos al día, para el jefe (bloque 8, noche del 12/12)', () => {
+  it('en el Inicio, en lugar de Objetivos: una fila por estancia; lo que no se anota va en gris, sin rojo', async () => {
+    sesion.user = JEFE;
+    await inicio('/pecuaria/inicio?ver=datos');
+    const pestanas = contenedor.querySelector('[data-testid="pestanas-inicio"]');
+    expect([...pestanas.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
+      ['Resumen', null],
+      ['Datos al día', 'page'],
+    ]);
+    expect(contenedor.querySelector('section[aria-label="Objetivos"]')).toBeNull();
+    // Con "Todas las estancias" no se elige una; con una elegida, solo esa.
+    expect(apiPecuaria.getDatosAlDia).toHaveBeenCalledWith(1);
+    const filas = [...contenedor.querySelectorAll('[data-testid="fila-datos"]')];
+    expect(filas.map((f) => [...f.children].map((c) => c.textContent))).toEqual([
+      ['EG', '12 de 5830 en el mes', 'Hace 2 días10/12', '5 de 32lotes'],
+      ['ES', '0 de 20Hace 4 semanas', 'Sin anotar', '0 de 6Sin anotar'],
+    ]);
+    expect(filas[0].querySelectorAll('[data-atrasado]')).toHaveLength(0);
+    expect(filas[1].querySelectorAll('[data-atrasado]')).toHaveLength(3);
+    expect(contenedor.querySelector('[data-testid="datos-al-dia"]').innerHTML).not.toMatch(/red-|rojo/);
+    expect(texto()).toContain('Semana del 07/12 al 13/12');
+  });
+
+  it('con "Todas", las estancias de todas; el capataz y el encargado sin EDITAR no lo tienen', async () => {
+    estado.todas = true;
+    sesion.user = JEFE;
+    await inicio('/pecuaria/inicio?ver=datos');
+    expect(apiPecuaria.getDatosAlDia).toHaveBeenCalledWith(null);
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    sesion.user = CAPATAZ;
+    await inicio('/pecuaria/inicio?ver=datos');
+    expect(contenedor.querySelector('[data-testid="datos-al-dia"]')).toBeNull();
+    expect(apiPecuaria.getDatosAlDia).toHaveBeenCalledTimes(1);
+  });
+
+  it('el jefe ve los Objetivos en Tareas, en su pestaña', async () => {
+    sesion.user = JEFE;
+    await montar('/pecuaria/tareas?lista=objetivos');
+    const pestanas = contenedor.querySelector('[data-testid="pestanas-tareas"]');
+    expect([...pestanas.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
+      ['Tareas', null],
+      ['Objetivos', 'page'],
+    ]);
+    expect(contenedor.querySelector('section[aria-label="Objetivos"]').textContent).toContain('Destetar antes de fin de mes');
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    await montar('/pecuaria/tareas');
+    expect(texto()).toContain('Recorrer el 8.1');
+    expect(texto()).not.toContain('Destetar antes de fin de mes');
+    // El capataz, como antes: sin pestañas.
+    act(() => root.unmount());
+    root = createRoot(contenedor);
+    sesion.user = CAPATAZ;
+    await montar('/pecuaria/tareas');
+    expect(contenedor.querySelector('[data-testid="pestanas-tareas"]')).toBeNull();
   });
 });

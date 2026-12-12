@@ -106,3 +106,26 @@ export function RedirigirA({ ruta, agregar = {} }) {
   const resto = todos.toString();
   return <Navigate to={`${ruta}${resto ? `?${resto}` : ''}`} replace state={state} />;
 }
+
+// Pestañas que cambian la dirección (Inicio, Tareas): lista de
+// { clave, texto, to }. Con una sola, nada.
+export function PestanasLink({ items, actual, etiqueta, testId }) {
+  if (items.length < 2) return null;
+  return (
+    <nav aria-label={etiqueta} className="mb-3 flex gap-1 rounded-lg bg-suelo-100 p-1 sm:max-w-sm" data-testid={testId}>
+      {items.map((p) => (
+        <Link
+          key={p.clave}
+          to={p.to}
+          replace
+          aria-current={actual === p.clave ? 'page' : undefined}
+          className={`flex min-h-11 flex-1 items-center justify-center rounded-md px-3 text-center text-sm font-medium ${
+            actual === p.clave ? 'bg-superficie text-suelo-900 shadow-sm' : 'text-suelo-700 hover:text-suelo-900'
+          }`}
+        >
+          {p.texto}
+        </Link>
+      ))}
+    </nav>
+  );
+}

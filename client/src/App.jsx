@@ -19,7 +19,7 @@ import RegistrarPage from './pages/RegistrarPage';
 import RolesPage from './pages/RolesPage';
 import UsersPage from './pages/UsersPage';
 import AvisosPage from './pages/AvisosPage';
-import { SOLO_SUPERADMIN } from './navegacion/menu';
+import { INICIO, SOLO_SUPERADMIN } from './navegacion/menu';
 import RegistroPage from './pages/pecuaria/RegistroPage';
 import HistorialDetallePage from './pages/pecuaria/HistorialDetallePage';
 import MoverEntreCamposPage from './pages/pecuaria/MoverEntreCamposPage';
@@ -88,7 +88,7 @@ export default function App() {
                   </Route>
                   {/* Inicio (11/12): las pestañas Objetivos (tareas:VER) y Resumen
                       (pecuaria-resumen:VER), según lo que tenga. El Resumen es su pestaña. */}
-                  <Route element={<ProtectedRoute permiso={['tareas:VER', 'pecuaria-resumen:VER']} />}>
+                  <Route element={<ProtectedRoute permiso={INICIO} />}>
                     <Route path="/pecuaria/inicio" element={<InicioPage />} />
                     <Route path="/pecuaria/resumen" element={<RedirigirA ruta="/pecuaria/inicio" agregar={{ ver: 'resumen' }} />} />
                   </Route>
